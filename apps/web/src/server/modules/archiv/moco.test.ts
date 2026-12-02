@@ -359,9 +359,17 @@ describe.skipIf(!testDatabaseUrl)("Umzug aus MOCO (Postgres)", () => {
     ]);
   });
 
-  it("führt nur die Rechnung mit echtem Rest als offenen Posten, nicht die ausgebuchte", async () => {
+  it("meldet eine ausgebuchte Rechnung als unklar, wenn MOCO sie nach dem Stichtag geändert hat (Entscheidung des Maintainers in #2389)", async () => {
     const { openLegacyItems } = await import("./legacy-open.ts");
-    expect((await openLegacyItems("2025-12-31")).filter((i) => i.source === "moco").map((i) => i.number)).toEqual(["RE-5"]);
+    // RE-4 vom 10.05.2025, 1.000 € gezahlt, Rest 190 € ausgebucht; zuletzt geändert am 30.11.2026, also vielleicht erst 2026 ausgebucht
+    const amStichtag2025 = (await openLegacyItems("2025-12-31")).filter((i) => i.source === "moco");
+    expect(amStichtag2025.map((i) => [i.number, i.open, i.openKnown])).toEqual([
+      ["RE-4", 19_000, false],
+      ["RE-5", 23_800, true],
+    ]);
+    expect(amStichtag2025[0]!.blocker).toContain("ausgebucht");
+    // Liegt die letzte Änderung vor dem Stichtag, war die Rechnung dann schon ausgebucht: kein offener Posten
+    expect((await openLegacyItems("2026-11-30")).filter((i) => i.source === "moco").map((i) => i.number)).toEqual(["RE-5"]);
   });
 
   it("nennt die überzahlte Rechnung im Abgleich je Jahr und lässt Reverse Charge und 0 % ohne Schalter als unbekannte Steuerart", async () => {

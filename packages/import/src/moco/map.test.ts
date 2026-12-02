@@ -186,7 +186,7 @@ describe("mapMocoInvoice", () => {
     });
   });
 
-  it("macht eine ausgebuchte Rechnung nicht zum offenen Posten, auch wenn MOCO sie nach dem Stichtag noch geändert hat", () => {
+  it("bucht den Rest einer ausgebuchten Rechnung zum Rechnungsdatum aus, unabhängig von updated_at", () => {
     const { voucher, payment } = mapMocoInvoice(invoice({ status: "ignored", updated_at: "2027-11-30T10:00:00Z" }), [pay("2026-04-10", 190)]);
     expect(legacyOpenAt({ gross: voucher.gross, status: voucher.status, payment }, "2026-12-31")).toMatchObject({ open: 0, issue: null });
     // Am Stichtag vor der Zahlung ist nur sie offen; sie kam danach wirklich noch

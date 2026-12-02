@@ -57,7 +57,7 @@ MOCO führt die Rechnungsadresse als einen Text. Haben zerlegt ihn: Die erste Ze
 | Ignoriert, ohne Storno | ausgebucht: gezahlte Beträge zählen, der Rest ist Forderungsverlust |
 | Entwurf | bleibt draußen |
 
-Den Tag des Ausbuchens nennt die API nicht. Haben setzt den Forderungsverlust auf das Rechnungsdatum; als offener Posten am Stichtag zählt nur, was danach tatsächlich noch gezahlt wurde.
+Den Tag des Ausbuchens nennt die API nicht. Haben setzt den Forderungsverlust auf das Rechnungsdatum. Hat MOCO die Rechnung aber erst nach dem Stichtag zuletzt geändert, wurde sie vielleicht erst dann ausgebucht und war am Stichtag noch offen: Dann steht sie bei den offenen Posten mit dem Rest als „Stand am Stichtag unklar“, und du prüfst in MOCO, wann sie ausgebucht wurde.
 
 ### Zahlungen
 
@@ -73,7 +73,7 @@ MOCO kennt je Rechnung nur die Schalter „Reverse Charge“ und „innergemeins
 
 Offene Posten, Exporte ablegen und Abgleich je Jahr funktionieren wie beim [Umzug aus Lexoffice](lexoffice.md#schritt-3-offene-posten-übernehmen). Unterschiede:
 
-- Offene Posten sind Rechnungen, die am Stichtag noch einen Rest hatten. Eine stornierte Rechnung ist nur offen, wenn das Storno erst nach dem Stichtag kam („Storno nach dem Stichtag“). Eine ausgebuchte ist nur mit dem offen, was nach dem Stichtag noch gezahlt wurde.
+- Offene Posten sind Rechnungen, die am Stichtag noch einen Rest hatten. Eine stornierte Rechnung ist nur offen, wenn das Storno erst nach dem Stichtag kam („Storno nach dem Stichtag“). Eine ausgebuchte ist mit dem offen, was nach dem Stichtag noch gezahlt wurde; hat MOCO sie erst nach dem Stichtag geändert, steht sie als unklar da (siehe [oben](#wie-moco-rechnungen-abgebildet-werden)).
 - Lege je Geschäftsjahr den **DATEV-Buchungsstapel** ab: aus dem DATEV-Export in MOCO oder von deiner Steuerberatung, wenn sie die Bücher führt. Dazu die ELSTER-Protokolle und die Kontoauszüge.
 - Eingangsrechnungen (in MOCO „Ausgaben“): Lade die Belege in MOCO herunter und lege sie in Schritt 4 je Jahr als „Sonstiges“ ab.
 - Einen Export für die Betriebsprüfung (GoBD, IDEA-Format) hat MOCO nicht; die Prüfung „IDEA-Export archiviert“ bleibt deshalb offen, solange ihn nicht deine Steuerberatung liefert.

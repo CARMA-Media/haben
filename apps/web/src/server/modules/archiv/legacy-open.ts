@@ -3,6 +3,7 @@ import { legacyOpenAt, legacyReferencedInvoiceId, type TakeoverCutoff } from "@h
 import { and, getTableColumns, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { ohneJit } from "../../db/ohne-jit.ts";
 import { accountKindsLookup } from "./legacy-open-ust.ts";
+import { mocoWriteOffUnclear } from "./moco-abgleich.ts";
 import { blockerFor, LISTED_TYPES, SALES } from "./legacy-open-gruende.ts";
 import { takeOver } from "./legacy-open-uebernahme.ts";
 import { loadCompany } from "../stammdaten/index.ts";
@@ -137,13 +138,16 @@ async function itemsAt(cutoff: string): Promise<OpenLegacyItem[]> {
       // Am Stichtag war die Rechnung noch eine Forderung; ihr Storno gehört dann in die Bücher von Haben
       const cancelledLater = v.payment?.history === "storno" && v.date <= cutoff && v.payment.cancelledOn! > cutoff;
       // Vor dem Stichtag ausgeglichen (oder heute ausgeglichen bei Belegen danach): sicher bezahlt, nichts offen
-      const state = cancelledLater
-        ? { open: Math.abs(v.gross), paidAfter: 0, issue: "Storno nach dem Stichtag" }
-        : settled && (settled <= cutoff || v.date > cutoff)
-          ? { open: 0, paidAfter: 0, issue: null }
-          : issue
-            ? { open: Math.abs(v.payment?.openAmount ?? v.gross), paidAfter: 0, issue }
-            : legacyOpenAt(v, v.date <= cutoff ? cutoff : TODAY_STATE);
+      const writeOff = mocoWriteOffUnclear(v, cutoff);
+      const state = writeOff
+        ? writeOff
+        : cancelledLater
+          ? { open: Math.abs(v.gross), paidAfter: 0, issue: "Storno nach dem Stichtag" }
+          : settled && (settled <= cutoff || v.date > cutoff)
+            ? { open: 0, paidAfter: 0, issue: null }
+            : issue
+              ? { open: Math.abs(v.payment?.openAmount ?? v.gross), paidAfter: 0, issue }
+              : legacyOpenAt(v, v.date <= cutoff ? cutoff : TODAY_STATE);
       return { voucher: v, state, takenOver: takenOverOf(v.id) };
     })
     // Ein Posten ohne offenen Betrag und ohne Problem ist kein offener Posten — auch dann nicht, wenn er

@@ -126,9 +126,8 @@ export interface MocoMappedVoucher {
  * - Storno (reversal) und stornierte Rechnung (reversed): ausgeglichen, ohne dass Geld floss; Zahlungen bleiben als
  *   „storniert“ sichtbar, damit eine Erstattung nicht verschwiegen wird.
  * - „ignored“ ohne Storno ist ausgebucht: gezahlte Beträge zählen, der Rest ist Forderungsverlust zum Rechnungsdatum. Den Tag
- *   des Ausbuchens nennt die API nicht; updated_at taugt nicht, MOCO setzt es bei jeder Änderung neu, und ein Datum nach
- *   dem Stichtag machte den Rest dort zum offenen Posten (legacyOpenAt). Offen bleibt am Stichtag höchstens, was danach
- *   noch gezahlt wurde.
+ *   des Ausbuchens nennt die API nicht; updated_at ist nur die letzte Änderung. Liegt sie nach dem Stichtag, meldet
+ *   mocoWriteOffUnclear (apps/web, archiv/moco-abgleich.ts) den offenen Posten als unklar, statt still zurückzudatieren.
  * - Sonst ergibt die Summe der Zahlungen, was offen ist. Eine Überzahlung bleibt als Zahlung stehen; der Abgleich je Jahr
  *   nennt sie.
  */

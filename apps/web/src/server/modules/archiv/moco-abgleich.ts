@@ -1,9 +1,13 @@
-import { isMocoOverpaid } from "@haben/import";
+import { legacyOpenAt, type LegacyOpenAt } from "@haben/core";
+import { isMocoOverpaid, lexDate, MOCO_WRITTEN_OFF } from "@haben/import";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import type { ReconciliationCheck } from "./umzug-abgleich.ts";
 
-/* MOCO im Abgleich je Jahr (umzug-abgleich-jahr.ts): Rechnungen, an denen mehr Zahlungen hängen als ihr Betrag. */
+/*
+ * MOCO im Abgleich je Jahr (umzug-abgleich-jahr.ts): Rechnungen, an denen mehr Zahlungen hängen als ihr Betrag. Dazu die
+ * offenen Posten ausgebuchter Rechnungen, deren Tag des Ausbuchens MOCO nicht nennt (mocoWriteOffUnclear).
+ */
 
 /** Je Jahr, wie viele Rechnungen aus MOCO mehr Zahlungen tragen als ihr Betrag (map.ts, isMocoOverpaid) */
 export async function mocoOverpaidByYear(): Promise<Map<number, number>> {
@@ -30,4 +34,22 @@ export function mocoOverpaidChecks(count: number | undefined): ReconciliationChe
       detail: `${count} ${count === 1 ? "Rechnung" : "Rechnungen"} aus MOCO mit mehr Zahlungen als Rechnungsbetrag: bitte prüfen`,
     },
   ];
+}
+
+type WrittenOff = Parameters<typeof legacyOpenAt>[0] & { source: string; date: string; raw: Record<string, unknown> };
+
+/**
+ * Ausgebuchte Rechnung (map.ts: Rest als Forderungsverlust zum Rechnungsdatum), zuletzt nach dem Stichtag geändert: Vielleicht
+ * wurde sie erst danach ausgebucht und war am Stichtag noch offen. Statt still zurückzudatieren, meldet Haben den Posten mit dem
+ * Rest als unklar (Entscheidung des Maintainers in #2389). null, wenn die Regel nicht greift; dann gilt die Ausbuchung wie archiviert.
+ */
+export function mocoWriteOffUnclear(v: WrittenOff, cutoff: string): LegacyOpenAt | null {
+  if (v.source !== "moco" || v.status !== MOCO_WRITTEN_OFF || !v.payment || v.date > cutoff) return null;
+  const changed = lexDate(typeof v.raw.updated_at === "string" ? v.raw.updated_at : null);
+  if (!changed || changed <= cutoff) return null;
+  // Der Forderungsverlust zählt dann wie nach dem Stichtag: offen am Stichtag ist der Rest samt späteren Zahlungen
+  const items = v.payment.items.map((i) => (i.type === "irrecoverableReceivable" ? { ...i, date: changed } : i));
+  const state = legacyOpenAt({ ...v, payment: { ...v.payment, items } }, cutoff);
+  const day = `${changed.slice(8, 10)}.${changed.slice(5, 7)}.${changed.slice(0, 4)}`;
+  return { ...state, issue: `in MOCO ausgebucht, Tag unbekannt; zuletzt geändert am ${day}, nach dem Stichtag` };
 }
