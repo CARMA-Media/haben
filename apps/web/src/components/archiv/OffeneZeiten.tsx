@@ -4,16 +4,35 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { useAction } from "../../lib/use-action.ts";
 import { importFastbillTimesFn, previewFastbillTimesFn } from "../../server/functions/fastbill.ts";
+import { importMocoTimesFn, previewMocoTimesFn } from "../../server/functions/moco.ts";
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { ScrollTable } from "../ScrollTable.tsx";
 
-/* Archiv › Umzug aus FastBill: offene Zeiten als Zeiteinträge (#1522). Erst die Vorschau, übernommen wird erst auf Knopfdruck. */
+/* Archiv › Umzug aus FastBill oder MOCO: offene Zeiten als Zeiteinträge (#1522). Erst die Vorschau, übernommen wird erst auf Knopfdruck. */
 
 type Plan = Awaited<ReturnType<typeof previewFastbillTimesFn>>;
 
-export function FastbillZeiten() {
-  const previewFn = useServerFn(previewFastbillTimesFn);
-  const importFn = useServerFn(importFastbillTimesFn);
+const SOURCES = {
+  fastbill: {
+    name: "FastBill",
+    preview: previewFastbillTimesFn,
+    take: importFastbillTimesFn,
+    intro:
+      "Zeiten aus FastBill, die noch auf keiner Rechnung stehen, kommen als Zeiteinträge zum Kunden; abgerechnete stecken schon in den Rechnungen im Archiv. Der Projektname steht als Text am Eintrag, der Satz des Projekts gilt als Stundensatz.",
+  },
+  moco: {
+    name: "MOCO",
+    preview: previewMocoTimesFn,
+    take: importMocoTimesFn,
+    intro:
+      "Abrechenbare Zeiten aus MOCO, die noch nicht abgerechnet sind, kommen als Zeiteinträge zum Kunden; abgerechnete stecken schon in den Rechnungen im Archiv. Mitarbeiter und Leistung stehen in der Tätigkeit, der Projektname als Text am Eintrag, der Satz aus MOCO gilt als Stundensatz.",
+  },
+} as const;
+
+export function OffeneZeiten({ source }: { source: keyof typeof SOURCES }) {
+  const { name, intro } = SOURCES[source];
+  const previewFn = useServerFn(SOURCES[source].preview);
+  const importFn = useServerFn(SOURCES[source].take);
   const action = useAction();
   // Danach neu laden: Die Verbindung zeigt die genutzten Anfragen der Stunde
   const router = useRouter();
@@ -34,16 +53,15 @@ export function FastbillZeiten() {
     });
 
   return (
-    <section className="card stack" aria-labelledby="fastbill-times-heading">
-      <h2 id="fastbill-times-heading" style={{ margin: 0 }}>
+    <section className="card stack" aria-labelledby={`${source}-times-heading`}>
+      <h2 id={`${source}-times-heading`} style={{ margin: 0 }}>
         Offene Zeiten
       </h2>
       <p className="muted small" style={{ margin: 0 }}>
-        Zeiten aus FastBill, die noch auf keiner Rechnung stehen, kommen als Zeiteinträge zum Kunden; abgerechnete stecken schon in den Rechnungen im Archiv.
-        Der Projektname steht als Text am Eintrag, der Satz des Projekts gilt als Stundensatz. Ein zweiter Abruf aktualisiert statt zu verdoppeln.
+        {intro} Ein zweiter Abruf aktualisiert statt zu verdoppeln.
       </p>
       <NoticeBanner notice={action.notice} />
-      {plan && <TimesPlan plan={plan} />}
+      {plan && <TimesPlan plan={plan} name={name} />}
       <div className="actions">
         <button type="button" className="btn" disabled={action.busy} onClick={preview}>
           {plan ? "Vorschau neu holen" : "Vorschau holen"}
@@ -58,12 +76,15 @@ export function FastbillZeiten() {
   );
 }
 
-function TimesPlan({ plan }: { plan: Plan }) {
+function TimesPlan({ plan, name }: { plan: Plan; name: string }) {
+  const billed =
+    plan.billed === null
+      ? `${plan.billedInHaben} in Haben abgerechnet und nicht übernommen.`
+      : `${plan.billed} in ${name} abgerechnet und ${plan.billedInHaben} in Haben abgerechnet, beide nicht übernommen.`;
   return (
     <>
       <p className="small" role="status" style={{ margin: 0 }}>
-        {plan.ready} offen und übernehmbar, {plan.problems.length} mit Fehlern, {plan.billed} in FastBill abgerechnet und {plan.billedInHaben} in Haben
-        abgerechnet, beide nicht übernommen.
+        {plan.ready} offen und übernehmbar, {plan.problems.length} mit Fehlern, {billed}
       </p>
       {plan.customers.length > 0 && (
         <ScrollTable className="report-table">

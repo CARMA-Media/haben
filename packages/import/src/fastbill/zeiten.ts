@@ -1,4 +1,4 @@
-import type { Cents } from "@haben/core";
+import { type ImportedTime, type ImportedTimeResult, isRealDate } from "../zeiten.ts";
 import { fbCents, fbNumber } from "./map.ts";
 import type { FbProject, FbTime } from "./types.ts";
 
@@ -8,30 +8,11 @@ import type { FbProject, FbTime } from "./types.ts";
  * kommt als Text an den Eintrag, ihr Stundensatz als Satz des Eintrags.
  */
 
-export interface FbMappedTime {
-  /** TIME_ID, Kennung des Eintrags (externalId) */
-  timeId: string;
-  customerId: string | null;
-  workedOn: string;
-  minutes: number;
-  /** null = wie die erfasste Dauer */
-  billableMinutes: number | null;
-  nonBillable: boolean;
-  description: string;
-  project: string;
-  /** Satz des Projekts netto in Cent; undefined = der des Kunden in Haben */
-  hourlyRateCents: Cents | undefined;
-}
-
-export type FbTimeMapped = { ok: true; time: FbMappedTime } | { ok: false; timeId: string; customerId: string | null; reason: string };
+/** timeId ist TIME_ID; hourlyRateCents der Satz des Projekts */
+export type FbMappedTime = ImportedTime;
+export type FbTimeMapped = ImportedTimeResult;
 
 const text = (value: unknown) => (value == null ? "" : String(value).trim());
-/** Ein Tag, den es gibt (wie isRealDate bei den Zeiteinträgen): sonst lehnte Haben die Zeit erst beim Anlegen ab */
-const isRealDate = (v: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-  const d = new Date(`${v}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v && d.getUTCFullYear() >= 1900;
-};
 const idOrNull = (value: unknown) => (text(value) && text(value) !== "0" ? text(value) : null);
 
 /** Abgerechnet, wenn FastBill eine Rechnung nennt; bei offenen Zeiten fehlt INVOICE_ID */

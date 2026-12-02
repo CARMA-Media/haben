@@ -27,6 +27,7 @@ export * from "./sevdesk/index.ts";
 export * from "./accountable/index.ts";
 export * from "./fastbill/index.ts";
 export * from "./moco/index.ts";
+export type { ImportedTime, ImportedTimeResult } from "./zeiten.ts";
 export * from "./enablebanking/index.ts";
 export * from "./paypal/index.ts";
 export * from "./amazon-sp/index.ts";

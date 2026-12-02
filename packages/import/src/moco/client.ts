@@ -2,7 +2,11 @@ import type { z } from "zod";
 import { parseContentDispositionFilename } from "../dateiname.ts";
 import { backoff, parseRetryAfter, RETRY_STATUSES } from "../retry.ts";
 import {
+  type MocoActivity,
   type MocoCompany,
+  type MocoProject,
+  mocoActivitySchema,
+  mocoProjectSchema,
   type MocoFile,
   type MocoInvoice,
   type MocoInvoicePayment,
@@ -67,6 +71,9 @@ export interface MocoClient {
   invoices(): AsyncGenerator<MocoInvoice>;
   invoicePayments(): AsyncGenerator<MocoInvoicePayment>;
   offers(): AsyncGenerator<MocoOffer>;
+  /** Abrechenbare Zeiten, die MOCO noch nicht abgerechnet hat */
+  openActivities(): AsyncGenerator<MocoActivity>;
+  projects(): AsyncGenerator<MocoProject>;
   invoicePdf(id: string): Promise<MocoFile>;
   offerPdf(id: string): Promise<MocoFile>;
 }
@@ -188,6 +195,8 @@ export function createMocoClient(options: MocoClientOptions): MocoClient {
     invoices: () => pages("/invoices", mocoInvoiceSchema),
     invoicePayments: () => pages("/invoices/payments", mocoInvoicePaymentSchema),
     offers: () => pages("/offers", mocoOfferSchema),
+    openActivities: () => pages("/activities?billable=true&billed=false", mocoActivitySchema),
+    projects: () => pages("/projects?include_archived=true", mocoProjectSchema),
     invoicePdf: (id) => pdf(`/invoices/${encodeURIComponent(id)}.pdf`),
     offerPdf: (id) => pdf(`/offers/${encodeURIComponent(id)}.pdf`),
   };

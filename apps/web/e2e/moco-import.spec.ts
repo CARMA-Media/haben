@@ -5,7 +5,7 @@ import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { durchlaufSeite, einrichten, gehe } from "./einrichtung.ts";
 
 /**
- * Umzug aus MOCO: Prüfungen im Formular der Verbindung und der verbundene Stand nach einem Abruf, in eigener, leerer Datenbank
+ * Umzug aus MOCO: Prüfungen im Formular der Verbindung, der verbundene Stand nach einem Abruf und der Kasten der offenen Zeiten, in eigener, leerer Datenbank
  * (Projekt „moco-import“, e2e/durchlaeufe.ts). Den Abruf über die API prüfen die Postgres-Tests in modules/archiv/moco.test.ts;
  * hier stellt die Datenbank seinen Stand nach, damit kein Test eine Adresse von MOCO aufruft.
  */
@@ -56,5 +56,7 @@ test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des
   await expect(page.getByRole("radio", { name: "MOCO", exact: true })).toBeChecked();
   await expect(page.getByText("Verbunden mit firma.mocoapp.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Zugang entfernen" })).toBeVisible();
+  // Offene Zeiten erst mit Zugang; die Vorschau selbst ruft MOCO auf und steht in modules/archiv/moco-zeiten.test.ts
+  await expect(page.getByRole("region", { name: "Offene Zeiten" }).getByRole("button", { name: "Vorschau holen" })).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

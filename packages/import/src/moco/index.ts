@@ -13,4 +13,5 @@ export {
   type MocoMappedVoucher,
   splitMocoAddress,
 } from "./map.ts";
-export type { MocoCompany, MocoFile, MocoInvoice, MocoInvoicePayment, MocoOffer, MocoPerson } from "./types.ts";
+export type { MocoActivity, MocoCompany, MocoFile, MocoInvoice, MocoInvoicePayment, MocoOffer, MocoPerson, MocoProject } from "./types.ts";
+export { isMocoActivityBilled, mapMocoActivity } from "./zeiten.ts";

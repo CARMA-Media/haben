@@ -1,8 +1,8 @@
 ---
 title: "Umzug aus MOCO mit Abgleich je Jahr"
 description: >-
-  Von MOCO zu Haben wechseln: Rechnungen samt Stornos und Zahlungen, Angebote, Firmen und Ansprechpartner über die API
-  übernehmen, unveränderlich archivieren und kündigen.
+  Von MOCO zu Haben wechseln: Rechnungen samt Stornos und Zahlungen, Angebote, Firmen und Ansprechpartner und offene
+  Zeiten über die API übernehmen, unveränderlich archivieren und kündigen.
 ---
 
 # Umzug aus MOCO
@@ -79,9 +79,18 @@ Offene Posten, Exporte ablegen und Abgleich je Jahr funktionieren wie beim [Umzu
 - Einen Export für die Betriebsprüfung (GoBD, IDEA-Format) hat MOCO nicht; die Prüfung „IDEA-Export archiviert“ bleibt deshalb offen, solange ihn nicht deine Steuerberatung liefert.
 - Im Jahresexport stehen die Rechnungen aus MOCO unter `lexoffice/`, die Angebote unter `moco/auftraege/`; die Spalte „Quelle“ in `belege.csv` sagt, woher ein Beleg stammt.
 
+## Offene Zeiten
+
+Abrechenbare Zeiten aus MOCO, die noch auf keiner Rechnung stehen, kommen als [Zeiteinträge](leistungen.md) zum Kunden. Den Kasten **Offene Zeiten** gibt es, sobald der API-Schlüssel hinterlegt ist. **Vorschau holen** ruft Zeiten und Projekte ab und zeigt je Kunde Anzahl, Dauer und Summe netto, dazu was nicht geht; erst **Zeiteinträge übernehmen** legt sie an.
+
+- **Übernommen:** Arbeitstag, gearbeitete und abrechenbare Dauer, der Projektname als Text und der Stundensatz der Zeit; ohne Satz in MOCO gilt der des Kunden in Haben. Mitarbeiter kennt Haben nicht: Name, Leistung und Beschreibung stehen zusammen in der Tätigkeit, etwa „Anna Muster: Konzept – Startseite“. Danach lässt sich die Liste filtern. Unterschiedliche Sätze je Mitarbeiter werden beim Abrechnen eigene Positionen.
+- **Nicht übernommen:** Zeiten, die nicht abrechenbar sind oder die MOCO schon abgerechnet hat; abgerechnete stecken in den Rechnungen im Archiv. Außerdem Zeiten mit laufendem Timer, ohne abrechenbare Dauer, mit mehr als 24 Stunden, aus Festpreisprojekten (MOCO rechnet sie über das Budget ab), aus Projekten in anderer Währung und solche, deren Kunde in Haben fehlt (zuerst „Alles abrufen“), archiviert oder kein Kunde ist. Die Vorschau nennt sie je Zeit.
+- Ein erneutes Übernehmen aktualisiert offene Einträge über die Kennung der Zeit, statt sie zu verdoppeln. Was in Haben schon abgerechnet ist, bleibt, wie es ist. Rechne übernommene Zeiten danach nur noch in Haben ab, nicht mehr in MOCO, damit keine Zeit zweimal auf eine Rechnung kommt.
+- Der Abruf läuft nicht, solange ein Abruf der Belege läuft; je 100 Zeiten oder Projekte eine Anfrage.
+
 ## Was nicht übernommen wird
 
-Projekte, Zeiten, Leads und Deals, Planung und Spesen. Nicht abgerechnete Zeiten trägst du bei Bedarf als [Zeiteinträge](leistungen.md) ein.
+Projekte, nicht abrechenbare Zeiten, Leads und Deals, Planung und Spesen.
 
 ## Andere API-Adresse
 

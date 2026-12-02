@@ -85,6 +85,26 @@ async function mocoCredentials(): Promise<{ domain: string; apiKey: string } | n
   return row ? { domain: row.domain, apiKey: decrypt(row.ciphertext).toString("utf8") } : null;
 }
 
+/** Längste Wartezeit in einer Anfrage (offene Zeiten): Mindestabstand und kurze Wiederholungen ja, langes Bremsen nein */
+const MAX_WAIT_MS = 30_000;
+
+/** Abruf in der Anfrage statt im Hintergrund; nicht während eines laufenden Abrufs, damit beide nicht gegen die Grenze laufen */
+export async function withMocoRequest<T>(what: string, run: (client: MocoClient) => Promise<T>): Promise<T> {
+  const login = await mocoCredentials();
+  if (!login) throw new MocoError("Zuerst im Umzug aus MOCO Subdomain und API-Schlüssel hinterlegen.");
+  if ((await latestMocoImport())?.status === "laeuft") throw new MocoError(`Gerade läuft ein Abruf aus MOCO. Hol die ${what}, wenn er fertig ist.`);
+  const sleep = (ms: number) =>
+    ms > MAX_WAIT_MS
+      ? Promise.reject(new MocoError(`MOCO bremst gerade die Anfragen. Hol die ${what} in ${Math.ceil(ms / 60_000)} Minuten.`))
+      : new Promise<void>((resolve) => setTimeout(resolve, ms));
+  try {
+    return await run(clientFactory({ ...login, sleep }));
+  } catch (error) {
+    if (error instanceof MocoApiError) throw new MocoError(`MOCO: ${error.message}`, { cause: error });
+    throw error;
+  }
+}
+
 // ------------------------------------------------------------ Abruf
 
 /** Startet den Abruf im Hintergrund und gibt die ID des Laufs zurück; den Fortschritt liefert latestMocoImport(). */

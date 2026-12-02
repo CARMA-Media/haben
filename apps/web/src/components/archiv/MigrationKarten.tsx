@@ -1,9 +1,9 @@
 import { BuchhaltungsButlerImport } from "./BuchhaltungsButlerImport.tsx";
 import { FastbillReceipts } from "./FastbillReceipts.tsx";
 import { FastbillArticles, fastbillUsageText } from "./FastbillTeile.tsx";
-import { FastbillZeiten } from "./FastbillZeiten.tsx";
 import { ImportCard } from "./MigrationImportCard.tsx";
 import { Connection } from "./MigrationVerbindung.tsx";
+import { OffeneZeiten } from "./OffeneZeiten.tsx";
 import { SevdeskExportImport } from "./SevdeskExportImport.tsx";
 import { WebBackup } from "./WebBackup.tsx";
 import { WisoImport } from "./WisoImport.tsx";
@@ -53,6 +53,7 @@ function MocoCard({ data }: { data: MigrationData }) {
     <>
       <Connection source="moco" connected={mocoConnection ? { name: `${mocoConnection.domain}.mocoapp.com`, since: mocoConnection.createdAt } : null} />
       <ImportCard key={mocoImport?.id ?? "neu"} source="moco" connected={Boolean(mocoConnection)} initial={mocoImport} />
+      {mocoConnection && <OffeneZeiten source="moco" />}
     </>
   );
 }
@@ -88,7 +89,7 @@ function FastbillCard({ data }: { data: MigrationData }) {
       <ImportCard key={fastbillImport?.id ?? "neu"} source="fastbill" connected={Boolean(fastbillConnection)} initial={fastbillImport} />
       <FastbillReceipts receipts={fastbillReceipts} running={fastbillImport?.status === "laeuft"} />
       {fastbillConnection && <FastbillArticles />}
-      {fastbillConnection && <FastbillZeiten />}
+      {fastbillConnection && <OffeneZeiten source="fastbill" />}
     </>
   );
 }

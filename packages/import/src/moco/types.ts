@@ -111,6 +111,39 @@ export const mocoOfferSchema = z.looseObject({
 });
 export type MocoOffer = z.infer<typeof mocoOfferSchema>;
 
+// ---------------------------------------------------------------- Zeiten und Projekte
+
+const ref = z.looseObject({ id: id.nullish(), name: str }).nullish();
+
+/** Zeiteintrag („activity“); seconds ist die abrechenbare Dauer, worked_seconds die gearbeitete */
+export const mocoActivitySchema = z.looseObject({
+  id,
+  date: str,
+  seconds: numeric,
+  worked_seconds: numeric,
+  description: str,
+  billed: flag,
+  billable: flag,
+  invoice_id: id.nullish(),
+  project: ref,
+  task: ref,
+  customer: ref,
+  user: z.looseObject({ id: id.nullish(), firstname: str, lastname: str }).nullish(),
+  /** In der Währung des Projekts; hängt von dessen billing_variant ab (Projekt, Leistung oder Mitarbeiter) */
+  hourly_rate: numeric,
+  timer_started_at: str,
+});
+export type MocoActivity = z.infer<typeof mocoActivitySchema>;
+
+export const mocoProjectSchema = z.looseObject({
+  id,
+  name: str,
+  currency: str,
+  /** Festpreis: MOCO rechnet über das Budget ab, nicht nach Stunden */
+  fixed_price: flag,
+});
+export type MocoProject = z.infer<typeof mocoProjectSchema>;
+
 export interface MocoFile {
   bytes: Uint8Array;
   mimeType: string;
