@@ -67,13 +67,13 @@ Tragen die Zahlungen mehr als den Rechnungsbetrag, etwa weil ein Kunde doppelt �
 
 ### Steuerarten im Abgleich
 
-MOCO kennt je Rechnung nur die Schalter „Reverse Charge“ und „innergemeinschaftlich“. Sie sagen weder, ob es eine Lieferung oder eine sonstige Leistung war, noch ob EU oder Drittland; eine solche Rechnung steht im Abgleich unter „Andere Sätze“. Ohne beide Schalter zählt sie nach ihrem Satz zu Kz 81 (19 %) oder Kz 86 (7 %), jeder andere Satz unter „Andere Sätze“. Eine Rechnung mit 0 % ohne Schalter bleibt ebenfalls unbekannt: Ob die Leistung nicht steuerbar war, etwa eine Leistung an ein Unternehmen in der Schweiz, oder steuerfrei, sagt MOCO nicht. Im Gesamtumsatz für die Kleinunternehmergrenze zählt sie deshalb nicht als Inlandsumsatz, sondern als unklar.
+MOCO kennt je Rechnung nur die Schalter „Reverse Charge“ und „innergemeinschaftlich“. Sie sagen weder, ob es eine Lieferung oder eine sonstige Leistung war, noch ob EU oder Drittland; eine solche Rechnung steht im Abgleich unter „Andere Sätze“. Ohne beide Schalter zählt sie nach ihrem Satz zu Kz 81 (19 %) oder Kz 86 (7 %), jeder andere Satz unter „Andere Sätze“. Eine Rechnung mit 0 % ohne Schalter bleibt ebenfalls unbekannt: Ob die Leistung nicht steuerbar war, etwa eine Leistung an ein Unternehmen in der Schweiz, oder steuerfrei, sagt MOCO nicht. Im [Gesamtumsatz nach § 19 UStG](auswertungen.md#gesamtumsatz-nach--19-ustg) zählt sie deshalb nicht als Inlandsumsatz, sondern bleibt ungeklärt.
 
 ## Schritt 3 bis 5
 
 Offene Posten, Exporte ablegen und Abgleich je Jahr funktionieren wie beim [Umzug aus Lexoffice](lexoffice.md#schritt-3-offene-posten-übernehmen). Unterschiede:
 
-- Offene Posten sind Rechnungen, die am Stichtag noch einen Rest hatten. Stornierte Rechnungen sind nie offen, ausgebuchte nur mit dem, was nach dem Stichtag noch gezahlt wurde.
+- Offene Posten sind Rechnungen, die am Stichtag noch einen Rest hatten. Eine stornierte Rechnung ist nur offen, wenn das Storno erst nach dem Stichtag kam („Storno nach dem Stichtag“). Eine ausgebuchte ist nur mit dem offen, was nach dem Stichtag noch gezahlt wurde.
 - Lege je Geschäftsjahr den **DATEV-Buchungsstapel** ab: aus dem DATEV-Export in MOCO oder von deiner Steuerberatung, wenn sie die Bücher führt. Dazu die ELSTER-Protokolle und die Kontoauszüge.
 - Eingangsrechnungen (in MOCO „Ausgaben“): Lade die Belege in MOCO herunter und lege sie in Schritt 4 je Jahr als „Sonstiges“ ab.
 - Einen Export für die Betriebsprüfung (GoBD, IDEA-Format) hat MOCO nicht; die Prüfung „IDEA-Export archiviert“ bleibt deshalb offen, solange ihn nicht deine Steuerberatung liefert.
