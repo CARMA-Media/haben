@@ -1270,6 +1270,8 @@ export const contacts = pgTable(
     sevdeskId: text("sevdesk_id").unique(),
     /** Herkunft aus dem FastBill-Import (CUSTOMER_ID) */
     fastbillId: text("fastbill_id").unique(),
+    /** Herkunft aus dem MOCO-Import (id der Firma) */
+    mocoId: text("moco_id").unique(),
     /**
      * DATEV-Personenkonten für den Buchungsstapel (#327), getrennt von Kunden- und Lieferantennummer; beide an einem
      * Kontakt möglich. Bereiche bei vierstelligen Sachkonten nach DATEV-Kontenrahmen SKR 03/04 2026, S. 36.
@@ -3826,6 +3828,18 @@ export const fastbillConnection = pgTable(
   (t) => [check("fastbill_connection_single_row", sql`${t.id} = 1`), check("fastbill_connection_calls_per_hour", sql`${t.callsPerHour} between 1 and 10000`)],
 );
 
+/** Zugang zur MOCO-API: Subdomain des Kontos und API-Schlüssel, der Schlüssel AES-256-GCM-verschlüsselt; eine Zeile. */
+export const mocoConnection = pgTable(
+  "moco_connection",
+  {
+    id: smallint("id").primaryKey().default(1),
+    domain: text("domain").notNull(),
+    ciphertext: bytea("ciphertext").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("moco_connection_single_row", sql`${t.id} = 1`)],
+);
+
 /**
  * Ausgabenbelege aus FastBill, die die API nicht herausgibt (DOCUMENT_URL nur mit Anmeldung im Browser). Der Abruf
  * merkt eine solche Ausgabe als „wartet“ vor, statt sie ohne Datei zu archivieren; das Browser-Skript lädt die Datei
@@ -3855,7 +3869,7 @@ export const fastbillReceipts = pgTable("fastbill_receipts", {
 
 /** Woher ein Altbestand stammt */
 /** `sevdesk-export`: Belege aus der Export-ZIP „Buchungsdaten & Belegbilder“ von sevDesk, ohne API-Antwort in `raw` */
-export const LEGACY_SOURCES = ["lexoffice", "sevdesk", "buchhaltungsbutler", "accountable", "wiso", "import", "fastbill", "sevdesk-export"] as const;
+export const LEGACY_SOURCES = ["lexoffice", "sevdesk", "buchhaltungsbutler", "accountable", "wiso", "import", "fastbill", "sevdesk-export", "moco"] as const;
 export type LegacySource = (typeof LEGACY_SOURCES)[number];
 
 /**
@@ -3962,6 +3976,8 @@ export type LexofficeImportProgress = {
   fastbillRecurring?: { imported: number; known: number };
   /** Umzug aus FastBill: archivierte, schon vorhandene und Angebote ohne PDF */
   fastbillEstimates?: { imported: number; known: number; withoutPdf: number; pdfNachgeholt?: number };
+  /** Umzug aus MOCO: archivierte, schon vorhandene und Angebote ohne PDF */
+  mocoOffers?: { imported: number; known: number; withoutPdf: number };
   /** sevDesk: Artikel aus GET /Part, in diesem Lauf neu angelegt, mit vorhandenen verknüpft und schon früher übernommen */
   sevdeskArticles?: { imported: number; linked: number; known: number };
   /** sevDesk: Dateistand der Belege dieses Laufs nach den Zuständen in legacy_file_states (#345) */
@@ -4046,7 +4062,7 @@ export const legacyOrderFiles = pgTable(
     mimeType: text("mime_type").notNull(),
     sha256: text("sha256").notNull(),
     size: integer("size").notNull(),
-    origin: text("origin", { enum: ["sevdesk", "fastbill", "manuell", "import"] }).notNull(),
+    origin: text("origin", { enum: ["sevdesk", "fastbill", "moco", "manuell", "import"] }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("legacy_order_files_unique").on(t.orderId, t.sha256)],

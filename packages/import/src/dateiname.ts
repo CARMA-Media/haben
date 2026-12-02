@@ -1,4 +1,4 @@
-/* Dateiname aus dem Header Content-Disposition (RFC 6266/8187), von den Clients für Lexware Office, sevDesk und FastBill gemeinsam genutzt. */
+/* Dateiname aus dem Header Content-Disposition (RFC 6266/8187), von den Clients für Lexware Office, sevDesk, FastBill und MOCO gemeinsam genutzt. */
 
 /**
  * Dateiname aus Content-Disposition. `filename*` (RFC 5987/8187, UTF-8 oder

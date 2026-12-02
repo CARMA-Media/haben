@@ -8,13 +8,14 @@ import { FilePicker } from "../FilePicker.tsx";
 import {
   cancelAccountableImport,
   getAccountableStatus,
-  getImportStatus,
   startAccountableImport,
   startLexofficeImport,
   startSevdeskImport,
   uploadAccountableExport,
 } from "../../server/functions/archive.ts";
 import { startFastbillImport } from "../../server/functions/fastbill.ts";
+import { startMocoImport } from "../../server/functions/moco.ts";
+import { getImportStatus } from "../../server/functions/umzug-status.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Icon } from "../Icon.tsx";
 import { SevdeskFileFacts } from "./Dateistand.tsx";
@@ -34,6 +35,7 @@ export function ImportCard({ source, connected, initial }: { source: ConnectedSo
   const startLexoffice = useServerFn(startLexofficeImport);
   const startSevdesk = useServerFn(startSevdeskImport);
   const startFastbill = useServerFn(startFastbillImport);
+  const startMoco = useServerFn(startMocoImport);
   const uploadAccountable = useServerFn(uploadAccountableExport);
   const startAccountable = useServerFn(startAccountableImport);
   const cancelAccountable = useServerFn(cancelAccountableImport);
@@ -71,9 +73,11 @@ export function ImportCard({ source, connected, initial }: { source: ConnectedSo
           ? await startSevdesk()
           : source === "fastbill"
             ? await startFastbill()
-            : source === "accountable"
-              ? await startAccountable()
-              : await startLexoffice();
+            : source === "moco"
+              ? await startMoco()
+              : source === "accountable"
+                ? await startAccountable()
+                : await startLexoffice();
       setRun(await poll(started.id));
     });
 

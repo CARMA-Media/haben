@@ -7,6 +7,7 @@ import { db, schema } from "../../db/index.ts";
 import type { LegacySource } from "../../db/schema.ts";
 import { fastbillPartlyCanceledByYear } from "./fastbill-abgleich.ts";
 import { fastbillWaitingByYear } from "./fastbill-belege.ts";
+import { mocoOverpaidByYear } from "./moco-abgleich.ts";
 import { abgleichJahr } from "./umzug-abgleich-jahr.ts";
 import { legacyTaxSetFields } from "./sevdesk-steuerarten.ts";
 import { latestImportFor } from "./umzug-lauf.ts";
@@ -63,6 +64,7 @@ async function reconciliationData() {
   // Ausgaben aus FastBill, die noch auf ihren Beleg warten, liegen nicht in lexoffice_vouchers: sonst sähe ein Jahr vollständig aus
   const fastbillWaiting = await fastbillWaitingByYear();
   const fastbillPartlyCanceled = await fastbillPartlyCanceledByYear();
+  const mocoOverpaid = await mocoOverpaidByYear();
   const years = new Set<number>(fastbillWaiting.keys());
   for (const v of voucherRows) years.add(Number(v.date.slice(0, 4)));
   for (const year of bookingRows.keys()) years.add(year);
@@ -88,6 +90,7 @@ async function reconciliationData() {
     sevExportFileIds,
     fastbillWaiting,
     fastbillPartlyCanceled,
+    mocoOverpaid,
     versteuerungAbweichend,
     years,
   };

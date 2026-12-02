@@ -110,6 +110,8 @@ const envSchema = z
     SEVDESK_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
     /** Adresse der FastBill-API, nur zum Testen oder falls FastBill die Adresse ändert */
     FASTBILL_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
+    /** Adresse der MOCO-API statt https://<subdomain>.mocoapp.com/api/v1, nur zum Testen */
+    MOCO_API_URL: z.union([z.literal(""), z.string().url()]).optional(),
     /** Automatischer Kontoabruf: Application ID und privater Schlüssel (PEM oder Pfad zur PEM-Datei) der Enable-Banking-Anwendung */
     ENABLE_BANKING_APP_ID: z.string().optional(),
     ENABLE_BANKING_KEY: z.string().optional(),

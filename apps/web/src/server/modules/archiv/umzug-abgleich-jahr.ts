@@ -4,6 +4,7 @@ import { unclearFrom } from "../auswertungen/index.ts";
 import { fileCheck, fileCounts, legacyFileStatus, OPEN_FILE_STATUSES } from "./dateistand.ts";
 import { bookingsCheckDetail } from "./datev-abgleich.ts";
 import { fastbillPartlyCanceledChecks, fastbillWaitingChecks } from "./fastbill-abgleich.ts";
+import { mocoOverpaidChecks } from "./moco-abgleich.ts";
 import type { ReconciliationCheck, ReconciliationData } from "./umzug-abgleich.ts";
 import { legacyPayments } from "./umzug-umsatzsteuer.ts";
 import { SEVDESK_EXPORT_IST_CHECK, sevdeskExportIstIssue, sevdeskExportYear, voucherSourceChecks, withoutExportImage } from "./sevdesk-export-abgleich.ts";
@@ -180,6 +181,7 @@ function jahresPruefungen(
     ...accountingTypeChecks(unclearAccountsIn(year, d)),
     ...fastbillWaitingChecks(d.fastbillWaiting.get(year)),
     ...fastbillPartlyCanceledChecks(d.fastbillPartlyCanceled.get(year)),
+    ...mocoOverpaidChecks(d.mocoOverpaid.get(year)),
     ...voucherSourceChecks({ sevdeskExport, apiVouchers: vouchers.length, yearRows, withoutReceipt }),
     fileCheck(fileStatuses),
     {

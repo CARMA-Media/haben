@@ -1,5 +1,5 @@
 /*
- * Archiv und Umzug: Jahresarchiv (GoBD-Export), Import aus Lexoffice, sevDesk, FastBill, BuchhaltungsButler und Accountable, übernommene offene Posten und Altbelege.
+ * Archiv und Umzug: Jahresarchiv (GoBD-Export), Import aus Lexoffice, sevDesk, FastBill, MOCO, BuchhaltungsButler und Accountable, übernommene offene Posten und Altbelege.
  *
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
@@ -54,6 +54,15 @@ export {
   startFastbillImport,
   uploadFastbillReceipts,
 } from "./fastbill.ts";
+export {
+  cancelMocoImport,
+  latestMocoImport,
+  MocoError,
+  mocoConnectionStatus,
+  removeMocoKey,
+  saveMocoKey,
+  startMocoImport,
+} from "./moco.ts";
 export { fastbillArticlesCsv } from "./fastbill-artikel.ts";
 export { fastbillDatevYears } from "./fastbill-datev.ts";
 export { archiveUpload } from "./archiv-upload.ts";

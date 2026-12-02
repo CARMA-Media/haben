@@ -94,9 +94,9 @@ stammdaten/              Kontakte (aktueller Stand und alle Versionen), Bankkont
                          Nur wenn vorhanden: Bestätigungen von USt-IdNrn. beim BZSt im
                          Jahr (ustid-bestaetigungen.csv) mit der Antwort als Nachweis.
 lexoffice/               Nur bei übernommenem Altbestand: Rechnungen und Belege aus
-                         Lexware Office, sevDesk, FastBill oder BuchhaltungsButler (Spalte
+                         Lexware Office, sevDesk, FastBill, MOCO oder BuchhaltungsButler (Spalte
                          Quelle; in Lexoffice-ID steht bei sevDesk Art und ID, z. B. invoice/123,
-                         bei FastBill mit Präfix, z. B. fastbill/invoice/123) mit
+                         bei FastBill und MOCO mit Präfix, z. B. fastbill/invoice/123) mit
                          Originaldateien und Dateistand (belege.csv), Einzelzahlungen aus
                          sevDesk (zahlungen.csv), Bankumsätze aus sevDesk (bankumsaetze.csv,
                          ohne Tage, die der Zeitraum eines Kontoauszugs oder Abrufs in

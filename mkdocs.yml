@@ -104,6 +104,7 @@ nav:
       - sevDesk ohne REST-API: sevdesk-export.md
       - Belege aus sevDesk: sevdesk-belege.md
       - Umzug aus FastBill: fastbill.md
+      - Umzug aus MOCO: moco.md
       - Umzug aus BuchhaltungsButler: buchhaltungsbutler.md
       - Umzug aus Accountable: accountable.md
       - Umzug aus WISO EÜR & Kasse: wiso.md

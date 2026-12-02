@@ -19,6 +19,8 @@ export function MigrationCards({ source, data }: { source: Source; data: Migrati
       return <SevdeskCard data={data} />;
     case "fastbill":
       return <FastbillCard data={data} />;
+    case "moco":
+      return <MocoCard data={data} />;
     case "accountable":
       return <AccountableCard initial={data.accountableImport} />;
     case "buchhaltungsbutler":
@@ -41,6 +43,16 @@ function LexofficeCard({ data }: { data: MigrationData }) {
       <Connection source="lexoffice" connected={connection ? { name: connection.organizationName || "Lexware Office", since: connection.createdAt } : null} />
       {!connection && <WebBackup />}
       <ImportCard key={lastImport?.id ?? "neu"} source="lexoffice" connected={Boolean(connection)} initial={lastImport} />
+    </>
+  );
+}
+
+function MocoCard({ data }: { data: MigrationData }) {
+  const { mocoConnection, mocoImport } = data;
+  return (
+    <>
+      <Connection source="moco" connected={mocoConnection ? { name: `${mocoConnection.domain}.mocoapp.com`, since: mocoConnection.createdAt } : null} />
+      <ImportCard key={mocoImport?.id ?? "neu"} source="moco" connected={Boolean(mocoConnection)} initial={mocoImport} />
     </>
   );
 }

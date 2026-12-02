@@ -95,6 +95,7 @@ Die App prüft ihre Variablen in `apps/web/src/server/env.ts` beim ersten Zugrif
 | `LEXOFFICE_API_URL` | nein | Andere Basis-URL der Lexware-Office-API. Standard `https://api.lexware.io/v1` | `https://api.lexoffice.io/v1` |
 | `SEVDESK_API_URL` | nein | Andere Basis-URL der sevDesk-API, nur zum Testen oder falls sevDesk die Adresse ändert. Standard `https://my.sevdesk.de/api/v1`; Ablauf in [Umzug aus sevDesk](sevdesk.md) | `https://my.sevdesk.de/api/v1` |
 | `FASTBILL_API_URL` | nein | Andere Adresse der FastBill-API, nur zum Testen. Standard `https://my.fastbill.com/api/1.0/api.php`; Ablauf in [Umzug aus FastBill](fastbill.md) | `https://my.fastbill.com/api/1.0/api.php` |
+| `MOCO_API_URL` | nein | Andere Adresse der MOCO-API, nur zum Testen. Standard `https://<subdomain>.mocoapp.com/api/v1`; Ablauf in [Umzug aus MOCO](moco.md) | `https://firma.mocoapp.com/api/v1` |
 | `PORT` | nein | Port des App-Servers, im Image `3000` | `3000` |
 | `HABEN_COMMIT` | nein | Commit, aus dem das Image gebaut ist; `haben status` zeigt ihn hinter der Version ([Image](installation.md#image)). Im Image aus dem Build-Argument `HABEN_COMMIT` gesetzt, ohne Angabe leer | `0123abc4567def890123abc4567def890123abcd` |
 | `HABEN_EINVOICE_DIR` | nein | Verzeichnis von `packages/dokumente` (Typst-Vorlage und Schriften für das Rechnungs-PDF). Im Image gesetzt | `/app/packages/dokumente` |

@@ -132,6 +132,8 @@ const kontaktZusatzSchema = z.object({
   lexofficeId: z.string().max(100).nullable(),
   sevdeskId: z.string().max(100).nullable(),
   fastbillId: z.string().max(100).nullable(),
+  // Erst seit dem Umzug aus MOCO in der Datei; ältere Sicherungen haben das Feld nicht
+  mocoId: z.string().max(100).nullish(),
   archivedAt: zeitpunkt,
 });
 
@@ -147,10 +149,11 @@ export async function kontakteUebernehmen(tx: Tx, actor: string, contacts: reado
     );
     await mitBezeichnung(bezeichnung, () => insertContact(tx, input, { id: zusatz.id, vergeben: false }));
     const { lexofficeId, sevdeskId, fastbillId, archivedAt } = zusatz;
-    if (lexofficeId || sevdeskId || fastbillId || archivedAt) {
+    const mocoId = zusatz.mocoId ?? null;
+    if (lexofficeId || sevdeskId || fastbillId || mocoId || archivedAt) {
       await tx
         .update(schema.contacts)
-        .set({ lexofficeId, sevdeskId, fastbillId, archivedAt: seitDerUebernahme(archivedAt) })
+        .set({ lexofficeId, sevdeskId, fastbillId, mocoId, archivedAt: seitDerUebernahme(archivedAt) })
         .where(eq(schema.contacts.id, zusatz.id));
     }
   }

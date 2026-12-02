@@ -2759,6 +2759,20 @@
       "when": 1796148525711,
       "tag": "0393_artikel_englisch",
       "breakpoints": true
+    },
+    {
+      "idx": 394,
+      "version": "7",
+      "when": 1796190370395,
+      "tag": "0394_moco",
+      "breakpoints": true
+    },
+    {
+      "idx": 395,
+      "version": "7",
+      "when": 1796190373955,
+      "tag": "0395_moco_trigger",
+      "breakpoints": true
     }
   ]
 }

@@ -20,6 +20,11 @@ describe("legacyReferencedInvoiceId", () => {
     expect(legacyReferencedInvoiceId("lexoffice", {})).toBeNull();
   });
 
+  it("MOCO: reversed_invoice_id an der Stornorechnung", () => {
+    expect(legacyReferencedInvoiceId("moco", { reversal: true, reversed_invoice_id: 101 })).toBe("moco/invoice/101");
+    expect(legacyReferencedInvoiceId("moco", { reversal: false, reversed_invoice_id: null })).toBeNull();
+  });
+
   it("andere Quellen ohne Bezug", () => {
     expect(legacyReferencedInvoiceId("fastbill", { refSrcInvoice: { id: "1" } })).toBeNull();
   });

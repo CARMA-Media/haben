@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ invalidate: async () => {} }) }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
-vi.mock("../../server/functions/archive.ts", () => ({ getImportStatus: vi.fn(), uploadLexwareBackup: vi.fn() }));
+vi.mock("../../server/functions/archive.ts", () => ({ uploadLexwareBackup: vi.fn() }));
+vi.mock("../../server/functions/umzug-status.ts", () => ({ getImportStatus: vi.fn() }));
 vi.mock("../../server/functions/fastbill.ts", () => ({
   getFastbillReceiptScriptList: vi.fn(),
   markFastbillReceiptsMissing: vi.fn(),
