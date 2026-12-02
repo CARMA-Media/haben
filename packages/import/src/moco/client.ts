@@ -159,6 +159,9 @@ export function createMocoClient(options: MocoClientOptions): MocoClient {
         yield parsed.data;
       }
       next = nextLink(res.headers.get("link"));
+      // Der Schlüssel geht mit jeder Anfrage mit: einem Link auf eine andere Adresse nie folgen
+      if (next?.startsWith("http") && new URL(next).origin !== new URL(baseUrl).origin)
+        throw new MocoApiError(`MOCO nennt für die nächste Seite von ${path} eine andere Adresse, Abbruch`, res.status, path);
     }
     if (next) throw new MocoApiError(`Zu viele Seiten bei ${path}, Abbruch`, 0, path);
   }

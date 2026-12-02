@@ -106,6 +106,12 @@ describe("createMocoClient", () => {
     expect(file.bytes.byteLength).toBe(4);
   });
 
+  it("folgt einem Link zur nächsten Seite nur auf derselben Adresse und schickt den Schlüssel nie anderswohin", async () => {
+    const { client, calls } = setup(() => json([{ id: 1 }], 200, { link: '<https://fremd.example/api/v1/invoices?page=2>; rel="next"' }));
+    await expect(collect(client.invoices())).rejects.toThrow("andere Adresse");
+    expect(calls.map((c) => c.url)).toEqual(["https://firma.mocoapp.com/api/v1/invoices"]);
+  });
+
   it("lehnt eine Antwort ab, die keine Liste ist", async () => {
     const { client } = setup(() => json({ id: 1 }));
     await expect(collect(client.companies())).rejects.toThrow("keine Liste");

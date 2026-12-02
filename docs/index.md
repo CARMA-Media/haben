@@ -139,8 +139,9 @@ ganze Jahr als ZIP mit Prüfsummen – für die Aufbewahrung und für die Steuer
 
 ## Umziehen und prüfen, dass alles da ist
 
-Rechnungen, Belege, Kontakte und Buchungen ziehen aus Lexware Office, sevDesk, FastBill, MOCO,
-BuchhaltungsButler und Accountable mit um; die Originale bleiben im Archiv. Ein Abgleich je Jahr zeigt,
+Rechnungen, Belege, Kontakte und Buchungen ziehen aus Lexware Office, sevDesk, FastBill,
+BuchhaltungsButler und Accountable mit um, Rechnungen, Angebote und Kontakte aus MOCO; die Originale
+bleiben im Archiv. Ein Abgleich je Jahr zeigt,
 dass alles da ist, bevor du kündigst.
 
 [Lexware Office](lexoffice.md) · [sevDesk](sevdesk.md) · [FastBill](fastbill.md) · [MOCO](moco.md) · [BuchhaltungsButler](buchhaltungsbutler.md) · [Accountable](accountable.md) · [CSV-Import](csv-import.md)

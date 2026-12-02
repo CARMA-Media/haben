@@ -114,6 +114,33 @@ const INVOICES = [
     net_total: 200,
     gross_total: 238,
   },
+  // Reverse Charge und 0 % ohne Schalter: Die Steuerart bleibt unbekannt statt regulär
+  {
+    ...base,
+    id: 108,
+    customer_id: 7,
+    identifier: "RE-8",
+    date: "2025-06-04",
+    status: "paid",
+    tax: 0,
+    vat: { tax: 0, reverse_charge: true, intra_eu: true },
+    recipient_address: "Muster GmbH",
+    net_total: 100,
+    gross_total: 100,
+  },
+  {
+    ...base,
+    id: 109,
+    customer_id: 7,
+    identifier: "RE-9",
+    date: "2025-06-05",
+    status: "paid",
+    tax: 0,
+    vat: { tax: 0, reverse_charge: false, intra_eu: false },
+    recipient_address: "Muster GmbH",
+    net_total: 50,
+    gross_total: 50,
+  },
   {
     ...base,
     id: 107,
@@ -132,6 +159,8 @@ const PAYMENTS = [
   { id: 2, date: "2025-05-20", paid_total: "1000.00", invoice: { id: 104, identifier: "RE-4" } },
   { id: 3, date: "2025-06-05", paid_total: 238, invoice: { id: 106, identifier: "RE-6" } },
   { id: 4, date: "2025-06-06", paid_total: 238, invoice: { id: 106, identifier: "RE-6" } },
+  { id: 5, date: "2025-06-10", paid_total: 100, invoice: { id: 108, identifier: "RE-8" } },
+  { id: 6, date: "2025-06-10", paid_total: 50, invoice: { id: 109, identifier: "RE-9" } },
 ];
 
 const OFFERS = [
@@ -243,10 +272,10 @@ describe.skipIf(!testDatabaseUrl)("Umzug aus MOCO (Postgres)", () => {
     expect(run!.progress).toMatchObject({
       contacts: 2,
       contactsLinked: 1,
-      listed: 6,
-      imported: 6,
+      listed: 8,
+      imported: 8,
       skipped: 0,
-      files: 6,
+      files: 8,
       failed: [],
       mocoOffers: { imported: 2, known: 0, withoutPdf: 0 },
     });
@@ -307,6 +336,8 @@ describe.skipIf(!testDatabaseUrl)("Umzug aus MOCO (Postgres)", () => {
       ["moco/invoice/104", "invoice", "RE-4", "ausgebucht", 119_000, "7", 1],
       ["moco/invoice/105", "invoice", "RE-5", "sent", 23_800, "7", 1],
       ["moco/invoice/106", "invoice", "RE-6", "paid", 23_800, "7", 1],
+      ["moco/invoice/108", "invoice", "RE-8", "paid", 10_000, "7", 1],
+      ["moco/invoice/109", "invoice", "RE-9", "paid", 5_000, "7", 1],
     ]);
     const byId = new Map(vouchers.map((v) => [v.lexoffice_id as string, v]));
     expect(byId.get("moco/invoice/104")!.payment).toMatchObject({
@@ -333,9 +364,16 @@ describe.skipIf(!testDatabaseUrl)("Umzug aus MOCO (Postgres)", () => {
     expect((await openLegacyItems("2025-12-31")).filter((i) => i.source === "moco").map((i) => i.number)).toEqual(["RE-5"]);
   });
 
-  it("nennt die überzahlte Rechnung im Abgleich je Jahr", async () => {
+  it("nennt die überzahlte Rechnung im Abgleich je Jahr und lässt Reverse Charge und 0 % ohne Schalter als unbekannte Steuerart", async () => {
     const { years } = await abgleich.reconciliation();
     const year = years.find((y) => y.year === 2025)!;
+    // 0 % ohne Schalter wäre sonst Inlandsumsatz im Gesamtumsatz nach § 19 Abs. 3 UStG, etwa eine sonstige Leistung in die Schweiz
+    expect(year.taxTypes).toEqual(
+      expect.arrayContaining([
+        { taxType: "moco:eu", count: 1 },
+        { taxType: "moco:0", count: 1 },
+      ]),
+    );
     expect(year.checks).toContainEqual({
       ok: false,
       label: "Keine überzahlte Rechnung zu prüfen",
@@ -345,7 +383,7 @@ describe.skipIf(!testDatabaseUrl)("Umzug aus MOCO (Postgres)", () => {
 
   it("überspringt beim zweiten Abruf, was schon im Archiv liegt, und lädt keine PDFs erneut", async () => {
     await moco.startMocoImport(actor, { wait: true });
-    expect((await moco.latestMocoImport())!.progress).toMatchObject({ imported: 0, skipped: 6, contacts: 0, mocoOffers: { imported: 0, known: 2 } });
+    expect((await moco.latestMocoImport())!.progress).toMatchObject({ imported: 0, skipped: 8, contacts: 0, mocoOffers: { imported: 0, known: 2 } });
     expect(server.paths.filter((p) => p.endsWith(".pdf"))).toEqual([]);
   });
 

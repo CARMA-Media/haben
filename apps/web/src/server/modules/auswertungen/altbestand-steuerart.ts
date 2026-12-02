@@ -26,11 +26,15 @@ export function fastbillTaxType(t: string): string {
 /**
  * MOCO kennt je Rechnung nur die Schalter vat.reverse_charge und vat.intra_eu
  * (https://everii-group.github.io/mocoapp-api-docs/sections/invoices.html). Sie unterscheiden weder Lieferung von sonstiger
- * Leistung noch EU von Drittland und bleiben deshalb unbekannt („moco:eu“); ohne beide gilt die Rechnung als regulär.
+ * Leistung noch EU von Drittland und bleiben deshalb unbekannt („moco:eu“). Ohne beide Schalter, aber mit 0 % ist es ebenso
+ * offen, ob die Leistung nicht steuerbar (§ 3a Abs. 2 UStG, etwa in die Schweiz) oder steuerfrei (§ 4 UStG) war („moco:0“);
+ * als regulär zählte sie sonst im Gesamtumsatz nach § 19 Abs. 3 UStG mit. Sonst gilt die Rechnung als regulär.
  */
 function mocoTaxType(t: string): string {
   return `case when coalesce(${t}.raw->'vat'->>'reverse_charge', 'false') = 'true' or coalesce(${t}.raw->'vat'->>'intra_eu', 'false') = 'true'
-        then 'moco:eu' else 'net' end`;
+        then 'moco:eu'
+        when coalesce(nullif(${t}.raw->'vat'->>'tax', ''), nullif(${t}.raw->>'tax', ''), '0')::numeric = 0 then 'moco:0'
+        else 'net' end`;
 }
 
 /**

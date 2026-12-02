@@ -14,7 +14,7 @@ type PaymentSource = {
 };
 
 /**
- * Stornierte sevDesk-Rechnungen und ihre Stornorechnungen, je ID das Datum des Stornos. sevDesk führt beide als „bezahlt“
+ * Stornierte sevDesk- und MOCO-Rechnungen und ihre Stornorechnungen, je ID das Datum des Stornos. sevDesk führt beide als „bezahlt“
  * ohne Zahlung; erkennbar ist das Paar nur an invoiceType SR und origin (#472). Nur der volle Betrag, nur ohne Zahlung und
  * nur bei genau einer Stornorechnung zur Rechnung: Sonst erklärt der Storno den Zahlungsstand nicht. Unverbunden, damit Postgres sie je Abfrage einmal berechnet.
  */
@@ -25,7 +25,8 @@ const unpaid = (alias: string) => `coalesce(${alias}.raw->>'paidAmount', '') ~ '
  * teils einen Eintrag in CheckAccountTransactionLog mit amountPaid 0 an; eine Zuordnung über 0 € ist keine Zahlung.
  */
 const stornoUnpaid = (alias: string) => `(${unpaid(alias)} or ${alias}.raw->>'paidAmount' ~ '^0+([.,]0*)?$')`;
-const STORNO_PAIRS = sql.raw(`(select coalesce(jsonb_object_agg(member.id, storno.date), '{}'::jsonb)
+const STORNO_PAIRS = sql.raw(`(select coalesce(jsonb_object_agg(member.id, member.date), '{}'::jsonb) from (
+  select member.id, storno.date
   from lexoffice_vouchers storno
   join lexoffice_vouchers original on original.lexoffice_id = 'invoice/' || (storno.raw->'origin'->>'id') and original.source = 'sevdesk'
   cross join lateral (values (storno.id::text), (original.id::text)) as member(id)
@@ -34,7 +35,15 @@ const STORNO_PAIRS = sql.raw(`(select coalesce(jsonb_object_agg(member.id, storn
     and ${stornoUnpaid("storno")} and ${unpaid("original")}
     and not exists (select 1 from lexoffice_vouchers other where other.id <> storno.id and other.source = 'sevdesk'
       and upper(other.raw->>'invoiceType') = 'SR' and other.raw->'origin'->>'id' = storno.raw->'origin'->>'id')
-    and not exists (select 1 from legacy_voucher_payments paid where paid.voucher_id in (storno.id, original.id) and paid.amount <> 0))`);
+    and not exists (select 1 from legacy_voucher_payments paid where paid.voucher_id in (storno.id, original.id) and paid.amount <> 0)
+  union all
+  -- MOCO: Storno (reversal) mit reversed_invoice_id; nur ohne Zahlung an beiden, sonst bleiben die Zahlungen als „storniert“ sichtbar
+  select member.id, storno.date
+  from lexoffice_vouchers storno
+  join lexoffice_vouchers original on original.source = 'moco' and original.lexoffice_id = 'moco/invoice/' || (storno.raw->>'reversed_invoice_id')
+  cross join lateral (values (storno.id::text), (original.id::text)) as member(id)
+  where storno.source = 'moco' and storno.raw->>'reversal' = 'true' and storno.gross = -original.gross
+    and jsonb_array_length(coalesce(storno.payment->'items', '[]')) = 0 and jsonb_array_length(coalesce(original.payment->'items', '[]')) = 0) as member(id, date))`);
 
 /**
  * Zahlungsstand mit den belegten Einzelzahlungen aus legacy_voucher_payments statt der gespeicherten Verdichtung.

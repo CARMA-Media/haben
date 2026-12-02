@@ -68,7 +68,7 @@ export const SOURCES = {
     product: "MOCO",
     keyLabel: "API-Schlüssel",
     keyHelp:
-      "Den API-Schlüssel findest du in MOCO in deinem Profil unter Integrationen, als Konto-Schlüssel mit Leserechten unter Einstellungen › Erweiterungen › API & Webhooks. Dazu die Subdomain deines Kontos, etwa „firma“ für firma.mocoapp.com. Haben liest nur, es ändert nichts in MOCO.",
+      "Den API-Schlüssel findest du in MOCO in deinem Profil unter Integrationen oder als Konto-Schlüssel mit Leserechten unter Einstellungen › Erweiterungen › API & Webhooks. Dazu die Subdomain deines Kontos, etwa „firma“ für firma.mocoapp.com. Haben liest nur, es ändert nichts in MOCO.",
     removeLabel: "Zugang entfernen",
     importHelp:
       "Holt alle Firmen mit Ansprechpartnern, Ausgangsrechnungen samt Stornos und Zahlungen und Angebote, je mit PDF. MOCO erlaubt etwa eine Anfrage pro Sekunde; bei einigen hundert Rechnungen dauert das eine Viertelstunde, du kannst die Seite währenddessen verlassen. Ein neuer Abruf überspringt alles, was schon da ist.",

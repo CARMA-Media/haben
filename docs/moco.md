@@ -45,7 +45,7 @@ MOCO erlaubt etwa eine Anfrage pro Sekunde („120 requests per 2 minutes“); j
 
 ### Adresse
 
-MOCO führt die Rechnungsadresse als einen Text. Haben zerlegt ihn: Die erste Zeile fällt weg, wenn sie dem Firmennamen gleicht, die letzte mit Postleitzahl und Ort wird PLZ und Ort, die davor die Straße, alles dazwischen der Adresszusatz. Steht am Ende Deutschland, Österreich oder die Schweiz (auch englisch), fällt die Zeile weg; das Land kommt aus dem Ländercode. Lässt sich keine Zeile mit Postleitzahl finden, steht die ganze Adresse im Adresszusatz; prüfe solche Kontakte vor der ersten Rechnung.
+MOCO führt die Rechnungsadresse als einen Text. Haben zerlegt ihn: Die erste Zeile fällt weg, wenn sie dem Firmennamen gleicht, die letzte mit Postleitzahl und Ort wird PLZ und Ort, die davor die Straße, alles dazwischen der Adresszusatz. Steht am Ende Deutschland, Österreich oder die Schweiz (auch englisch), fällt die Zeile weg; das Land kommt aus dem Ländercode. Steht in der letzten Zeile keine Postleitzahl, etwa weil dort ein anderes Land steht, bleibt die ganze Adresse im Adresszusatz; prüfe solche Kontakte vor der ersten Rechnung.
 
 ### Wie MOCO-Rechnungen abgebildet werden
 
@@ -67,15 +67,15 @@ Tragen die Zahlungen mehr als den Rechnungsbetrag, etwa weil ein Kunde doppelt �
 
 ### Steuerarten im Abgleich
 
-MOCO kennt je Rechnung nur die Schalter „Reverse Charge“ und „innergemeinschaftlich“. Sie sagen weder, ob es eine Lieferung oder eine sonstige Leistung war, noch ob EU oder Drittland; eine solche Rechnung steht im Abgleich unter „Andere Sätze“. Ohne beide Schalter zählt sie nach ihrem Satz zu Kz 81 (19 %) oder Kz 86 (7 %); jeder andere Satz, auch 0 %, steht ebenfalls unter „Andere Sätze“.
+MOCO kennt je Rechnung nur die Schalter „Reverse Charge“ und „innergemeinschaftlich“. Sie sagen weder, ob es eine Lieferung oder eine sonstige Leistung war, noch ob EU oder Drittland; eine solche Rechnung steht im Abgleich unter „Andere Sätze“. Ohne beide Schalter zählt sie nach ihrem Satz zu Kz 81 (19 %) oder Kz 86 (7 %), jeder andere Satz unter „Andere Sätze“. Eine Rechnung mit 0 % ohne Schalter bleibt ebenfalls unbekannt: Ob die Leistung nicht steuerbar war, etwa eine Leistung an ein Unternehmen in der Schweiz, oder steuerfrei, sagt MOCO nicht. Im Gesamtumsatz für die Kleinunternehmergrenze zählt sie deshalb nicht als Inlandsumsatz, sondern als unklar.
 
 ## Schritt 3 bis 5
 
 Offene Posten, Exporte ablegen und Abgleich je Jahr funktionieren wie beim [Umzug aus Lexoffice](lexoffice.md#schritt-3-offene-posten-übernehmen). Unterschiede:
 
-- Offene Posten sind Rechnungen, die nach ihren Zahlungen noch einen Rest haben. Ausgebuchte und stornierte Rechnungen sind nie offen.
+- Offene Posten sind Rechnungen, die am Stichtag noch einen Rest hatten. Stornierte Rechnungen sind nie offen, ausgebuchte nur mit dem, was nach dem Stichtag noch gezahlt wurde.
 - Lege je Geschäftsjahr den **DATEV-Buchungsstapel** ab: aus dem DATEV-Export in MOCO oder von deiner Steuerberatung, wenn sie die Bücher führt. Dazu die ELSTER-Protokolle und die Kontoauszüge.
-- Eingangsrechnungen (in MOCO „Ausgaben“) übernimmt Haben noch nicht. Lade die Belege in MOCO herunter und lege sie in Schritt 4 je Jahr als „Sonstiges“ ab.
+- Eingangsrechnungen (in MOCO „Ausgaben“): Lade die Belege in MOCO herunter und lege sie in Schritt 4 je Jahr als „Sonstiges“ ab.
 - Einen Export für die Betriebsprüfung (GoBD, IDEA-Format) hat MOCO nicht; die Prüfung „IDEA-Export archiviert“ bleibt deshalb offen, solange ihn nicht deine Steuerberatung liefert.
 - Im Jahresexport stehen die Rechnungen aus MOCO unter `lexoffice/`, die Angebote unter `moco/auftraege/`; die Spalte „Quelle“ in `belege.csv` sagt, woher ein Beleg stammt.
 
