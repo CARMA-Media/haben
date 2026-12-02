@@ -57,7 +57,7 @@ MOCO führt die Rechnungsadresse als einen Text. Haben zerlegt ihn: Die erste Ze
 | Ignoriert, ohne Storno | ausgebucht: gezahlte Beträge zählen, der Rest ist Forderungsverlust |
 | Entwurf | bleibt draußen |
 
-Den Tag des Ausbuchens nennt die API nicht. Haben setzt den Forderungsverlust auf das Rechnungsdatum. Hat MOCO die Rechnung aber erst nach dem Stichtag zuletzt geändert, wurde sie vielleicht erst dann ausgebucht und war am Stichtag noch offen: Dann steht sie bei den offenen Posten mit dem Rest als „Stand am Stichtag unklar“, und du prüfst in MOCO, wann sie ausgebucht wurde.
+Den Tag des Ausbuchens nennt die API nicht. Haben setzt den Forderungsverlust auf das Rechnungsdatum. Hat MOCO die Rechnung aber erst nach dem Stichtag zuletzt geändert, wurde sie vielleicht erst dann ausgebucht und war am Stichtag noch offen: Dann steht sie bei den offenen Posten als „Unklar“ mit dem Grund „Stand am Stichtag unklar“, und du prüfst in MOCO, wann sie ausgebucht wurde.
 
 ### Zahlungen
 
