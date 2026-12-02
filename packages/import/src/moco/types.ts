@@ -141,6 +141,8 @@ export const mocoProjectSchema = z.looseObject({
   currency: str,
   /** Festpreis: MOCO rechnet über das Budget ab, nicht nach Stunden */
   fixed_price: flag,
+  /** false: archiviert, in MOCO abgeschlossen */
+  active: flag,
 });
 export type MocoProject = z.infer<typeof mocoProjectSchema>;
 

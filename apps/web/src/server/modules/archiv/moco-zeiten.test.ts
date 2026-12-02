@@ -7,6 +7,7 @@ const KEY = "0123456789abcdef0123456789abcdef";
 const PROJECTS = [
   { id: 501, name: "Relaunch Website", currency: "EUR", fixed_price: false },
   { id: 502, name: "Pauschale Pflege", currency: "EUR", fixed_price: true },
+  { id: 503, name: "Altprojekt", currency: "EUR", fixed_price: false, active: false },
 ];
 const zeit = (id: number, fields: Record<string, unknown> = {}) => ({
   id,
@@ -65,6 +66,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Zeiten aus MOCO (Postgres)", () => {
       zeit(9004, { project: { id: 502, name: "Pauschale Pflege" } }),
       zeit(9005, { customer: { id: 8, name: "Alt GmbH" } }),
       zeit(9006, { customer: { id: 99, name: "Fremd AG" } }),
+      zeit(9007, { project: { id: 503, name: "Altprojekt" } }),
     ];
   });
 
@@ -76,8 +78,10 @@ describe.skipIf(!testDatabaseUrl)("Offene Zeiten aus MOCO (Postgres)", () => {
     const plan = await zeiten.previewMocoTimes();
     expect(paths).toContain("/api/v1/activities?billable=true&billed=false");
     // Nur die Projekte der offenen Zeiten, nicht alle des Kontos
-    expect(paths).toContain("/api/v1/projects?include_archived=true&ids=501,502");
+    expect(paths).toContain("/api/v1/projects?include_archived=true&ids=501,502,503");
     expect(plan.billed).toBeNull();
+    // Zeiten aus archivierten Projekten nur gezählt, nicht als Fehler aufgeführt
+    expect(plan.archived).toBe(1);
     expect(plan.ready).toBe(2);
     // 90 Minuten zu 85,00 € aus MOCO, 30 Minuten zum Satz des Kunden 90,00 €
     expect(plan.customers).toEqual([{ name: "Muster GmbH", entries: 2, minutes: 120, amountCents: 12_750 + 4500 }]);
@@ -93,6 +97,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Zeiten aus MOCO (Postgres)", () => {
     const result = await zeiten.importMocoTimes(actor);
     expect(result).toMatchObject({ created: 2, updated: 0 });
     expect(result.failed).toHaveLength(3);
+    expect(await sql`select count(*)::int as n from service_entries where external_id = '9007'`).toEqual([{ n: 0 }]);
     const rows = await sql`select external_source, external_id, minutes, hourly_rate_cents, project, description from service_entries order by external_id`;
     expect(rows.map((r) => ({ ...r }))).toEqual([
       {

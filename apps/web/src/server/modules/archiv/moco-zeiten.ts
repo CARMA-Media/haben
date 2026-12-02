@@ -6,7 +6,7 @@ import { createTimes, sortTimes, type TimesPlan, timesPlan } from "./umzug-zeite
 /*
  * Offene Zeiten aus MOCO als Zeiteinträge (docs/moco.md#offene-zeiten), wie bei FastBill: Die Vorschau holt die abrechenbaren,
  * noch nicht abgerechneten Zeiten und deren Projekte und zeigt je Kunde Anzahl, Dauer und Summe, dazu was nicht geht.
- * Übernehmen holt sie noch einmal und legt die Einträge an (Quelle moco, Kennung der Zeit). Abgerechnete Zeiten filtert
+ * Zeiten aus archivierten Projekten bleiben draußen und zählen nur. Übernehmen holt sie noch einmal und legt die Einträge an (Quelle moco, Kennung der Zeit). Abgerechnete Zeiten filtert
  * schon MOCO heraus (billed=false), sie stecken in den archivierten Rechnungen; deshalb nennt die Vorschau keine Anzahl.
  */
 
@@ -25,17 +25,22 @@ async function load() {
       for await (const p of client.projects(ids.slice(i, i + PROJECTS_PER_REQUEST))) projectList.set(String(p.id), p);
     return { activities: activityList, projects: projectList };
   });
-  return sortTimes(
+  const open = activities.filter((a) => !isMocoActivityBilled(a));
+  // Ein archiviertes Projekt ist in MOCO abgeschlossen; Restzeiten daran rechnet man in der Regel nicht mehr ab
+  const active = open.filter((a) => projects.get(String(a.project?.id))?.active !== false);
+  const sorted = await sortTimes(
     SOURCE,
     schema.contacts.mocoId,
-    activities.filter((a) => !isMocoActivityBilled(a)).map((a) => mapMocoActivity(a, projects)),
+    active.map((a) => mapMocoActivity(a, projects)),
   );
+  return { sorted, archived: open.length - active.length };
 }
 
 export async function previewMocoTimes(): Promise<TimesPlan> {
-  return timesPlan(null, await load());
+  const { sorted, archived } = await load();
+  return timesPlan(null, sorted, archived);
 }
 
 export async function importMocoTimes(actor: string) {
-  return createTimes(actor, SOURCE, await load());
+  return createTimes(actor, SOURCE, (await load()).sorted);
 }

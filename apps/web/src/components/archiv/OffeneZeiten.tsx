@@ -92,10 +92,12 @@ function TimesPlan({ plan, name }: { plan: Plan; name: string }) {
     plan.billed === null
       ? `${plan.billedInHaben} in Haben abgerechnet und nicht übernommen.`
       : `${plan.billed} in ${name} abgerechnet und ${plan.billedInHaben} in Haben abgerechnet, beide nicht übernommen.`;
+  const archived = plan.archived ? ` ${plan.archived} aus archivierten Projekten bleiben draußen.` : "";
   return (
     <>
       <p className="small" role="status" style={{ margin: 0 }}>
         {plan.ready} offen und übernehmbar, {plan.problems.length} mit Fehlern, {billed}
+        {archived}
       </p>
       {plan.customers.length > 0 && (
         <ScrollTable className="report-table">

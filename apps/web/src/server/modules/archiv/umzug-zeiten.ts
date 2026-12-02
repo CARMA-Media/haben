@@ -14,6 +14,8 @@ import { progressMessage } from "./umzug-gemeinsam.ts";
 export interface TimesPlan {
   /** Im alten Programm abgerechnete Zeiten, nicht übernommen; null = nicht abgerufen */
   billed: number | null;
+  /** Zeiten aus archivierten Projekten, bewusst nicht übernommen und nicht einzeln aufgeführt */
+  archived: number;
   /** Schon übernommen und in Haben abgerechnet; ein erneuter Abruf ändert sie nicht */
   billedInHaben: number;
   customers: { name: string; entries: number; minutes: number; amountCents: number }[];
@@ -81,7 +83,7 @@ export async function sortTimes(source: string, column: IdColumn, mapped: Import
   return { billedInHaben: inHaben.size, ok, problems, customers };
 }
 
-export function timesPlan(billed: number | null, { billedInHaben, ok, problems, customers }: SortedTimes): TimesPlan {
+export function timesPlan(billed: number | null, { billedInHaben, ok, problems, customers }: SortedTimes, archived = 0): TimesPlan {
   const sums = new Map<string, TimesPlan["customers"][number]>();
   for (const t of ok) {
     const customer = customers.get(t.customerId!)!;
@@ -91,7 +93,7 @@ export function timesPlan(billed: number | null, { billedInHaben, ok, problems, 
     row.amountCents += billableAmount({ ...t, hourlyRateCents: t.hourlyRateCents ?? customer.rate });
     sums.set(customer.id, row);
   }
-  return { billed, billedInHaben, customers: [...sums.values()].sort((a, b) => a.name.localeCompare(b.name, "de")), problems, ready: ok.length };
+  return { billed, archived, billedInHaben, customers: [...sums.values()].sort((a, b) => a.name.localeCompare(b.name, "de")), problems, ready: ok.length };
 }
 
 export async function createTimes(
