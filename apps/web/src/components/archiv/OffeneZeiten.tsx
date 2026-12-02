@@ -29,7 +29,8 @@ const SOURCES = {
   },
 } as const;
 
-export function OffeneZeiten({ source }: { source: keyof typeof SOURCES }) {
+/** importing: Ein Abruf der Belege läuft; bis er fertig ist, holt die Karte keine Zeiten (der Server lehnte ab) */
+export function OffeneZeiten({ source, importing = false }: { source: keyof typeof SOURCES; importing?: boolean }) {
   const { name, intro } = SOURCES[source];
   const previewFn = useServerFn(SOURCES[source].preview);
   const importFn = useServerFn(SOURCES[source].take);
@@ -61,13 +62,23 @@ export function OffeneZeiten({ source }: { source: keyof typeof SOURCES }) {
         {intro} Ein zweiter Abruf aktualisiert statt zu verdoppeln.
       </p>
       <NoticeBanner notice={action.notice} />
+      {importing && (
+        <p className="small" role="status" style={{ margin: 0 }}>
+          Die Zeiten lassen sich holen, sobald der Abruf aus {name} fertig ist.
+        </p>
+      )}
+      {!importing && action.busy && (
+        <p className="small" role="status" style={{ margin: 0 }}>
+          Holt Projekte und Zeiten aus {name}, je 100 eine Anfrage. Das kann eine Minute dauern.
+        </p>
+      )}
       {plan && <TimesPlan plan={plan} name={name} />}
       <div className="actions">
-        <button type="button" className="btn" disabled={action.busy} onClick={preview}>
+        <button type="button" className="btn" disabled={action.busy || importing} onClick={preview}>
           {plan ? "Vorschau neu holen" : "Vorschau holen"}
         </button>
         {plan && plan.ready > 0 && (
-          <button type="button" className="btn btn-primary" disabled={action.busy} onClick={take}>
+          <button type="button" className="btn btn-primary" disabled={action.busy || importing} onClick={take}>
             {plan.ready} {plan.ready === 1 ? "Zeiteintrag" : "Zeiteinträge"} übernehmen
           </button>
         )}

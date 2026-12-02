@@ -29,7 +29,18 @@ import { type ConnectedSource, type ImportRow, SOURCES } from "./migration-quell
 
 const PHASES = { kontakte: "Kontakte", liste: "Belegliste", belege: "Belege und Dateien", fertig: "Fertig" } as const;
 
-export function ImportCard({ source, connected, initial }: { source: ConnectedSource | "accountable"; connected: boolean; initial: ImportRow | null }) {
+export function ImportCard({
+  source,
+  connected,
+  initial,
+  onRunning,
+}: {
+  source: ConnectedSource | "accountable";
+  connected: boolean;
+  initial: ImportRow | null;
+  /** Meldet, ob gerade ein Abruf läuft, etwa damit die offenen Zeiten so lange warten */
+  onRunning?: (running: boolean) => void;
+}) {
   const router = useRouter();
   const config = SOURCES[source];
   const startLexoffice = useServerFn(startLexofficeImport);
@@ -47,6 +58,7 @@ export function ImportCard({ source, connected, initial }: { source: ConnectedSo
   const running = run?.status === "laeuft";
   // Die Frage gehört zu genau diesem Lauf: Endet er, darf sie beim nächsten nicht von selbst wiederkommen
   const [cancellingRun, setCancellingRun] = useState<string | null>(null);
+  useEffect(() => onRunning?.(running), [onRunning, running]);
 
   /** Der laufende Abruf je Quelle; Accountable hat eine eigene Statusabfrage (jeder Upload ist ein eigener Lauf) */
   const poll = (id = run?.id) => (source === "accountable" ? pollAccountable({ data: id ? { id } : {} }) : pollStatus({ data: { source } }));

@@ -75,6 +75,8 @@ describe.skipIf(!testDatabaseUrl)("Offene Zeiten aus MOCO (Postgres)", () => {
   it("holt nur abrechenbare, nicht abgerechnete Zeiten und zeigt je Kunde Anzahl, Dauer, Summe und was nicht geht", async () => {
     const plan = await zeiten.previewMocoTimes();
     expect(paths).toContain("/api/v1/activities?billable=true&billed=false");
+    // Nur die Projekte der offenen Zeiten, nicht alle des Kontos
+    expect(paths).toContain("/api/v1/projects?include_archived=true&ids=501,502");
     expect(plan.billed).toBeNull();
     expect(plan.ready).toBe(2);
     // 90 Minuten zu 85,00 € aus MOCO, 30 Minuten zum Satz des Kunden 90,00 €

@@ -4,20 +4,25 @@ import { withMocoRequest } from "./moco.ts";
 import { createTimes, sortTimes, type TimesPlan, timesPlan } from "./umzug-zeiten.ts";
 
 /*
- * Offene Zeiten aus MOCO als Zeiteinträge (docs/moco.md#offene-zeiten), wie bei FastBill: Die Vorschau holt Projekte und
- * die abrechenbaren, noch nicht abgerechneten Zeiten und zeigt je Kunde Anzahl, Dauer und Summe, dazu was nicht geht.
+ * Offene Zeiten aus MOCO als Zeiteinträge (docs/moco.md#offene-zeiten), wie bei FastBill: Die Vorschau holt die abrechenbaren,
+ * noch nicht abgerechneten Zeiten und deren Projekte und zeigt je Kunde Anzahl, Dauer und Summe, dazu was nicht geht.
  * Übernehmen holt sie noch einmal und legt die Einträge an (Quelle moco, Kennung der Zeit). Abgerechnete Zeiten filtert
  * schon MOCO heraus (billed=false), sie stecken in den archivierten Rechnungen; deshalb nennt die Vorschau keine Anzahl.
  */
 
 const SOURCE = "moco";
+/** Hält die Adresse kurz; MOCO liefert je Seite 100 */
+const PROJECTS_PER_REQUEST = 100;
 
 async function load() {
   const { activities, projects } = await withMocoRequest("Zeiten", async (client) => {
-    const projectList = new Map<string, MocoProject>();
-    for await (const p of client.projects()) projectList.set(String(p.id), p);
     const activityList = [];
     for await (const a of client.openActivities()) activityList.push(a);
+    // Nur die Projekte der offenen Zeiten: Ein Konto hat oft Hunderte, jede Seite kostet eine Sekunde
+    const ids = [...new Set(activityList.flatMap((a) => (a.project?.id == null ? [] : [String(a.project.id)])))];
+    const projectList = new Map<string, MocoProject>();
+    for (let i = 0; i < ids.length; i += PROJECTS_PER_REQUEST)
+      for await (const p of client.projects(ids.slice(i, i + PROJECTS_PER_REQUEST))) projectList.set(String(p.id), p);
     return { activities: activityList, projects: projectList };
   });
   return sortTimes(

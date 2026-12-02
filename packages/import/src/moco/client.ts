@@ -73,7 +73,8 @@ export interface MocoClient {
   offers(): AsyncGenerator<MocoOffer>;
   /** Abrechenbare Zeiten, die MOCO noch nicht abgerechnet hat */
   openActivities(): AsyncGenerator<MocoActivity>;
-  projects(): AsyncGenerator<MocoProject>;
+  /** Nur die genannten Projekte (globaler Filter ids), auch archivierte */
+  projects(ids: readonly string[]): AsyncGenerator<MocoProject>;
   invoicePdf(id: string): Promise<MocoFile>;
   offerPdf(id: string): Promise<MocoFile>;
 }
@@ -196,7 +197,7 @@ export function createMocoClient(options: MocoClientOptions): MocoClient {
     invoicePayments: () => pages("/invoices/payments", mocoInvoicePaymentSchema),
     offers: () => pages("/offers", mocoOfferSchema),
     openActivities: () => pages("/activities?billable=true&billed=false", mocoActivitySchema),
-    projects: () => pages("/projects?include_archived=true", mocoProjectSchema),
+    projects: (ids) => pages(`/projects?include_archived=true&ids=${ids.map(encodeURIComponent).join(",")}`, mocoProjectSchema),
     invoicePdf: (id) => pdf(`/invoices/${encodeURIComponent(id)}.pdf`),
     offerPdf: (id) => pdf(`/offers/${encodeURIComponent(id)}.pdf`),
   };
