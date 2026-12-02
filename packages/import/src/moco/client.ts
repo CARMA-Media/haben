@@ -79,6 +79,15 @@ export interface MocoClient {
   offerPdf(id: string): Promise<MocoFile>;
 }
 
+async function pdfFile(res: Response): Promise<MocoFile> {
+  const disposition = res.headers.get("content-disposition");
+  return {
+    bytes: new Uint8Array(await res.arrayBuffer()),
+    mimeType: (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase() || "application/pdf",
+    filename: disposition ? parseContentDispositionFilename(disposition) : null,
+  };
+}
+
 /** Subdomain aus der Eingabe: „firma“, „firma.mocoapp.com“ oder die ganze Adresse */
 export function mocoDomain(input: string): string | null {
   const host = input
@@ -174,15 +183,7 @@ export function createMocoClient(options: MocoClientOptions): MocoClient {
     if (next) throw new MocoApiError(`Zu viele Seiten bei ${path}, Abbruch`, 0, path);
   }
 
-  async function pdf(path: string): Promise<MocoFile> {
-    const res = await request(path, "application/pdf");
-    const disposition = res.headers.get("content-disposition");
-    return {
-      bytes: new Uint8Array(await res.arrayBuffer()),
-      mimeType: (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase() || "application/pdf",
-      filename: disposition ? parseContentDispositionFilename(disposition) : null,
-    };
-  }
+  const pdf = async (path: string) => pdfFile(await request(path, "application/pdf"));
 
   return {
     async session() {
