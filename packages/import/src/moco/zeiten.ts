@@ -32,12 +32,16 @@ export function mapMocoActivity(a: MocoActivity, projects: ReadonlyMap<string, M
   const worked = minutesOf(a.worked_seconds);
   const minutes = worked >= 1 ? worked : billable;
   if (minutes > MAX_TIME_MINUTES) return fail(`Dauer ${minutes} Minuten, Haben nimmt höchstens 24 Stunden je Eintrag.`);
-  const project = projects.get(text(a.project?.id));
+  const projectId = text(a.project?.id);
+  const project = projects.get(projectId);
+  // Ohne Projekt keine Prüfung auf Festpreis und Währung: lieber ablehnen als eine Pauschale nach Stunden abrechnen
+  if (projectId && !project) return fail("Projekt in MOCO nicht gefunden; prüfe, ob der API-Schlüssel Projekte lesen darf.");
   if (project?.fixed_price) return fail("Festpreisprojekt: MOCO rechnet es über das Budget ab, nicht nach Stunden.");
   const currency = text(project?.currency).toUpperCase() || "EUR";
   if (currency !== "EUR") return fail(`Projekt in ${currency}: Haben rechnet Zeiten nur in Euro ab.`);
   const who = [text(a.user?.firstname), text(a.user?.lastname)].filter(Boolean).join(" ");
   const what = [text(a.task?.name), text(a.description)].filter(Boolean).join(" – ");
+  // 0 heißt in MOCO „kein Satz hinterlegt“, nicht „kostenlos“ (kostenlose Zeiten sind nicht abrechenbar): dann gilt der Satz des Kunden
   const rate = mocoCents(a.hourly_rate);
   return {
     ok: true,

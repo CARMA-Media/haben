@@ -190,6 +190,7 @@ Haben spricht standardmäßig mit `https://my.fastbill.com/api/1.0/api.php`. Mit
 - [ ] Einnahmen, Ausgaben, Umsatz- und Vorsteuer je Jahr mit FastBill verglichen
 - [ ] Umsatzsteuer je Monat mit den übermittelten Voranmeldungen verglichen
 - [ ] Offene Posten übernommen oder die Gründe geklärt
+- [ ] Offene Zeiten übernommen oder in FastBill abgerechnet
 - [ ] Nächste Rechnungsnummer in Haben gesetzt
 - [ ] Jahresexport für jedes übernommene Jahr heruntergeladen
 - [ ] Zugang zu FastBill in Haben entfernt (das löscht ihn nur in Haben, nicht in FastBill)

@@ -33,6 +33,8 @@ describe.skipIf(!testDatabaseUrl)("Offene Zeiten aus MOCO (Postgres)", () => {
   let activities: unknown[];
   let paths: string[] = [];
   let failActivities = false;
+  let rateLimited = false;
+  let projects: Record<string, unknown>[] = PROJECTS;
   const actor = "test-user";
 
   beforeAll(async () => {
@@ -48,17 +50,26 @@ describe.skipIf(!testDatabaseUrl)("Offene Zeiten aus MOCO (Postgres)", () => {
       const url = new URL(String(input));
       paths.push(url.pathname + url.search);
       if (url.pathname.endsWith("/session")) return json({ id: 1 });
-      if (url.pathname.endsWith("/projects")) return json(PROJECTS);
+      if (url.pathname.endsWith("/projects")) {
+        const wanted = new Set(url.searchParams.get("ids")?.split(","));
+        return json(projects.filter((p) => wanted.has(String(p.id))));
+      }
+      if (rateLimited) return new Response("", { status: 429, headers: { "retry-after": "120" } });
       if (url.pathname.endsWith("/activities")) return failActivities ? new Response("{}", { status: 403 }) : json(activities);
       return new Response("", { status: 404 });
     }) as typeof fetch;
-    moco.setMocoClientFactory((o) => importPkg.createMocoClient({ ...o, fetch: fetchFn, minIntervalMs: 0, maxRetries: 0, sleep: async () => {} }));
+    // Bei rateLimited gilt das sleep aus withMocoRequest, das über 30 s ablehnt
+    moco.setMocoClientFactory((o) =>
+      importPkg.createMocoClient({ ...o, fetch: fetchFn, minIntervalMs: 0, maxRetries: rateLimited ? 1 : 0, sleep: rateLimited ? o.sleep : async () => {} }),
+    );
     await moco.saveMocoKey(actor, { domain: "firma", apiKey: KEY });
   }, 30_000);
 
   beforeEach(() => {
     paths = [];
     failActivities = false;
+    rateLimited = false;
+    projects = PROJECTS;
     activities = [
       zeit(9001),
       zeit(9002, { seconds: 1800, worked_seconds: 1800, hourly_rate: 0, user: null, task: null, project: null, description: "Telefonat" }),
@@ -130,5 +141,20 @@ describe.skipIf(!testDatabaseUrl)("Offene Zeiten aus MOCO (Postgres)", () => {
     }
     failActivities = true;
     await expect(zeiten.previewMocoTimes()).rejects.toThrow(/^MOCO: /);
+  });
+
+  it("bricht ab, statt die Anfrage hängen zu lassen, wenn MOCO länger als 30 Sekunden bremst", async () => {
+    rateLimited = true;
+    await expect(zeiten.previewMocoTimes()).rejects.toThrow("MOCO bremst gerade die Anfragen. Hol die Zeiten in 2 Minuten.");
+  });
+
+  it("holt die Projekte in Gruppen zu 100 und erkennt auch das Festpreisprojekt der zweiten Gruppe", async () => {
+    const ids = Array.from({ length: 150 }, (_, i) => 1000 + i);
+    projects = ids.map((id) => ({ id, name: `Projekt ${id}`, currency: "EUR", fixed_price: id === 1140 }));
+    activities = ids.map((id) => zeit(50_000 + id, { project: { id, name: `Projekt ${id}` } }));
+    const plan = await zeiten.previewMocoTimes();
+    expect(plan.problems).toEqual([{ timeId: "51140", customer: "Muster GmbH", reason: expect.stringContaining("Festpreisprojekt") }]);
+    expect(plan.ready).toBe(149);
+    expect(paths.filter((p) => p.includes("/projects"))).toHaveLength(2);
   });
 });

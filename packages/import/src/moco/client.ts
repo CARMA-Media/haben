@@ -215,7 +215,8 @@ export function nextLink(header: string | null): string | null {
 
 function errorMessage(status: number, path: string, body: string): string {
   if (status === 401) return "MOCO lehnt den API-Schlüssel ab (401). Prüfe Schlüssel und Subdomain.";
-  if (status === 403) return `MOCO verweigert den Zugriff auf ${path} (403). Der Schlüssel braucht Leserechte für Rechnungen, Angebote und Kontakte.`;
+  if (status === 403)
+    return `MOCO verweigert den Zugriff auf ${path} (403). Der Schlüssel braucht Leserechte für Rechnungen, Angebote, Kontakte, Projekte und Zeiten.`;
   if (status === 404) return `MOCO kennt ${path} nicht (404). Prüfe die Subdomain.`;
   const message = (() => {
     try {

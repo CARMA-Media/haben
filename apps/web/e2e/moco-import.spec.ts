@@ -33,6 +33,19 @@ async function abrufNachstellen() {
   }
 }
 
+/** Stellt einen laufenden Abruf nach, ohne dass einer läuft */
+async function abrufLaeuft() {
+  const sql = postgres(databaseUrlFuer("moco-import"), { max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e', true)`;
+      await tx`update lexoffice_imports set status = 'laeuft', finished_at = null where source = 'moco'`;
+    });
+  } finally {
+    await sql.end();
+  }
+}
+
 test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des letzten Abrufs", async ({ browser }) => {
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
@@ -57,6 +70,13 @@ test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des
   await expect(page.getByText("Verbunden mit firma.mocoapp.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Zugang entfernen" })).toBeVisible();
   // Offene Zeiten erst mit Zugang; die Vorschau selbst ruft MOCO auf und steht in modules/archiv/moco-zeiten.test.ts
-  await expect(page.getByRole("region", { name: "Offene Zeiten" }).getByRole("button", { name: "Vorschau holen" })).toBeVisible();
+  const zeiten = page.getByRole("region", { name: "Offene Zeiten" });
+  await expect(zeiten.getByRole("button", { name: "Vorschau holen" })).toBeEnabled();
+
+  // Solange Belege abgerufen werden, sind die Zeiten gesperrt, mit Hinweis
+  await abrufLaeuft();
+  await gehe(page, "/archiv");
+  await expect(zeiten.getByRole("button", { name: "Vorschau holen" })).toBeDisabled();
+  await expect(zeiten.getByText("Die Zeiten lassen sich holen, sobald der Abruf aus MOCO fertig ist.")).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

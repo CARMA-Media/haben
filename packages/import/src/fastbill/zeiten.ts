@@ -1,4 +1,4 @@
-import { type ImportedTime, type ImportedTimeResult, isRealDate } from "../zeiten.ts";
+import { type ImportedTime, type ImportedTimeResult, isRealDate, MAX_TIME_MINUTES } from "../zeiten.ts";
 import { fbCents, fbNumber } from "./map.ts";
 import type { FbProject, FbTime } from "./types.ts";
 
@@ -27,9 +27,9 @@ export function mapFbTime(t: FbTime, projects: ReadonlyMap<string, FbProject>): 
   if (!isRealDate(workedOn)) return fail("Kein Datum.");
   const minutes = Math.round(fbNumber(t.MINUTES));
   if (minutes < 1) return fail("Keine Dauer.");
-  if (minutes > 24 * 60) return fail(`Dauer ${minutes} Minuten, Haben nimmt höchstens 24 Stunden je Eintrag.`);
+  if (minutes > MAX_TIME_MINUTES) return fail(`Dauer ${minutes} Minuten, Haben nimmt höchstens 24 Stunden je Eintrag.`);
   const billable = t.BILLABLE_MINUTES == null || text(t.BILLABLE_MINUTES) === "" ? minutes : Math.round(fbNumber(t.BILLABLE_MINUTES));
-  if (billable > 24 * 60) return fail(`Abrechenbare Dauer ${billable} Minuten, Haben nimmt höchstens 24 Stunden je Eintrag.`);
+  if (billable > MAX_TIME_MINUTES) return fail(`Abrechenbare Dauer ${billable} Minuten, Haben nimmt höchstens 24 Stunden je Eintrag.`);
   if (billable < 0) return fail("Abrechenbare Dauer negativ.");
   const currency = text(project?.CURRENCY_CODE).toUpperCase() || "EUR";
   if (currency !== "EUR") return fail(`Projekt in ${currency}: Haben rechnet Zeiten nur in Euro ab.`);

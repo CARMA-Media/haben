@@ -59,7 +59,7 @@ export function OffeneZeiten({ source, importing = false }: { source: keyof type
         Offene Zeiten
       </h2>
       <p className="muted small" style={{ margin: 0 }}>
-        {intro} Ein zweiter Abruf aktualisiert statt zu verdoppeln.
+        {intro} Ein zweites Übernehmen aktualisiert statt zu verdoppeln.
       </p>
       <NoticeBanner notice={action.notice} />
       {importing && (
