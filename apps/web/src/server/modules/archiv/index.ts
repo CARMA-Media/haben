@@ -68,7 +68,6 @@ export { fastbillDatevYears } from "./fastbill-datev.ts";
 export { archiveUpload } from "./archiv-upload.ts";
 export { importFastbillTimes, previewFastbillTimes } from "./fastbill-zeiten.ts";
 export { importMocoTimes, previewMocoTimes } from "./moco-zeiten.ts";
-export type { TimesPlan } from "./umzug-zeiten.ts";
 export { fastbillUsage } from "./fastbill-anfragen.ts";
 export { bbSummary, latestBuchhaltungsbutlerImport, MAX_BB_EXPORT_SIZE, previewBbExport, startBuchhaltungsbutlerImport } from "./buchhaltungsbutler.ts";
 export { latestWisoImport, MAX_WISO_CSV_SIZE, previewWisoCsv, startWisoImport, wisoSummary } from "./wiso.ts";
