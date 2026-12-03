@@ -35,7 +35,7 @@ export function mapMocoActivity(a: MocoActivity, projects: ReadonlyMap<string, M
   const projectId = text(a.project?.id);
   const project = projects.get(projectId);
   // Ohne Projekt keine Prüfung auf Festpreis und Währung: lieber ablehnen als eine Pauschale nach Stunden abrechnen
-  if (projectId && !project) return fail("Projekt in MOCO nicht gefunden; prüfe, ob der API-Schlüssel Projekte lesen darf.");
+  if (projectId && !project) return fail("Projekt in MOCO nicht gefunden; prüfe, ob der API-Schlüssel dieses Projekt sehen darf.");
   if (project?.fixed_price) return fail("Festpreisprojekt: MOCO rechnet es über das Budget ab, nicht nach Stunden.");
   const currency = text(project?.currency).toUpperCase() || "EUR";
   if (currency !== "EUR") return fail(`Projekt in ${currency}: Haben rechnet Zeiten nur in Euro ab.`);
