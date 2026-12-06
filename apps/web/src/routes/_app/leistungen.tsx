@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { ServiceBillingForm } from "../../components/ServiceBillingForm.tsx";
+import { ServiceBillingOverview, vormonat } from "../../components/ServiceBillingOverview.tsx";
 import { AlleWaehlen, LeistungsFilter, LeistungsKopf, LeistungsSumme, LeistungsZeile, useAbrechnenAuswahl } from "../../components/ServiceEntryList.tsx";
 import { ServiceEntryForm, type ServiceEntryRow } from "../../components/ServiceEntryForm.tsx";
 import { errorMessage, formatDate } from "../../lib/format.ts";
@@ -126,7 +127,17 @@ function ServiceEntriesPage() {
         Zeiteinträge je Kunde, von Hand oder aus einem Zeiterfassungsprogramm wie Kimai über die REST-API. Jeder Eintrag behält den Stundensatz vom Anlegen.
       </p>
       <div className="stack" style={{ gap: 16 }}>
-        {billing && (
+        {/* Ohne Kunden im Filter die Übersicht aller Kunden (#2552), mit Kunde das Abrechnen einzelner Einträge */}
+        {billing && !search.kunde && search.stand === "offen" && (
+          <ServiceBillingOverview
+            entries={entries}
+            customers={customers}
+            zeitraum={search}
+            vormonatWaehlen={() => filter(vormonat(germanDay(new Date())))}
+            onClose={() => setBilling(false)}
+          />
+        )}
+        {billing && search.kunde && (
           <ServiceBillingForm customer={kunde ?? null} candidates={kandidaten.length} entryIds={gewaehlt.map((e) => e.id)} onClose={() => setBilling(false)} />
         )}
         {(creating || editing !== null) && (
