@@ -129,4 +129,11 @@ describe.skipIf(!testDatabaseUrl)("Mehrere Kunden abrechnen (Postgres, #2552)", 
     expect((await sql`select count(*)::int as n from invoices`)[0]!.n).toBe(3);
     expect(await entries.listServiceEntries({ status: "offen" })).toHaveLength(0);
   });
+
+  it("ein Fehler, der kein Bedienfehler ist, bricht den Lauf ab, statt als Grund im Ergebnis zu stehen", async () => {
+    const kunden = await auswahl(await dreiKunden());
+    // Ein Tag, den es nicht gibt, lässt die Datenbank scheitern: kein UserError, sondern ein Fehler des Programms
+    await expect(abrechnen.billManyCustomers(actor, { kunden }, "2026-02-30")).rejects.toThrow();
+    expect((await sql`select count(*)::int as n from invoices`)[0]!.n).toBe(0);
+  });
 });
