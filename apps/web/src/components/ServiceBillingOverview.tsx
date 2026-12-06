@@ -38,16 +38,15 @@ export function Abrechnen({
     const { kunde, kandidaten, gewaehlt } = auswahl;
     return <ServiceBillingForm customer={kunde ?? null} candidates={kandidaten.length} entryIds={gewaehlt.map((e) => e.id)} onClose={schliessen} />;
   }
-  // Bis der Stand in der Adresse „offen“ ist, zeigte die Liste auch abgerechnete Einträge
-  return search.stand === "offen" ? (
-    <ServiceBillingOverview entries={entries} customers={customers} search={search} filter={filter} onClose={schliessen} />
-  ) : null;
+  // Nur offene, abrechenbare: Die Adresse verliert „stand=offen“ etwa, wenn die Schnellsuche auf die Seite führt
+  const offen = entries.filter((e) => !e.nonBillable && e.invoiceId === null);
+  return <ServiceBillingOverview entries={offen} customers={customers} search={search} filter={filter} onClose={schliessen} />;
 }
 
 /**
  * Abrechnen ohne gewählten Kunden (#2552): je Kunde mit offenen, abrechenbaren Einträgen im Filter eine Zeile mit Anzahl,
- * Stunden und Netto, wie Abrechnen je Kunde sie anlegen würde. Die angehakten werden je ein Entwurf. `entries` ist die Liste
- * darunter mit Stand „offen“, also genau das, was Abrechnen je Kunde zur Wahl stellt.
+ * Stunden und Netto, wie Abrechnen je Kunde sie anlegen würde. Die angehakten werden je ein Entwurf. `entries` sind die
+ * offenen, abrechenbaren der Liste darunter, also genau das, was Abrechnen je Kunde zur Wahl stellt.
  */
 function ServiceBillingOverview({
   entries,
