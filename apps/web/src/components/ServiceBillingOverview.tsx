@@ -5,7 +5,8 @@ import { useState } from "react";
 import { errorMessage, formatDate } from "../lib/format.ts";
 import { billManyEntries, type getServiceEntries } from "../server/functions/leistungen.ts";
 import type { ServiceEntryRow } from "./ServiceEntryForm.tsx";
-import { AlleWaehlen } from "./ServiceEntryList.tsx";
+import { ServiceBillingForm } from "./ServiceBillingForm.tsx";
+import { AlleWaehlen, type ServiceEntrySearch, type useAbrechnenAuswahl } from "./ServiceEntryList.tsx";
 
 type Customers = Awaited<ReturnType<typeof getServiceEntries>>["customers"];
 type Result = Awaited<ReturnType<typeof billManyEntries>>[number];
@@ -17,22 +18,48 @@ export function vormonat(today: string): { von: string; bis: string } {
   return { von: tag(new Date(Date.UTC(y, m - 2, 1))), bis: tag(new Date(Date.UTC(y, m - 1, 0))) };
 }
 
+/** Abrechnen: ohne Kunden im Filter die Übersicht aller Kunden (#2552), mit Kunde die angehakten Einträge (#1933) */
+export function Abrechnen({
+  auswahl,
+  search,
+  entries,
+  customers,
+  filter,
+  schliessen,
+}: {
+  auswahl: ReturnType<typeof useAbrechnenAuswahl>;
+  search: ServiceEntrySearch;
+  entries: ServiceEntryRow[];
+  customers: Customers;
+  filter: (patch: Partial<ServiceEntrySearch>) => void;
+  schliessen: () => void;
+}) {
+  if (search.kunde) {
+    const { kunde, kandidaten, gewaehlt } = auswahl;
+    return <ServiceBillingForm customer={kunde ?? null} candidates={kandidaten.length} entryIds={gewaehlt.map((e) => e.id)} onClose={schliessen} />;
+  }
+  // Bis der Stand in der Adresse „offen“ ist, zeigte die Liste auch abgerechnete Einträge
+  return search.stand === "offen" ? (
+    <ServiceBillingOverview entries={entries} customers={customers} search={search} filter={filter} onClose={schliessen} />
+  ) : null;
+}
+
 /**
  * Abrechnen ohne gewählten Kunden (#2552): je Kunde mit offenen, abrechenbaren Einträgen im Filter eine Zeile mit Anzahl,
  * Stunden und Netto, wie Abrechnen je Kunde sie anlegen würde. Die angehakten werden je ein Entwurf. `entries` ist die Liste
  * darunter mit Stand „offen“, also genau das, was Abrechnen je Kunde zur Wahl stellt.
  */
-export function ServiceBillingOverview({
+function ServiceBillingOverview({
   entries,
   customers,
-  zeitraum,
-  vormonatWaehlen,
+  search,
+  filter,
   onClose,
 }: {
   entries: ServiceEntryRow[];
   customers: Customers;
-  zeitraum: { von?: string | undefined; bis?: string | undefined };
-  vormonatWaehlen: () => void;
+  search: ServiceEntrySearch;
+  filter: (patch: Partial<ServiceEntrySearch>) => void;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -79,7 +106,7 @@ export function ServiceBillingOverview({
 
   const umschalten = (id: string) => setAbgewaehlt((prev) => (prev.has(id) ? new Set([...prev].filter((x) => x !== id)) : new Set(prev).add(id)));
   const vm = vormonat(germanDay(new Date()));
-  const istVormonat = zeitraum.von === vm.von && zeitraum.bis === vm.bis;
+  const istVormonat = search.von === vm.von && search.bis === vm.bis;
   return (
     <form className="card stack" aria-label="Leistungen abrechnen" onSubmit={onSubmit} noValidate>
       <h2 style={{ margin: 0 }}>Leistungen abrechnen</h2>
@@ -90,12 +117,10 @@ export function ServiceBillingOverview({
       <div className="actions" style={{ alignItems: "center" }}>
         <span>
           Zeitraum:{" "}
-          {zeitraum.von || zeitraum.bis
-            ? `${zeitraum.von ? formatDate(zeitraum.von) : "…"} bis ${zeitraum.bis ? formatDate(zeitraum.bis) : "…"}`
-            : "alle offenen Einträge"}
+          {search.von || search.bis ? `${search.von ? formatDate(search.von) : "…"} bis ${search.bis ? formatDate(search.bis) : "…"}` : "alle offenen Einträge"}
         </span>
         {!istVormonat && (
-          <button type="button" className="btn btn-sm" onClick={vormonatWaehlen}>
+          <button type="button" className="btn btn-sm" onClick={() => filter(vm)}>
             Vormonat
           </button>
         )}
