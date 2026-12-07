@@ -4359,6 +4359,8 @@ export type LexofficeImportProgress = {
   fastbillEstimates?: { imported: number; known: number; withoutPdf: number; pdfNachgeholt?: number };
   /** Umzug aus MOCO: archivierte, schon vorhandene und Angebote ohne PDF */
   mocoOffers?: { imported: number; known: number; withoutPdf: number };
+  /** Umzug aus MOCO: übernommene Vorlagen aus wiederkehrenden Zusatzleistungen, schon bekannte und beendete Zusatzleistungen */
+  mocoRecurring?: { imported: number; known: number; ended: number };
   /** sevDesk: Artikel aus GET /Part, in diesem Lauf neu angelegt, mit vorhandenen verknüpft und schon früher übernommen */
   sevdeskArticles?: { imported: number; linked: number; known: number };
   /** sevDesk: Dateistand der Belege dieses Laufs nach den Zuständen in legacy_file_states (#345) */
@@ -5150,6 +5152,25 @@ export const fastbillRecurringTemplates = pgTable("fastbill_recurring_templates"
   id: uuid("id").primaryKey().defaultRandom(),
   /** INVOICE_ID der Vorlage in FastBill */
   fastbillId: text("fastbill_id").notNull().unique(),
+  importId: uuid("import_id")
+    .notNull()
+    .references(() => lexofficeImports.id),
+  recurringId: uuid("recurring_id").references(() => recurringInvoices.id, { onDelete: "set null" }),
+  hints: jsonb("hints").$type<string[]>().notNull(),
+  raw: jsonb("raw").$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Aus MOCO übernommene wiederkehrende Zusatzleistungen (GET /recurring_expenses, #2655): je Zusatzleistung eine Zeile mit
+ * der Antwort der API und den Hinweisen. Die Zusatzleistungen eines Projekts mit gleichem Intervall, Leistungszeitraum
+ * und Termin teilen sich eine Vorlage. Ein neuer Abruf überspringt sie; wird die Vorlage in Haben gelöscht, bleibt der
+ * Nachweis ohne Verweis.
+ */
+export const mocoRecurringTemplates = pgTable("moco_recurring_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** id der Zusatzleistung in MOCO */
+  mocoId: text("moco_id").notNull().unique(),
   importId: uuid("import_id")
     .notNull()
     .references(() => lexofficeImports.id),

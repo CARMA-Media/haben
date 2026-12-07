@@ -175,6 +175,7 @@ Alle Tabellen stehen in `apps/web/src/server/db/schema.ts`. Beträge sind ganze 
 | `moco_connection` | Subdomain und API-Schlüssel für MOCO, der Schlüssel verschlüsselt; eine Zeile | Audit ohne Chiffrat |
 | `fastbill_receipts` | Ausgaben und Einnahmen, deren Beleg FastBill nur im Browser herausgibt, bis zum Archivieren (Kennung die ID aus FastBill, bei Einnahmen mit `einnahme-` davor): wartend, mit Datei aus dem Browser-Skript oder „ohne Beleg“ | kein Audit (Zwischenlager, Download-Links mit eigenem Schlüssel) |
 | `fastbill_recurring_templates` | Aus FastBill übernommene Vorlagen wiederkehrender Rechnungen: Antwort der API ohne Bankdaten, Hinweise zum Prüfen und die pausierte Vorlage in `recurring_invoices`; eindeutig je FastBill-Vorlage | Audit, TRUNCATE gesperrt |
+| `moco_recurring_templates` | Aus MOCO übernommene wiederkehrende Zusatzleistungen: Antwort der API, Hinweise zum Prüfen und die pausierte Vorlage in `recurring_invoices`, die sich die Zusatzleistungen eines Projekts teilen; eindeutig je Zusatzleistung | Audit, TRUNCATE gesperrt |
 | `lexoffice_imports` | Läufe der Archivumzüge mit Fortschritt. Unter den in dieser Tabelle geführten Läufen kann höchstens einer den Status `laeuft` haben. Der JSON-Import steht getrennt in `external_imports`. | Audit beim Anlegen |
 | `lexoffice_vouchers` | Rechnungen und Belege aller Umzugsquellen (`source`) mit vollständiger Quellantwort beziehungsweise Originalpaket | nur anhängen, Audit |
 | `lexoffice_voucher_files` | Dateiverweise zu archivierten Belegen aller Umzugsquellen | nur anhängen, Audit |

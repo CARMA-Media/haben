@@ -3088,6 +3088,20 @@
       "when": 1796651372594,
       "tag": "0440_ek_rechtsform_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 441,
+      "version": "7",
+      "when": 1796669973252,
+      "tag": "0441_moco_vorlagen",
+      "breakpoints": true
+    },
+    {
+      "idx": 442,
+      "version": "7",
+      "when": 1796669978499,
+      "tag": "0442_moco_vorlagen_trigger",
+      "breakpoints": true
     }
   ]
 }

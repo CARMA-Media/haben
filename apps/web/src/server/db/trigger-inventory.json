@@ -2514,6 +2514,20 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.moco_recurring_templates",
+      "name": "moco_recurring_templates_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER moco_recurring_templates_audit AFTER INSERT OR DELETE OR UPDATE ON public.moco_recurring_templates FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.moco_recurring_templates",
+      "name": "moco_recurring_templates_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER moco_recurring_templates_no_truncate BEFORE TRUNCATE ON public.moco_recurring_templates FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.order_confirmations",
       "name": "order_confirmations_append_only",
       "enabled": "O",
