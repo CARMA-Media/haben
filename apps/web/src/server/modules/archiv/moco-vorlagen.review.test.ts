@@ -56,7 +56,11 @@ describe.skipIf(!testDatabaseUrl)("Review #2669: Zusatzleistungen aus MOCO bei g
         if (path === "/recurring_expenses") return json(EXPENSES);
         if (path.startsWith("/projects")) {
           // der andere Lauf: 902 ist jetzt übernommen
-          await sql`insert into moco_recurring_templates (moco_id, import_id, hints, raw) values ('902', ${importId}, '[]', '{}')`;
+          // eigene Transaktion mit Akteur: der Pool nimmt sonst eine Verbindung ohne haben.actor
+          await sql.begin(async (tx) => {
+            await tx`select set_config('haben.actor', 'test', true)`;
+            await tx`insert into moco_recurring_templates (moco_id, import_id, hints, raw) values ('902', ${importId}, '[]', '{}')`;
+          });
           return json([{ id: 11, identifier: "P1", name: "Betreuung", currency: "EUR", customer: { id: 7, name: "Muster GmbH" } }]);
         }
         if (path.startsWith("/companies"))
