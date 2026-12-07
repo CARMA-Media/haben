@@ -68,9 +68,11 @@ const projectLabel = (project: MocoProject | undefined, fallback: string) => {
   return text(project?.identifier) ? `${name} (${text(project?.identifier)})` : name;
 };
 
-/** Beendet: Enddatum vorbei oder kein nächster Termin mehr; solche Zusatzleistungen übernimmt Haben nicht */
-export const isMocoRecurringEnded = (e: MocoRecurringExpense, today: string) =>
-  !date(e.recur_next_date) || (date(e.finish_date) !== "" && date(e.finish_date) < today);
+/** Beendet: Enddatum vorbei, kein nächster Termin mehr oder der nächste nach dem Ende; solche übernimmt Haben nicht */
+export const isMocoRecurringEnded = (e: MocoRecurringExpense, today: string) => {
+  const finish = date(e.finish_date);
+  return !date(e.recur_next_date) || (finish !== "" && (finish < today || date(e.recur_next_date) > finish));
+};
 
 /**
  * Leistungszeitraum: Wochen decken sich mit Haben (ab dem Termin bzw. die Tage davor). Bei Monaten rechnet Haben in
@@ -154,8 +156,12 @@ function mapGroup(
   for (let n = 1; nextDate < today && n < 1200; n++) nextDate = nthRecurrenceDate(date(first.recur_next_date), recurrence, anchorDay, n);
   const ends = expenses.map((e) => date(e.finish_date));
   const endDate = ends.every((d) => d) ? ends.sort().at(-1)! : null;
-  if (endDate && new Set(ends).size > 1)
-    hints.push("Die Zusatzleistungen enden in MOCO zu verschiedenen Tagen; die Vorlage endet mit der letzten. Positionen prüfen.");
+  if (new Set(ends).size > 1)
+    hints.push(
+      endDate
+        ? "Die Zusatzleistungen enden in MOCO zu verschiedenen Tagen; die Vorlage endet mit der letzten. Positionen prüfen."
+        : "Nicht alle Zusatzleistungen enden in MOCO; die Vorlage hat kein Enddatum. Positionen prüfen.",
+    );
   hints.push(
     nextDate === date(first.recur_next_date)
       ? "„Nächste Rechnung am“ ist der nächste Termin der Zusatzleistung in MOCO. Prüfen, wann MOCO zuletzt abgerechnet hat."
