@@ -5,8 +5,10 @@ import {
   type MocoActivity,
   type MocoCompany,
   type MocoProject,
+  type MocoRecurringExpense,
   mocoActivitySchema,
   mocoProjectSchema,
+  mocoRecurringExpenseSchema,
   type MocoFile,
   type MocoInvoice,
   type MocoInvoicePayment,
@@ -65,7 +67,8 @@ export interface MocoClientOptions {
 
 export interface MocoClient {
   session(): Promise<MocoSession>;
-  companies(): AsyncGenerator<MocoCompany>;
+  /** Alle Firmen, mit ids nur die genannten (globaler Filter ids) */
+  companies(ids?: readonly string[]): AsyncGenerator<MocoCompany>;
   people(): AsyncGenerator<MocoPerson>;
   /** Alle Rechnungen in jedem Status; „disregarded“ liefert MOCO ohne include_disregarded nicht */
   invoices(): AsyncGenerator<MocoInvoice>;
@@ -75,6 +78,8 @@ export interface MocoClient {
   openActivities(): AsyncGenerator<MocoActivity>;
   /** Nur die genannten Projekte (globaler Filter ids), auch archivierte */
   projects(ids: readonly string[]): AsyncGenerator<MocoProject>;
+  /** Wiederkehrende Zusatzleistungen aller Projekte */
+  recurringExpenses(): AsyncGenerator<MocoRecurringExpense>;
   invoicePdf(id: string): Promise<MocoFile>;
   offerPdf(id: string): Promise<MocoFile>;
 }
@@ -192,13 +197,14 @@ export function createMocoClient(options: MocoClientOptions): MocoClient {
       if (!parsed.success) throw new MocoApiError("Unerwartete Antwort von GET /session", res.status, "/session");
       return parsed.data;
     },
-    companies: () => pages("/companies?include_archived=true", mocoCompanySchema),
+    companies: (ids) => pages(`/companies?include_archived=true${ids ? `&ids=${ids.map(encodeURIComponent).join(",")}` : ""}`, mocoCompanySchema),
     people: () => pages("/contacts/people", mocoPersonSchema),
     invoices: () => pages("/invoices", mocoInvoiceSchema),
     invoicePayments: () => pages("/invoices/payments", mocoInvoicePaymentSchema),
     offers: () => pages("/offers", mocoOfferSchema),
     openActivities: () => pages("/activities?billable=true&billed=false", mocoActivitySchema),
     projects: (ids) => pages(`/projects?include_archived=true&ids=${ids.map(encodeURIComponent).join(",")}`, mocoProjectSchema),
+    recurringExpenses: () => pages("/recurring_expenses", mocoRecurringExpenseSchema),
     invoicePdf: (id) => pdf(`/invoices/${encodeURIComponent(id)}.pdf`),
     offerPdf: (id) => pdf(`/offers/${encodeURIComponent(id)}.pdf`),
   };
