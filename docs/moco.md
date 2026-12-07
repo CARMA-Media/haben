@@ -30,7 +30,7 @@ Für eine GmbH oder UG gilt dasselbe wie beim [Umzug aus Lexoffice](lexoffice.md
 
 Trag Subdomain und API-Schlüssel ein und klicke „Prüfen und speichern“. Haben meldet sich damit bei MOCO an; klappt das, stimmen die Angaben. Der Schlüssel wird wie bei Lexoffice mit AES-256-GCM verschlüsselt gespeichert und taucht weder im Änderungsprotokoll noch im Jahresexport auf.
 
-## Schritt 2: Kontakte, Rechnungen und Angebote abrufen
+## Schritt 2: Kontakte, Rechnungen, Angebote und Zusatzleistungen abrufen
 
 „Alles abrufen“ startet den Abruf im Hintergrund, mit Fortschritt, Abbrechen und Fortsetzen wie bei Lexoffice. Es läuft immer nur ein Abruf, gleich aus welcher Quelle.
 
@@ -75,10 +75,10 @@ MOCO kennt je Rechnung nur die Schalter „Reverse Charge“ und „innergemeins
 Wiederkehrende Zusatzleistungen an Projekten, etwa Hosting oder eine Betreuungspauschale, kommen als [wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) an, und zwar **pausiert**, als Entwurf und ohne E-Mail, wie beim [Umzug aus FastBill](fastbill.md#wiederkehrende-rechnungen). So rechnen in der Übergangszeit nicht MOCO und Haben dieselbe Leistung ab. Beende die Zusatzleistungen in MOCO, prüfe die Vorlage in Haben und schalte sie dann auf **Aktiv**. Ein neuer Abruf legt keine Vorlage doppelt an, auch wenn du sie in Haben gelöscht hast.
 
 - **Je Projekt eine Vorlage:** MOCO rechnet alle Zusatzleistungen eines Projekts auf einer Rechnung ab. Zusatzleistungen eines Projekts mit gleichem Intervall, Leistungszeitraum und nächstem Termin werden deshalb eine Vorlage mit einer Position je Zusatzleistung (Titel, Beschreibung, Menge, Einheit, Einzelpreis netto). Sie heißt wie das Projekt, mit der Projektnummer dahinter.
-- **Intervall:** wöchentlich, alle 2 Wochen, monatlich, vierteljährlich, halbjährlich und jährlich. **Nächste Rechnung am** ist der nächste Termin in MOCO; liegt er in der Vergangenheit, der erste ab heute. Ein Enddatum übernimmt Haben, bei verschiedenen das letzte mit Hinweis.
-- **Leistungszeitraum:** „vorwärts“ wird **Laufend**, „rückwärts“ **Vergangen**, „keiner“ **Keiner**. Haben rechnet bei Monaten in Kalendermonaten; liegt der Termin nicht am Monatsersten, bleibt der Leistungszeitraum leer und die Vorlage nennt das.
+- **Intervall:** wöchentlich, alle 2 Wochen, monatlich, vierteljährlich, halbjährlich und jährlich. **Nächste Rechnung am** ist der nächste Termin in MOCO; liegt er in der Vergangenheit, der erste ab heute. Ein Enddatum übernimmt Haben, wenn alle Zusatzleistungen der Vorlage eins haben; bei verschiedenen das letzte, mit Hinweis.
+- **Leistungszeitraum:** „vorwärts“ wird **Laufend**, „rückwärts“ **Vergangen**, „keiner“ **Keiner**. Haben rechnet bei Monaten in Kalendermonaten; liegt der Starttag nicht am Monatsersten, bleibt der Leistungszeitraum leer und die Vorlage nennt das.
 - **Umsatzsteuer:** Eine Zusatzleistung hat keinen Steuersatz. Haben nimmt den Satz, den MOCO für den Kunden vorgibt: 19, 7 oder 0 % regulär.
-- **Nicht übernommen** und mit Grund im Abruf genannt: Zusatzleistungen, die nicht abrechenbar sind, Projekte in anderer Währung, ohne Kunden oder mit einem Kunden, den Haben nicht übernommen hat, und Kunden mit Reverse Charge, innergemeinschaftlich oder einem anderen Steuersatz; MOCO sagt dort nicht, ob es eine Lieferung oder Leistung war, EU oder Drittland. Lege solche Vorlagen von Hand an. Beendete Zusatzleistungen übernimmt Haben nicht.
+- **Nicht übernommen** und mit Grund im Abruf genannt: Zusatzleistungen, die nicht abrechenbar sind, ein unbekanntes Intervall, Projekte in anderer Währung, ohne Kunden oder mit einem Kunden, den Haben nicht übernommen hat, und Kunden ohne Steuerangabe, mit Reverse Charge oder innergemeinschaftlich (siehe [Steuerarten](#steuerarten-im-abgleich)) oder mit einem Steuersatz außer 0, 7 und 19 %. Scheitert eine Zusatzleistung, fehlt die ganze Vorlage ihres Projekts. Lege solche Vorlagen von Hand an. Beendete Zusatzleistungen übernimmt Haben nicht.
 - Was zu prüfen ist, steht auf der Seite der Vorlage unter „Aus MOCO übernommen“. Prüfe vor allem den Termin: Liegt er vor dem, was MOCO schon abgerechnet hat, kommt die Rechnung doppelt.
 
 ## Schritt 3 bis 5
