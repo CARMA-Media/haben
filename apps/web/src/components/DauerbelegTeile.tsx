@@ -21,6 +21,7 @@ import type { DauerbelegValues } from "./DauerbelegForm.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { Icon } from "./Icon.tsx";
+import { AddButton } from "./AddButton.tsx";
 import { asCombobox, PlaceholderField } from "./PlaceholderField.tsx";
 
 /* Abschnitte des Formulars für einen Dauerbeleg (DauerbelegForm.tsx) */
@@ -326,11 +327,9 @@ export function DauerbelegBetraege(props: {
         })}
       </div>
       {satzFrei && (
-        <div>
-          <button type="button" className="btn btn-sm" onClick={() => addRate(v.category)}>
-            <Icon name="plus" size={16} /> Steuersatz hinzufügen
-          </button>
-        </div>
+        <AddButton flush onClick={() => addRate(v.category)}>
+          Steuersatz hinzufügen
+        </AddButton>
       )}
       <p className="dauerbeleg-summe">
         Je Termin: {formatEuro(sums.net)} netto{nachweis !== "keine" ? ` + ${formatEuro(sums.tax)} Umsatzsteuer` : ""} ={" "}
