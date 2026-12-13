@@ -103,6 +103,22 @@ test("Der Rücksetzlink der Rechnungssuche leert nur den gewählten Tab", async 
   await expect(zaehler).toHaveText("0 von 1 Rechnung");
 });
 
+test("Mahnung bietet in Einleitung und Schluss nur den Ansprechpartner an", async () => {
+  await _go("/rechnungen/mahnwesen");
+  await page.getByRole("link", { name: "Zahlungserinnerung", exact: true }).click();
+  for (const feld of ["Einleitung", "Schluss"]) {
+    const text = page.getByRole("textbox", { name: feld, exact: true });
+    await text.fill("Hallo ");
+    await page.getByRole("button", { name: `Platzhalter für ${feld}` }).click();
+    const eintrag = page.getByRole("menuitem");
+    await expect(eintrag).toHaveCount(1);
+    await expect(eintrag).toContainText("{ansprechpartner}");
+    await expect(eintrag).toContainText("Ansprechpartner beim Kunden");
+    await eintrag.click();
+    await expect(text).toHaveValue("Hallo {ansprechpartner}");
+  }
+});
+
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
 });
