@@ -4,4 +4,3 @@
 apps/web/src/server/db/schema.ts
 apps/web/src/server/modules/bank/bank-sync.ts
 apps/web/src/server/modules/jahreserklaerung/annual.ts
-apps/web/src/server/modules/rechnungen/quotes.ts
