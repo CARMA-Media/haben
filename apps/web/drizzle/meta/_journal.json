@@ -3319,6 +3319,13 @@
       "when": 1797075452870,
       "tag": "0473_belege_graph",
       "breakpoints": true
+    },
+    {
+      "idx": 474,
+      "version": "7",
+      "when": 1797104136493,
+      "tag": "0474_freier_lieferschein",
+      "breakpoints": true
     }
   ]
 }
