@@ -369,6 +369,24 @@ test("Dauerbeleg ohne axe-Verstöße", async ({ page }) => {
   expect(await axe(page), path!).toEqual([]);
 });
 
+// Privatnutzung eines Fahrzeugs außerhalb von GmbH und UG als eigener Abschnitt (#3146); angehakt, gespeichert wird nicht
+test("Anlagenformular: Privatnutzung mit eigener Überschrift, angehakt ohne axe-Verstöße", async ({ page }) => {
+  await withTheme(page, "wald");
+  await open(page, "/anlagen/neu");
+  const angaben = page.getByRole("region", { name: "Angaben" });
+  await expect(angaben.getByRole("combobox", { name: "Art", exact: true })).toHaveValue("kfz");
+  await expect(angaben.getByRole("heading", { level: 3 })).toHaveText(["Anlage", "Abschreibung", "Abgang", "Privatnutzung", "Notiz"]);
+  await angaben
+    .getByRole("region", { name: "Privatnutzung" })
+    .getByRole("checkbox", { name: /^Auch privat genutzt/ })
+    .check();
+  await expect(angaben.getByLabel("Bruttolistenpreis (€)")).toBeVisible();
+  expect(await axe(page), "/anlagen/neu mit Privatnutzung").toEqual([]);
+  // Nur für die Art Fahrzeug
+  await angaben.getByRole("combobox", { name: "Art", exact: true }).selectOption("buero");
+  await expect(angaben.getByRole("heading", { level: 3 })).toHaveText(["Anlage", "Abschreibung", "Abgang", "Notiz"]);
+});
+
 test.describe("Handy", () => {
   test.use({ viewport: { width: 320, height: 720 } });
 
