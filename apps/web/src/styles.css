@@ -906,7 +906,7 @@ textarea.autogrow { field-sizing: content; min-height: 8lh; max-height: 70vh; }
 @keyframes seite-nach-links { to { transform: translateX(-30%); opacity: 0.6; } }
 @keyframes seite-von-links { from { transform: translateX(-30%); opacity: 0.6; } }
 
-/* Formular in Abschnitten (Kontakt, Firmendaten, Persönliche Angaben) */
+/* Formular in Abschnitten (DESIGN.md, Abschnitte im Formular) */
 .form-card { gap: 0; padding: 0; }
 .form-card-head { display: flex; flex-direction: column; gap: 8px; padding: 20px 24px 0; }
 .form-card-head p { margin: 0; }
@@ -1150,7 +1150,7 @@ section.elster-zu { gap: 4px; }
 .banner-aktion { align-items: center; }
 .banner-aktion > :not(svg, .btn) { flex: 1; min-width: 0; }
 .banner-aktion > .btn { flex: none; }
-/* Negative Salden und Stände in der Farbe für Gefahr; Umsätze mit Minus bleiben schwarz (DESIGN.md, Beträge) */
+/* Negative Salden und Stände in der Farbe für Gefahr; Umsätze mit Minus bleiben schwarz (DESIGN.md, Schrift und Abstände) */
 .betrag-negativ { color: var(--danger-ink); }
 /* Aufeinanderfolgende Hinweise unter der Seitenüberschrift rücken auf 12px zusammen (die Seite hat 24px Abstand); der Link bricht nicht mitten im Namen um */
 .main > .banner + .banner { margin-top: -12px; }
@@ -2657,7 +2657,7 @@ summary { cursor: pointer; min-height: 24px; }
 }
 /* Wie der feste Seitenkopf (#356): Titel oben und Knöpfe unten stehen, nur das Formular dazwischen scrollt.
    Der Dialog ist selbst die Karte; das Formular verliert ihren Rahmen, sonst stünde Karte in Karte.
-   Rand, Abstände und die stehende Knopfzeile setzt der Dialog selbst (DESIGN.md, Formular-Dialoge): Das Formular
+   Rand, Abstände und die stehende Knopfzeile setzt der Dialog selbst (DESIGN.md, Seitenkopf): Das Formular
    darin braucht keine eigene Klasse; Abschnitte (.form-section) und die letzte Knopfzeile reichen bis an den Rand. */
 .form-dialog { --dialog-footer: 73px; --dialog-pad: 24px; width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); overflow: hidden; }
 .form-dialog[open] { display: flex; flex-direction: column; }
