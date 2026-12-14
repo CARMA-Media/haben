@@ -81,13 +81,13 @@ describe("Formular einer Anlage wie auf ihrer Seite: Abschnitt â€žPrivatnutzungâ
 
   it("gebuchtes Fahrzeug mit Privatnutzung: Abschnitt bleibt, angehakt und gesperrt", () => {
     expect(zeichne(privat, { booked: true, fromDocument: false })).toMatch(
-      /<h3 id="asset-private-use">Privatnutzung<\/h3><fieldset [^>]*disabled=""><label class="checkbox"><input type="checkbox" checked=""/,
+      /<h3 id="asset-private-use">Privatnutzung<\/h3><fieldset [^>]*disabled=""><div class="checkbox-hinted"><label class="checkbox"><input type="checkbox" checked=""/,
     );
   });
 
   it("Fahrzeug aus einem Beleg vor der ersten AfA ohne Privatnutzung: Abschnitt zum Ankreuzen, nicht gesperrt", () => {
     expect(zeichne(wagen, { booked: false, fromDocument: true })).toMatch(
-      /<h3 id="asset-private-use">Privatnutzung<\/h3><fieldset class="stack fieldset-plain" style="gap:12px;"><label class="checkbox"><input type="checkbox"\/>/,
+      /<h3 id="asset-private-use">Privatnutzung<\/h3><fieldset class="stack fieldset-plain" style="gap:12px;"><div class="checkbox-hinted"><label class="checkbox"><input type="checkbox" aria-describedby="private-use-hint"\/>/,
     );
   });
 });
