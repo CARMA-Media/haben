@@ -3396,6 +3396,13 @@
       "when": 1797239564974,
       "tag": "0484_lieferschein_aus_rechnung",
       "breakpoints": true
+    },
+    {
+      "idx": 485,
+      "version": "7",
+      "when": 1797257735827,
+      "tag": "0485_lieferschein_check_namen",
+      "breakpoints": true
     }
   ]
 }
