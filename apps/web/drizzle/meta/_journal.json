@@ -3431,6 +3431,20 @@
       "when": 1797274181042,
       "tag": "0489_privatnutzung_fahrrad",
       "breakpoints": true
+    },
+    {
+      "idx": 490,
+      "version": "7",
+      "when": 1797321190986,
+      "tag": "0490_wirtschaftsjahr_beginn",
+      "breakpoints": true
+    },
+    {
+      "idx": 491,
+      "version": "7",
+      "when": 1797321217369,
+      "tag": "0491_wirtschaftsjahr_funktionen",
+      "breakpoints": true
     }
   ]
 }
