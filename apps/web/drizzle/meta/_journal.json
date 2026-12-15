@@ -3452,6 +3452,20 @@
       "when": 1797325879011,
       "tag": "0492_von_hand_dienstleister",
       "breakpoints": true
+    },
+    {
+      "idx": 493,
+      "version": "7",
+      "when": 1797349212619,
+      "tag": "0493_sphaeren",
+      "breakpoints": true
+    },
+    {
+      "idx": 494,
+      "version": "7",
+      "when": 1797349219147,
+      "tag": "0494_sphaeren_trigger",
+      "breakpoints": true
     }
   ]
 }
