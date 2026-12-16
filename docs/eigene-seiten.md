@@ -7,7 +7,7 @@ description: >-
 
 # Eigene Seiten
 
-Unter **Einstellungen › Eigene Seiten** verlinkst du als Inhaber etwa dein Kundenportal oder eine Bestellübersicht aus [n8n](https://n8n.io). Die Steuerberatung sieht deine eigenen Seiten nicht.
+Unter **Einstellungen › Eigene Seiten** verlinkst du als Inhaber etwa dein Kundenportal oder eine Bestellübersicht aus [n8n](https://n8n.io). Nur Inhaber der Instanz sehen die eigenen Seiten.
 
 ## Einrichten
 
@@ -25,6 +25,10 @@ Unter **Einstellungen › Eigene Seiten** verlinkst du als Inhaber etwa dein Kun
 Nur der Rahmen braucht die Erlaubnis zum Einbetten. Erreicht der Server die Seite bei der Prüfung nicht, etwa weil sie nur in deinem Netz läuft, probiere sie nach dem Speichern im Menü aus. Über **In neuem Tab öffnen** oben rechts gibst du einer eingebetteten Seite mehr Platz.
 
 Mit **Bearbeiten** änderst du alle vier Angaben. **Entfernen** löscht nur den Menüeintrag. Jede Änderung steht im Änderungsprotokoll. Beim [Instanzwechsel](einrichtung-echtbetrieb.md) gehen Position und Öffnen mit. Seiten aus älteren Dateien stehen wie bisher hinter der Navigation und öffnen im Rahmen oder im neuen Tab.
+
+## Links des Betreibers
+
+[Links des Betreibers](installation-instanzen.md#links-des-betreibers) sehen auch die Steuerberaterinnen und Steuerberater. An jeder Position stehen sie in der vorgegebenen Reihenfolge vor deinen eigenen Seiten. In den Einstellungen erkennst du sie an **Vom Betreiber vorgegeben**. Nur der Betreiber kann sie ändern oder entfernen. Diese Links gehören zur Instanz und fehlen deshalb im Export.
 
 ## Was die Seite können muss
 
