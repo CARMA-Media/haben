@@ -60,9 +60,9 @@ Wiederkehrende Zusatzleistungen an Projekten, etwa Hosting oder eine Betreuungsp
 
 - **Je Projekt eine Vorlage:** MOCO rechnet alle Zusatzleistungen eines Projekts auf einer Rechnung ab. Zusatzleistungen eines Projekts mit gleichem Intervall, Leistungszeitraum und nächstem Termin werden eine Vorlage, „Projektname (Projektnummer)“, mit einer Position je Zusatzleistung.
 - **Nächste Rechnung am** ist der nächste Termin in MOCO, liegt er in der Vergangenheit, der erste ab heute. Prüfe ihn gegen die letzte Abrechnung in MOCO, sonst kommt die Rechnung doppelt. Ein Enddatum gibt es, wenn alle Zusatzleistungen der Vorlage eins haben (das letzte). Beendete Zusatzleistungen bleiben draußen.
-- **Leistungszeitraum:** „vorwärts“ wird **Laufend**, „rückwärts“ **Vergangen**. Haben rechnet bei Monaten in Kalendermonaten; liegt der Termin nicht am Monatsersten, bleibt er **Keiner**.
-- **Umsatzsteuer:** Den Satz gibt MOCO am Kunden vor; übernommen werden 19, 7 und 0 % regulär.
-- **Nicht übernommen:** nicht abrechenbare Zusatzleistungen, andere Währung, unbekanntes Intervall, Projekte ohne übernommenen Kunden, Kunden ohne Steuerangabe, mit Reverse Charge oder innergemeinschaftlich (wie unter [Steuerarten](#steuerarten-im-abgleich)) oder einem anderen Satz. Scheitert eine Zusatzleistung, fehlt die ganze Vorlage ihres Projekts. Der Abruf nennt sie.
+- **Leistungszeitraum:** „forward“ wird **Laufender Zeitraum**, „backward“ **Vergangener Zeitraum**. Haben rechnet bei Monaten in Kalendermonaten; liegt der Termin nicht am Monatsersten, bleibt es bei **Kein Leistungszeitraum**.
+- **Umsatzsteuer:** Den Satz gibt MOCO am Kunden vor; übernommen werden 19, 7 und 0 % regulär, bei 0 % mit dem Hinweis, die Steuerart zu prüfen.
+- **Nicht übernommen:** nicht abrechenbare Zusatzleistungen, andere Währung, unbekanntes Intervall, Projekte ohne übernommenen Kunden, Kunden ohne Steuerangabe, mit Reverse Charge oder innergemeinschaftlich (wie unter [Steuerarten](#steuerarten-im-abgleich)) oder einem anderen Satz. Scheitert eine Zusatzleistung, fehlt die ganze Vorlage, zu der sie gehört; nicht abrechenbare fehlen nur selbst. Der Abruf nennt sie.
 - Was zu prüfen ist, steht auf der Seite der Vorlage unter „Aus MOCO übernommen“.
 
 ## Schritt 3 bis 5
