@@ -1,8 +1,11 @@
-import { BUNDESLAENDER } from "@haben/core";
+import { BUNDESLAENDER, type Bundesland } from "@haben/core";
+import { land } from "../../lib/land.ts";
 import type { ChangeEvent } from "react";
 import type { loadCompany } from "../../server/modules/stammdaten/index.ts";
+import { DatumFeld } from "../DatumFeld.tsx";
 import { Field } from "../Field.tsx";
 import { EinklappAbschnitt } from "./EinklappAbschnitt.tsx";
+import { elsterHinweis } from "./ElsterLuecken.tsx";
 
 type Firma = Awaited<ReturnType<typeof loadCompany>>;
 
@@ -12,12 +15,15 @@ export function Unternehmen({
   email,
   onEmail,
   error,
+  elsterLeer,
 }: {
   company: Firma;
   eingetragen?: boolean;
   email: string;
   onEmail: (email: string) => void;
   error: (name: "email") => string | undefined;
+  /** Das Feld braucht ELSTER und ist leer (useLeereElsterFelder) */
+  elsterLeer: (name: string) => boolean;
 }) {
   return (
     <section className="form-section" aria-labelledby="company-basics">
@@ -25,11 +31,14 @@ export function Unternehmen({
       <div className="form-row cols-2">
         <Field
           label={eingetragen ? "Firma laut Handelsregister" : "Name"}
-          hint={eingetragen ? "Vollständiger eingetragener Wortlaut einschließlich e.K., e.Kfm. oder e.Kfr.; wird unverändert ausgegeben." : undefined}
+          hint={elsterHinweis(
+            elsterLeer("name"),
+            eingetragen ? "Vollständiger eingetragener Wortlaut einschließlich e.K., e.Kfm. oder e.Kfr.; wird unverändert ausgegeben." : undefined,
+          )}
         >
           {(control) => <input {...control} name="name" defaultValue={company.name} autoComplete="organization" />}
         </Field>
-        <Field label="Art des Betriebs" hint="Für die Anlage EÜR, bei GmbH und UG der Gegenstand des Unternehmens">
+        <Field label="Art des Betriebs" hint={elsterHinweis(elsterLeer("taetigkeit"), "Für die Anlage EÜR, bei GmbH und UG der Gegenstand des Unternehmens")}>
           {(control) => <input {...control} name="taetigkeit" defaultValue={company.taetigkeit} placeholder="z. B. Softwareentwicklung" maxLength={100} />}
         </Field>
       </div>
@@ -48,32 +57,58 @@ export function Unternehmen({
         {(control) => <input {...control} name="weeeNummer" defaultValue={company.weeeNummer} placeholder="DE 12345678" maxLength={40} />}
       </Field>
       <Field label="Gründungsdatum" hint="Datum, an dem du deine unternehmerische Tätigkeit aufgenommen hast.">
-        {(control) => <input {...control} name="foundedOn" type="date" min="0001-01-01" defaultValue={company.foundedOn ?? ""} />}
+        {(control) => <DatumFeld {...control} name="foundedOn" min="0001-01-01" defaultValue={company.foundedOn ?? ""} />}
       </Field>
     </section>
   );
 }
 
-export function Anschrift({ company }: { company: Firma }) {
+/** `ausSteuernummer`: Die Steuernummer gilt nur in diesem Land, das Feld ist dann gesperrt */
+export function Anschrift({
+  company,
+  bundesland,
+  onBundesland,
+  ausSteuernummer,
+  elsterLeer,
+}: {
+  company: Firma;
+  bundesland: Bundesland | null;
+  onBundesland: (land: Bundesland | null) => void;
+  ausSteuernummer: boolean;
+  elsterLeer: (name: string) => boolean;
+}) {
   return (
     <section className="form-section" aria-labelledby="company-address">
       <h3 id="company-address">Anschrift</h3>
-      <Field label="Straße und Hausnummer">
+      <Field label="Straße und Hausnummer" hint={elsterHinweis(elsterLeer("strasse"))}>
         {(control) => <input {...control} name="strasse" defaultValue={company.strasse} autoComplete="street-address" />}
       </Field>
       <div className="form-row cols-place">
-        <Field label="PLZ">{(control) => <input {...control} name="plz" defaultValue={company.plz} inputMode="numeric" autoComplete="postal-code" />}</Field>
-        <Field label="Ort">{(control) => <input {...control} name="ort" defaultValue={company.ort} autoComplete="address-level2" />}</Field>
-        <Field label="Bundesland">
+        <Field label="PLZ" hint={elsterHinweis(elsterLeer("plz"))}>
+          {(control) => <input {...control} name="plz" defaultValue={company.plz} inputMode="numeric" autoComplete="postal-code" />}
+        </Field>
+        <Field label="Ort" hint={elsterHinweis(elsterLeer("ort"))}>
+          {(control) => <input {...control} name="ort" defaultValue={company.ort} autoComplete="address-level2" />}
+        </Field>
+        <Field label="Bundesland" hint={ausSteuernummer ? "Aus der Steuernummer" : elsterHinweis(elsterLeer("bundesland"))}>
           {(control) => (
-            <select {...control} name="bundesland" defaultValue={company.bundesland ?? ""}>
-              <option value="">Bitte wählen</option>
-              {Object.entries(BUNDESLAENDER).map(([code, name]) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <>
+              {ausSteuernummer && <input type="hidden" name="bundesland" value={bundesland ?? ""} />}
+              <select
+                {...control}
+                name={ausSteuernummer ? undefined : "bundesland"}
+                value={bundesland ?? ""}
+                onChange={(e) => onBundesland((e.target.value || null) as Bundesland | null)}
+                disabled={ausSteuernummer}
+              >
+                <option value="">Bitte wählen</option>
+                {Object.entries(BUNDESLAENDER).map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </>
           )}
         </Field>
       </div>
@@ -95,7 +130,7 @@ export function postanschriftFehler(werte: PostanschriftWerte): Record<"postansc
   const teile = [werte.strasse, werte.plz, werte.ort].map((teil) => teil.trim() !== "");
   return {
     "postanschrift-strasse": new Set(teile).size > 1 ? "Straße, PLZ und Ort angeben oder alle drei leer lassen." : null,
-    "postanschrift-plz": /^(\d{5})?$/.test(werte.plz.trim()) ? null : "PLZ hat fünf Ziffern.",
+    "postanschrift-plz": land.firmenPlz.muster.test(werte.plz.trim()) ? null : `${land.firmenPlz.meldung}.`,
   };
 }
 

@@ -73,8 +73,13 @@
       "id": "ustdv-48",
       "norm": "§ 48 UStDV",
       "url": "https://www.gesetze-im-internet.de/ustdv_1980/__48.html",
-      "zweck": "Verfahren der Dauerfristverlängerung, Anrechnung der Sondervorauszahlung im Dezember",
-      "stellen": ["packages/core/src/ustva.ts", "packages/elster/src/dauerfrist.ts"],
+      "zweck": "Verfahren der Dauerfristverlängerung, Termin der Sondervorauszahlung, Anrechnung im letzten Zeitraum des Jahres",
+      "stellen": [
+        "packages/core/src/ustva.ts",
+        "packages/core/src/dauerfrist.ts",
+        "packages/elster/src/dauerfrist.ts",
+        "apps/web/src/server/modules/finanzamt/fristen-arten.ts"
+      ],
       "sha256": "4b6af8f2f58f39af62301a64b340f1c0c89e94ecc4a0744f8a505bfe57e65c9b"
     },
     {
@@ -121,8 +126,8 @@
       "id": "estg-32a",
       "norm": "§ 32a EStG",
       "url": "https://www.gesetze-im-internet.de/estg/__32a.html",
-      "zweck": "Einkommensteuertarif der Prognose und des Lohnsteuer-PAP",
-      "stellen": ["packages/core/src/income-tax.ts", "packages/core/src/lohnsteuer/pap.ts"],
+      "zweck": "Einkommensteuertarif des Lohnsteuer-PAP",
+      "stellen": ["packages/core/src/lohnsteuer/pap.ts"],
       "sha256": "3f99c7eec3bb470154df8c269d5684ab00a2ff20d71461ccba8eb065c2434aec"
     },
     {
@@ -296,14 +301,6 @@
       "zweck": "Verzugszinsen und Verzugspauschale in Mahnungen",
       "stellen": ["packages/core/src/dunning.ts"],
       "sha256": "5673f745c3c10ee04f671a37dfe4f2be64545fb30b7ca01d986a0d0c006641c3"
-    },
-    {
-      "id": "sgb4-20",
-      "norm": "§ 20 SGB IV",
-      "url": "https://www.gesetze-im-internet.de/sgb_4/__20.html",
-      "zweck": "Übergangsbereich (Faktor F, Obergrenze) der Sozialversicherung",
-      "stellen": ["packages/core/src/sozialversicherung/beschaeftigt.ts", "packages/core/src/sozialversicherung/werte.ts"],
-      "sha256": "c468e2f967376b473fe1dc6f6cacb1e63757200a240fd1439d671b1c3f5c9e65"
     }
   ]
 }

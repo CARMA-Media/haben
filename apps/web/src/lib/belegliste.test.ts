@@ -7,6 +7,7 @@ import {
   beleglisteSchema,
   documentStatusText,
   filterBelege,
+  standardFilter,
   sortiere,
   sucheBelege,
 } from "./belegliste.ts";
@@ -15,6 +16,7 @@ const documents = [
   { id: "a", status: "neu" as const },
   { id: "b", status: "gebucht" as const },
   { id: "c", status: "gebucht" as const, cancelledOn: "2026-01-02" },
+  { id: "d", status: "wartend" as const },
 ];
 
 describe("filterBelege", () => {
@@ -22,12 +24,16 @@ describe("filterBelege", () => {
     expect(filterBelege(documents, undefined)).toEqual(documents);
   });
 
+  it("zeigt mit „alle“ ebenfalls alle Belege", () => {
+    expect(filterBelege(documents, "alle")).toEqual(documents);
+  });
+
   it("„Zu prüfen“ zeigt nur ungebuchte Belege", () => {
     expect(filterBelege(documents, "pruefen").map((d) => d.id)).toEqual(["a"]);
   });
 
-  it("„Gebucht“ zeigt auch stornierte Belege, die im Code gebucht bleiben", () => {
-    expect(filterBelege(documents, "gebucht").map((d) => d.id)).toEqual(["b", "c"]);
+  it("„Gebucht“ zeigt auch stornierte Belege, die im Code gebucht bleiben, und die auf den Kurs wartenden", () => {
+    expect(filterBelege(documents, "gebucht").map((d) => d.id)).toEqual(["b", "c", "d"]);
   });
 
   it("liefert bei keinem Treffer eine leere Liste", () => {
@@ -194,5 +200,15 @@ describe("Zahlungsstand gebuchter Belege über das Geschäftskonto (#2187)", () 
       zeile("b", { stand: "bezahlt" }),
     ];
     expect(sortiere(rows, "status", "auf", "SKR03").map((r) => r.id)).toEqual(["b", "g", "o", "s", "t"]);
+  });
+});
+
+describe("standardFilter", () => {
+  it("öffnet mit „Zu prüfen“, solange Belege warten (#2872)", () => {
+    expect(standardFilter(3)).toBe("pruefen");
+  });
+
+  it("öffnet mit „Alle“, wenn keiner wartet", () => {
+    expect(standardFilter(0)).toBe("alle");
   });
 });

@@ -144,7 +144,7 @@ BuchhaltungsButler und Accountable mit um, Rechnungen, Angebote und Kontakte aus
 bleiben im Archiv. Ein Abgleich je Jahr zeigt,
 dass alles da ist, bevor du kündigst.
 
-[Lexware Office](lexoffice.md) · [sevDesk](sevdesk.md) · [FastBill](fastbill.md) · [MOCO](moco.md) · [BuchhaltungsButler](buchhaltungsbutler.md) · [Accountable](accountable.md) · [CSV-Import](csv-import.md)
+[Lexware Office](lexoffice.md) · [sevDesk](sevdesk.md) · [FastBill](fastbill.md) · [MOCO](moco.md) · [BuchhaltungsButler](buchhaltungsbutler.md) · [Accountable](accountable.md) · [Papierkram](papierkram.md) · [CSV-Import](csv-import.md)
 </div>
 <div class="showcase-shot" markdown>
 ![Archiv mit Umzug aus Lexware Office](screenshot-archiv-oben.png#only-light){ .showcase-breit width="1440" height="900" loading="lazy" }
@@ -241,13 +241,13 @@ Voranmeldung, Zusammenfassende Meldung und Jahreserklärungen über ELSTER.
 
 Unter jeder Kennzahl die Belege dahinter, das Journal
 [gegen Belege, Anmeldungen und Kontoauszüge geprüft](buchhaltung.md#abgleich-im-journal), vor dem Umzug
-[deine alten Jahre zum Vergleich](lexoffice.md#schritt-5-abgleich-je-jahr).
+[deine alten Jahre zum Vergleich](umzug.md#schritt-5-abgleich-je-jahr).
 </div>
 <div markdown>
 **🤝 Mit deiner Steuerberatung**
 
 [Eigener Zugang](steuerberatung.md), der nur lesen kann, oder
-[DATEV-Export](auswertungen.md#datev-export-für-die-steuerberatung) in SKR03 oder SKR04.
+[DATEV-Export](exporte.md#datev-export-für-die-steuerberatung) in SKR03 oder SKR04.
 </div>
 </div>
 
@@ -260,7 +260,7 @@ programmieren. Gebaut wird mit Agenten, gemergt von einem Menschen: [Agentic Eng
 
 ## Selbst betreiben oder betreiben lassen
 
-<p class="showcase-claim">Die Software ist dieselbe, mit allen Funktionen. Der Unterschied ist, wer sich um Server,
+<p class="showcase-claim">Die Software ist dieselbe. Der Unterschied ist, wer sich um Server,
 Updates und Backups kümmert.</p>
 
 </div>

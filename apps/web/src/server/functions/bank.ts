@@ -1,4 +1,5 @@
 import {
+  aufKontoAngeboten,
   direktBuchungenFuerKonto,
   directBookingLabel,
   STEUER_POSTEN,
@@ -10,7 +11,7 @@ import {
   steuerartenFor,
   vorauswahlUmsatz,
 } from "@haben/core";
-import { listGbrPartners, loadCompany } from "../modules/stammdaten/index.ts";
+import { gbrPartnerNumberSchema, listGbrPartners, loadCompany } from "../modules/stammdaten/index.ts";
 import { storePayoutView } from "../modules/stores/index.ts";
 import { zuordnungAuswahl } from "./bank-zuordnung.ts";
 import { createServerFn } from "@tanstack/react-start";
@@ -25,6 +26,7 @@ import {
   allocateSplit,
   allocationSchema,
   gemeldeteVoranmeldungen,
+  gemeldeteUstJahre,
   createAccount,
   createProviderAccount,
   providerAccountSchema,
@@ -36,6 +38,7 @@ import {
   includeAccount,
   listExcludedAccounts,
   listLoans,
+  offeneUeberzahlungen,
   SORTIERRICHTUNGEN,
   UMSATZ_SORTIERFELDER,
   umsatzauswahl,
@@ -61,6 +64,7 @@ import { deleteEnableBankingSettings, enableBankingSettingsSchema, enableBanking
 import { chooseConnectionAccounts, kontenwahlLaden, listBanks, removeConnection, startConnection, syncConnection } from "../modules/bank/index.ts";
 import { fintsConfigured } from "../modules/bank/index.ts";
 import { klaerungView, resolveConflict, resolveConflictSchema } from "../modules/bank/index.ts";
+import { vonHand, vonHandKonten, vonHandVorlage } from "../modules/bank/index.ts";
 import { abrufUndKarten, kontenAngaben } from "./bank-karten.ts";
 import { authMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
@@ -82,6 +86,9 @@ export const getBankOverview = createServerFn({ method: "GET" })
       bewegung: z.enum(["zugang", "abgang"]).optional(),
       /** Nur Umsätze mit offenem Duplikatsverdacht (#2589) */
       dublette: z.literal(true).optional(),
+      /** „Zahlung von Hand eintragen“ von einer Rechnung oder einem Beleg aus (#1867) */
+      rechnung: z.uuid().optional(),
+      beleg: z.uuid().optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -103,9 +110,18 @@ export const getBankOverview = createServerFn({ method: "GET" })
       gbrPartners: company.rechtsform === "gbr" ? await listGbrPartners() : null,
       /** Monate mit abgegebener Voranmeldung: danach ist der Tag der Aufhebung vorbelegt (#782) */
       gemeldeteMonate: await gemeldeteVoranmeldungen(),
+      gemeldeteUstJahre: await gemeldeteUstJahre(),
       accountId: allAccounts ? null : (account?.id ?? null),
       allAccounts,
       excludeBlockedBy,
+      /** Konten, auf denen sich Umsätze von Hand eintragen lassen (#1867) */
+      vonHandKonten: await vonHandKonten(accounts),
+      /** Vorbelegung für „Zahlung von Hand eintragen“; null, wenn der Posten nicht (mehr) über das Konto offen ist */
+      vonHandVorlage: data.rechnung
+        ? await vonHandVorlage({ kind: "invoice", invoiceId: data.rechnung })
+        : data.beleg
+          ? await vonHandVorlage({ kind: "document", documentId: data.beleg })
+          : null,
       excludedAccounts: (await listExcludedAccounts()).map((a) => ({ ...a, excludedAt: a.excludedAt?.toISOString() ?? null })),
       transactions,
       /** Steht die Liste an ihrer Grenze von 500, die Zahl aller Treffer (#1974) */
@@ -122,6 +138,8 @@ export const getBankOverview = createServerFn({ method: "GET" })
             storePayout: detail.duplicateReviews.every((review) => review.decision === "distinct") ? await storePayoutView(detail.transaction.id) : null,
             /** Bezug zu einem Umsatz aus der Klärung eines Konflikts im Abruf (#306) */
             klaerung: await klaerungView(detail.transaction.id),
+            /** Von Hand eingetragen (#1867): Fundstelle und Storno */
+            vonHand: await vonHand(detail.transaction.id),
           }
         : null,
       // Auf einem privaten Konto entfallen vier Angebote (#873)
@@ -137,6 +155,9 @@ export const getBankOverview = createServerFn({ method: "GET" })
       /** Darlehen mit Bestand und die Teile einer Rate */
       loans: (await listLoans()).map((l) => ({ value: l.id, label: `${l.name} · Bestand ${formatEuro(l.balance)}` })),
       loanParts: DARLEHEN_TEIL_KEYS.map((value) => ({ value, label: DARLEHEN_TEILE[value] })),
+      /** Überzahlungen von Kunden mit offenem Rest, für die Rückzahlung (#2333) */
+      ueberzahlungen: await offeneUeberzahlungen(),
+      ueberzahlungAngeboten: aufKontoAngeboten("ueberzahlung", account?.purpose ?? "geschaeft"),
       ...(await kontenAngaben(accounts)),
       /** Kontoabruf (Enable Banking, FinTS) und die Karten der Konten mit ihrem Stand (#1951) */
       ...(await abrufUndKarten(accounts)),
@@ -357,17 +378,17 @@ export const removeEnableBanking = createServerFn({ method: "POST" })
 /** Sammelgutschrift einer Lastschriftdatei auf ihre Rechnungen aufteilen (#445) */
 export const allocateDirectDebitBatchFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ transactionId: z.uuid() }))
+  .validator(z.object({ transactionId: z.uuid(), partnerNumber: gbrPartnerNumberSchema.optional() }))
   .handler(async ({ data, context }) => {
-    await allocateDirectDebitBatch(context.user.id, data.transactionId);
+    await allocateDirectDebitBatch(context.user.id, data.transactionId, data.partnerNumber);
     return { ok: true };
   });
 
 /** Rücklastschrift ihrer Lastschrift zuordnen, Entgelt als Bankgebühr (#445) */
 export const allocateDirectDebitReturnFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ transactionId: z.uuid() }))
+  .validator(z.object({ transactionId: z.uuid(), partnerNumber: gbrPartnerNumberSchema.optional() }))
   .handler(async ({ data, context }) => {
-    await allocateDirectDebitReturn(context.user.id, data.transactionId);
+    await allocateDirectDebitReturn(context.user.id, data.transactionId, data.partnerNumber);
     return { ok: true };
   });

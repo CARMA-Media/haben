@@ -17,7 +17,7 @@ const REF = (id: string) => `#/components/schemas/${id}`;
 
 const DESCRIPTION = [
   "Allgemeine Schnittstelle von Haben für eigene Werkzeuge und Automationen. Sie liest und schreibt Kontakte,",
-  "Rechnungs- und Angebotsentwürfe und Katalogartikel und legt Auftragsbestätigungen an. Eingangsbelege landen in Haben",
+  "Rechnungs-, Angebots- und Lieferscheinentwürfe und Katalogartikel und legt Auftragsbestätigungen an. Eingangsbelege landen in Haben",
   "als „Zu prüfen“. Sie bucht nichts, mit einer Ausnahme: Ein Token mit rechnungen:festschreiben schreibt bereits bezahlte",
   "Entwürfe der einen Quelle fest, die in Haben beim Anlegen gewählt wurde (samt Buchung), und versendet sie auf Wunsch.",
   "Storno, Korrektur und ELSTER bleiben ein Klick in Haben.",
@@ -138,10 +138,12 @@ function buildDocument() {
           "Alle Angebote lesen, festgeschriebene auch als PDF, Entwürfe anlegen, ändern und löschen; festgeschrieben, versendet und abgerechnet wird in Haben",
       },
       { name: "Auftragsbestätigungen", description: "Festgeschriebene Auftragsbestätigungen anlegen, lesen und als PDF abrufen" },
+      { name: "Lieferscheine", description: "Lieferscheine zu Auftragsbestätigungen lesen, Entwürfe anlegen, ändern und löschen" },
       { name: "Belege", description: "Eingangsbelege hochladen und ihren Stand lesen; geprüft und gebucht wird in Haben" },
       { name: "Artikel", description: "Katalogartikel lesen, anlegen und ändern" },
       { name: "Leistungen", description: "Zeiteinträge je Kunde, auch aus Zeiterfassungsprogrammen wie Kimai; abgerechnet wird in Haben" },
       { name: "Bank", description: "Bankumsätze nach dem Importvertrag in freigegebene Quellen liefern; zugeordnet und gebucht wird in Haben" },
+      { name: "Übersicht", description: "Stand auf einen Blick und offene Posten lesen, für die Anzeige in eigenen Programmen" },
     ],
     paths,
     components: {
@@ -159,10 +161,9 @@ function buildDocument() {
   };
 }
 
-let cached: ReturnType<typeof buildDocument> | null = null;
+const OPENAPI_DOCUMENT = buildDocument();
 
 /** Die Beschreibung ändert sich nur mit dem Code; einmal je Prozess erzeugt */
 export function openApiDocument() {
-  cached ??= buildDocument();
-  return cached;
+  return OPENAPI_DOCUMENT;
 }

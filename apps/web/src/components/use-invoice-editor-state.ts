@@ -1,24 +1,29 @@
 import { discountInput, type InvoicePaymentMethod, type OutgoingTaxDetails, type PriceMode, type TaxTreatment } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useAction } from "../lib/use-action.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import type { UmsatzgrenzeBestaetigung } from "../lib/kleinunternehmer.ts";
-import { type LineState, linesInLanguage, toLineState } from "../lib/editor-lines.ts";
+import { type LineState, linesInLanguage, toLineState, updateEditorLine } from "../lib/editor-lines.ts";
 import { useArbeitskostenSchalter } from "./ArbeitskostenField.tsx";
 import type { ArticlePrefill } from "./ArticleForm.tsx";
 import { deliveryValues } from "./DeliveryAddressFields.tsx";
 import { orderReferenceValues } from "./OrderReferenceFields.tsx";
 import { toPlanRows } from "./PaymentPlanFields.tsx";
 import { toSkontoRows } from "./SkontoFields.tsx";
-import type { InvoiceEditorProps } from "./invoice-editor-types.ts";
+import type { ContactOption, InvoiceEditorProps } from "./invoice-editor-types.ts";
+import { useEditorAbschnitte } from "./use-invoice-editor-abschnitte.ts";
 
 // Eingabestand des Editors: Props mit Vorgaben, Felder, Dialoge und die Markierung „geändert“
 
 export function useInvoiceEditorState(props: InvoiceEditorProps) {
-  const { id: initialId, kind, initial, action: sharedAction } = props;
+  const { entwurf, kind, initial, kontext, action: sharedAction } = props;
+  const initialId = entwurf?.id ?? null;
   const [neuerEntwurf, setNeuerEntwurf] = useState<string | null>(null);
   const id = initialId ?? neuerEntwurf;
+  /** Stand des Entwurfs, den das Formular zeigt: beim Öffnen geladen, danach von jedem Speichern hier (draft-version.ts) */
+  const shownVersion = useRef(entwurf?.version ?? null);
+  const anhangLaeuft = useRef<Promise<boolean> | null>(null);
   const router = useRouter();
   /**
    * Neu laden und warten, bis der neue Stand angezeigt wird. Ohne `sync` endet invalidate schon mit den alten Daten und
@@ -30,22 +35,26 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
   /** Rechnung oder Angebot, an dem Kunde und Steuer noch frei wählbar sind */
   const editable = kind === "rechnung" || quote;
 
-  const kopf = useKopfFelder(initial, props.contacts);
+  const kopf = useKopfFelder(initial, kontext.contacts);
   const steuer = useSteuerFelder(initial);
   const zahlung = useZahlungFelder(initial);
   const { setLines } = zahlung;
-  const [dirty, setDirty] = useState(id === null);
-  /** Fehler einer Position erst zeigen, wenn sie verlassen oder gespeichert wurde, nicht schon beim Öffnen */
-  const [touched, setTouched] = useState<Set<number>>(() => new Set());
+  const [dirty, setDirtyState] = useState(id === null);
+  /** Seit dem Öffnen geändert (#2550): `dirty` ist bei einem neuen Entwurf schon beim Öffnen wahr, damit „Speichern“ aktiv ist */
+  const [geaendert, setGeaendert] = useState(false);
+  const setDirty = useCallback((value: boolean) => {
+    setDirtyState(value);
+    setGeaendert(value);
+  }, []);
   const [attempted, setAttempted] = useState(false);
-  const showError = (key: number) => attempted || touched.has(key);
-  const markTouched = (key: number) => setTouched((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
   const ownAction = useAction();
-  const { busy, notice, setNotice, run } = sharedAction ?? ownAction;
+  const { busy, notice, setNotice, run: runAction } = sharedAction ?? ownAction;
+  /** Eingeklappte Abschnitte (#2457), dazu `run`, das bei einem Feldfehler vom Server den Abschnitt des Felds aufklappt */
+  const abschnitte = useEditorAbschnitte({ initial, busy, runAction });
   // Die Felder sind gesperrt, solange `busy` gilt (InvoiceEditor); nach einem Fehler steht der Fokus wieder im Feld
   useFokusNachSperre(busy);
   const [confirming, setConfirming] = useState(false);
-  const [umsatzwarnung, setUmsatzwarnung] = useState<({ id: string } & UmsatzgrenzeBestaetigung) | null>(null);
+  const [umsatzwarnung, setUmsatzwarnung] = useState<({ id: string; version: string } & UmsatzgrenzeBestaetigung) | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   function touch<T>(setter: (value: T) => void) {
@@ -56,13 +65,13 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
   }
 
   function updateLine(key: number, patch: Partial<LineState>) {
-    setLines((prev) => prev.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+    setLines((prev) => prev.map((line) => (line.key === key ? updateEditorLine(line, patch) : line)));
     setDirty(true);
   }
 
   /** Sprache wechseln, über das Feld oder mit dem Kunden; Positionen aus dem Katalog wechseln mit (#2150) */
   function setLanguage(next: "de" | "en") {
-    setLines((prev) => linesInLanguage(prev, props.articles ?? [], steuer.language, next));
+    setLines((prev) => linesInLanguage(prev, kontext.articles, steuer.language, next));
     steuer.setLanguage(next);
   }
 
@@ -88,19 +97,19 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
     ...zahlung,
     id,
     initialId,
+    shownVersion,
+    anhangLaeuft,
     reload,
     quote,
     editable,
     dirty,
+    geaendert,
     setDirty,
     attempted,
     setAttempted,
-    showError,
-    markTouched,
     busy,
     notice,
     setNotice,
-    run,
     confirming,
     setConfirming,
     umsatzwarnung,
@@ -114,82 +123,38 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
     setArbeitskostenAusweisen,
     groupedNumbering,
     setGroupedNumbering,
+    ...abschnitte,
   };
 }
 
 export type InvoiceEditorState = ReturnType<typeof useInvoiceEditorState>;
 
-/** Props des Editors mit ihren Vorgaben, ohne id und action */
-function editorProps({
-  kind,
-  initial,
-  contacts,
-  seller,
-  sellerIssues,
-  letterIssues = [],
-  issues,
-  numberCounters,
-  numberFormat,
-  numberRunning = false,
-  numberPerCustomer = false,
-  lastFinalized = {},
-  corrects,
-  bundesland,
-  kleinunternehmer,
-  articles = [],
-  textBlocks = [],
-  units = [],
-  abschlaege = [],
-  quotes = [],
-  tageskurs = false,
-  rateInfo = null,
-  companySkonto = [],
-  attachments = null,
-  planTemplates = [],
-  mandates = [],
-  contactPersons = [],
-  bankverbindungen = [],
-  standardIban = "",
-  keptDeductions = [],
-  correctionBasis = null,
-}: InvoiceEditorProps) {
+/** Die Vorgaben für Zahlungsplan und Skonto unterscheiden sich bei Angebot und Rechnung. */
+function editorProps({ kind, initial, kontext, entwurf, rateInfo = null, attachments, keptDeductions = [] }: InvoiceEditorProps) {
+  const { company, lastFinalized = {}, abschlaege = [], quotes = [], tageskurs, companySkonto, planTemplates, ...gemeinsam } = kontext;
   return {
+    ...gemeinsam,
     kind,
     initial,
-    contacts,
-    seller,
-    sellerIssues,
-    letterIssues,
-    issues,
-    numberCounters,
-    numberFormat,
-    numberRunning,
-    numberPerCustomer,
+    seller: company,
     lastFinalized,
-    corrects,
-    bundesland,
-    kleinunternehmer,
-    articles,
-    textBlocks,
-    units,
     abschlaege,
     quotes,
-    tageskurs,
+    planTemplates: kind === "angebot" ? planTemplates : [],
+    companySkonto: kind === "angebot" ? [] : companySkonto,
+    tageskurs: kind !== "angebot" && !!entwurf && tageskurs,
+    issues: entwurf?.issues ?? [],
+    corrects: entwurf?.corrects ?? null,
+    replaces: entwurf?.replaces ?? null,
+    correctionBasis: entwurf?.correctionBasis ?? null,
     rateInfo,
-    companySkonto,
     attachments,
-    planTemplates,
-    mandates,
-    contactPersons,
-    bankverbindungen,
-    standardIban,
     keptDeductions,
-    correctionBasis,
   };
 }
 
 /** Kunde, Daten, Format, Texte und Bezüge; dazu die Dialoge „Neuer Kunde“ und „Neuer Artikel“ */
-function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: InvoiceEditorProps["contacts"]) {
+function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: ContactOption[]) {
   const [contactId, setContactId] = useState(initial.contactId ?? "");
   const [contactPersonId, setContactPersonId] = useState(initial.contactPersonId ?? "");
   /** Zahlungskonto (#1887); leer = Standard aus den Firmendaten */
@@ -199,6 +164,7 @@ function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: Invoice
   /** Offener Dialog „Neuer Artikel“ und die Position, die ihn danach übernimmt */
   const [newArticle, setNewArticle] = useState<{ lineKey: number; prefill: ArticlePrefill } | null>(null);
   const [issueDate, setIssueDate] = useState(initial.issueDate);
+  const [dateInvalid, setDateInvalid] = useState(false);
   const [serviceFrom, setServiceFrom] = useState(initial.serviceFrom ?? "");
   const [serviceTo, setServiceTo] = useState(initial.serviceTo ?? "");
   const [paymentTermDays, setPaymentTermDays] = useState(String(initial.paymentTermDays));
@@ -224,6 +190,8 @@ function useKopfFelder(initial: InvoiceEditorProps["initial"], contacts: Invoice
     setNewArticle,
     issueDate,
     setIssueDate,
+    hasIssueDate: Boolean(issueDate) && !dateInvalid,
+    setDateInvalid,
     serviceFrom,
     setServiceFrom,
     serviceTo,

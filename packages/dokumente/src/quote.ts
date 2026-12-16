@@ -54,6 +54,8 @@ export interface QuoteDocument extends Letterhead {
   deliveryAddress?: DeliveryAddress;
   /** Positionen gegliedert nummeriert (#2259); fehlt = durchgehend */
   groupedNumbering?: boolean;
+  /** ISO-4217-Code (#2063); fehlt = Euro. Beträge in lines, totals und paymentPlan stehen in dieser Währung */
+  currency?: string;
 }
 
 /** Leistungszeitraum, Kundennummer und Referenzen; auch für die Auftragsbestätigung */
@@ -66,7 +68,7 @@ export function quoteDetails(doc: PricedOrderDocument, t: Texts): MetaZeile[] {
   }
   if (showsCustomerNumber(doc)) meta.push({ label: t.customerNumber, value: doc.buyer.kundennummer! });
   meta.push(...referenceMeta(doc.references, t));
-  meta.push(...deliveryAddressData(doc.deliveryAddress, t).meta);
+  meta.push(...deliveryAddressData(doc.deliveryAddress, doc.seller.land, t).meta);
   return meta;
 }
 
@@ -115,7 +117,7 @@ export type PricedOrderDocument = Omit<QuoteDocument, "validUntil" | "closingTex
 
 /** Positionen und Summen für Angebot und Auftragsbestätigung */
 export function pricedOrderPdfData(doc: PricedOrderDocument) {
-  const t = texts(doc.language);
+  const t = texts(doc.language, doc.currency);
   // Summen und Gesamtrabatt nur aus den Positionen, die zählen; gezeigt werden alle
   const counted = doc.lines.filter((l) => !l.kind);
   const { totalRows, included, grossLabel, ...body } = documentPdfData({ ...doc, lines: counted }, t);
@@ -135,7 +137,7 @@ export function pricedOrderPdfData(doc: PricedOrderDocument) {
 
 /** Druckfertige Texte für templates/rechnung.typ */
 export function quotePdfData(doc: QuoteDocument) {
-  const t = texts(doc.language);
+  const t = texts(doc.language, doc.currency);
   return {
     ...pricedOrderPdfData(doc),
     docTitle: `${t.titles.angebot} ${doc.number}`,

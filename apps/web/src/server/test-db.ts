@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import postgres from "postgres";
+import type postgres from "postgres";
+import { testClient } from "./test-db-client.ts";
 import { captureVorlage, parseFastLeeren, readVorlageStand, tryFastReset } from "./test-db-vorlage.ts";
 
 /*
@@ -101,7 +102,7 @@ export function workerDocumentsDir(): string {
 
 /** Wendet alle Migrationen auf die Datenbank hinter `url` an */
 async function migrateTestDb(url: string): Promise<void> {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = testClient(url);
   try {
     const { drizzle } = await import("drizzle-orm/postgres-js");
     const { migrate } = await import("drizzle-orm/postgres-js/migrator");
@@ -113,7 +114,7 @@ async function migrateTestDb(url: string): Promise<void> {
 
 /** Legt `database` neu an, als Kopie von `template` (ohne Vorlage leer); bestehende Verbindungen dorthin werden getrennt */
 async function recreateDatabase(url: string, database: string, template?: string): Promise<void> {
-  const admin = postgres(url, { max: 1, onnotice: () => {} });
+  const admin = testClient(url);
   try {
     await admin`drop database if exists ${admin(database)} with (force)`;
     // Ab PostgreSQL 15 (Strategie WAL_LOG) kopiert das eine kleine Vorlage in rund 0,1 s; Migrationen bräuchten 0,6 s
@@ -138,7 +139,7 @@ export async function setupTestDb(options: SetupTestDbOptions = {}): Promise<pos
   let sql = vorlage ? await tryFastReset(testDatabaseUrl!, vorlage) : null;
   if (!sql) {
     await recreateDatabase(baseUrl!, databaseName(testDatabaseUrl!), templateName(baseUrl!));
-    sql = postgres(testDatabaseUrl!, { max: 1, onnotice: () => {} });
+    sql = testClient(testDatabaseUrl!);
   }
   // Drizzle stellt den Client beim Einbinden um (Datum und Zeit als Text, JSON unverändert schreiben);
   // die Tests sind darauf geschrieben, wie für den Client der App
@@ -187,6 +188,17 @@ export function leeren(sql: postgres.Sql) {
 }
 
 /**
+ * Dokument des Siegels einer Zeile (#2780): die Spalten der Zeile, Kindzeilen als Liste unter ihrer Tabelle; Binärdaten als
+ * SHA-256. null, wenn die Zeile kein Siegel hat.
+ */
+// biome-ignore lint/suspicious/noExplicitAny: Aufbau je Art verschieden, die Tests greifen gezielt auf Felder zu
+export async function siegelDokument(sql: postgres.Sql | postgres.TransactionSql, tabelle: string, zeile: string): Promise<Record<string, any> | null> {
+  const [row] = await sql<{ dokument: Record<string, unknown> }[]>`select d.body::jsonb as dokument
+    from seals s join seal_documents d on d.seal_id = s.id where s.table_name = ${tabelle} and s.row_id = ${zeile}`;
+  return row?.dokument ?? null;
+}
+
+/**
  * Trägt jede Zeile der nur anhängbaren Tabellen ohne Eintrag ins Audit-Log ein (wie der Nachtrag in 0339), nach einem
  * geleerten `audit_log`. Der Stichtag der Hashes (`audit_hash_since`, 0356) beginnt dann wieder bei 0, mit eigenem
  * Eintrag, sonst meldete die Prüfung ihn als nicht belegt.
@@ -219,6 +231,15 @@ export async function auditNachtragen(tx: postgres.TransactionSql): Promise<void
         END IF;
       END LOOP;
     END $$`);
+  // Formate der Siegel (#2780) legt die Migration an; die Prüfung vergleicht sie mit ihrem Eintrag im Audit-Log
+  const [formate] = await tx<{ da: boolean }[]>`select to_regclass('seal_formats') is not null as da`;
+  if (formate?.da) {
+    await tx`insert into audit_log (actor, table_name, row_id, action, old_value, new_value)
+      select 'test:leeren', 'seal_formats', null, 'INSERT', null, to_jsonb(f) - haben_audit_omitted_columns()
+        from seal_formats f
+       where not exists (select 1 from audit_log a where a.table_name = 'seal_formats')
+       order by f.table_name, f.format`;
+  }
 }
 
 /**

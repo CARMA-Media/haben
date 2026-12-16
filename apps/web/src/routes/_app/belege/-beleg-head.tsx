@@ -49,7 +49,13 @@ export function BelegHead({
         {/* Status neben dem Titel wie bei Rechnung und Angebot (DESIGN.md › Seitenkopf); am Handy bricht er darunter */}
         <div className="title-with-status">
           <h1>{doc.supplierName || "Neuer Beleg"}</h1>
-          <DocumentStatus status={doc.status} extractionStatus={doc.extractionStatus} cancelled={data.cancellation !== null} keinBeleg={data.keinBeleg} />
+          <DocumentStatus
+            status={doc.status}
+            extractionStatus={doc.extractionStatus}
+            cancelled={data.cancellation !== null}
+            keinBeleg={data.keinBeleg}
+            kursMonat={data.kursMonat}
+          />
         </div>
       </div>
       <BelegBlaettern navigation={navigation} go={go} />
@@ -127,7 +133,7 @@ export function belegMenuItems(data: Detail, headState: BelegHeadState, zurAnlag
       ? [{ key: "duplizieren", label: "Beleg duplizieren", disabled: headState.duplizieren.busy, onSelect: headState.duplizieren.waehlen }]
       : []),
     ...(offen && auslesbar ? [{ key: "ki", label: "Mit KI neu auslesen", disabled: gesperrt, onSelect: () => headState.api.current?.reextract() }] : []),
-    ...(offen ? [{ key: "loeschen", label: "Löschen", trenner: true, disabled: gesperrt, onSelect: () => headState.api.current?.delete() }] : []),
+    ...(offen ? [{ key: "loeschen", label: "Löschen", danger: true, trenner: true, disabled: gesperrt, onSelect: () => headState.api.current?.delete() }] : []),
   ];
 }
 

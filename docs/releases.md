@@ -17,22 +17,10 @@ genug Neues zusammengekommen ist, eine Funktion fertig ist, auf die jemand warte
 
 ## Welche Version installieren?
 
-| Image-Tag | Was drin ist | Für wen |
-| --- | --- | --- |
-| `:latest`, `:0.17`, `:0.17.1` | Die fertige Version, getestet als Release Candidate | Alle mit echten Daten |
-| `:next`, `:0.18.0-rc.1` | Der Release Candidate der nächsten Version | Testinstanzen mit Backup |
-| `:edge` | Ein Stand von `main`, nur von Hand gebaut | Entwicklung |
-
-`:0.17` bekommt nur Fixes, keine neuen Funktionen. Wer Updates selbst steuern will, nimmt diesen Tag
-statt `:latest`.
-
-## Sicher aktualisieren
-
-Haben läuft in Containern, die Daten liegen in Volumes, und das Backup mit restic sichert Datenbank und
-Belege. Wer vor jedem Update ein Backup macht, kann jederzeit zurück: altes Image eintragen, Backup
-einspielen, starten ([Update zurücknehmen](installation-backup.md#update-zurücknehmen)). Das alte Image
-allein reicht nicht, weil Migrationen die Datenbank ändern und nicht rückwärts laufen. Was seit dem Update
-gebucht wurde, fehlt danach und wird neu erfasst.
+Mit echten Daten die fertige Version (`:latest` oder `:x.y` für nur Fixes), zum Testen mit Backup den Release
+Candidate (`:next`). Alle Image-Tags stehen unter [Image](installation.md#image), wie du sicher aktualisierst und
+zurückgehst unter [Updates](installation-backup.md#updates) und [Update zurücknehmen](installation-backup.md#update-zurücknehmen).
+Wer zurückgeht, spielt das Backup von vor dem Update ein: Was seitdem gebucht wurde, fehlt danach und wird neu erfasst.
 
 ## Das Prinzip
 
@@ -93,7 +81,7 @@ Wie ein Release technisch abläuft, steht unter [Veröffentlichen](entwicklung.m
 ## Die erste stabile Version
 
 Haben ist bei 0.x: Jede Version kann noch Umbauten mitbringen. Die erste stabile Version 1.0 soll um den
-Jahreswechsel 2026/27 kommen, sobald die Jahreswerte für 2027 drin sind (Lohnsteuer, Sozialversicherung,
+Jahreswechsel 2026/27 kommen, sobald die Jahreswerte für 2027 drin sind (Lohnsteuer, Minijob-Abgaben,
 ERiC). Ab dann gilt [Semantic Versioning](https://semver.org/lang/de/): Ein Patch
 (1.0.1) bringt nur Fixes, ein Minor (1.1.0) neue Funktionen ohne Bruch, ein Major (2.0.0) einen Bruch mit
 bestehenden Installationen, mit Anleitung.

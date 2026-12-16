@@ -1,11 +1,11 @@
 import { lexDate, lexToCents, type SevDocumentPos, type SevdeskClient, type SevOrder } from "@haben/import";
-import { and, between, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, between, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { ORDER_KINDS, orderSourceName } from "../../../lib/auftraege.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { textebeneAnfrage } from "../../db/volltext.ts";
 import { UserError } from "../../errors.ts";
-import { loadFile, sha256Of, storeFile } from "../../storage.ts";
+import { loadFile, storeFile } from "../../storage.ts";
 import { storeLegacyOrder } from "./legacy-store.ts";
 import { archivPdfIds } from "./search.ts";
 
@@ -94,6 +94,16 @@ export async function orderArchiveOverview() {
   return { count: row?.count ?? 0, withoutPdf: row?.withoutPdf ?? 0, years: await orderArchiveYears() };
 }
 
+/** Dokumentarten mit Treffern im gewählten Jahr für Auswahl und Zähler im Archiv. */
+export function orderKindCounts(year: number) {
+  const o = schema.legacyOrderDocuments;
+  return db
+    .select({ kind: o.kind, count: count() })
+    .from(o)
+    .where(between(o.date, `${year}-01-01`, `${year}-12-31`))
+    .groupBy(o.kind);
+}
+
 export async function listOrderDocuments(filter: { year: number; search: string; kind?: keyof typeof ORDER_KINDS }) {
   const o = schema.legacyOrderDocuments;
   const term = filter.search.trim();
@@ -180,9 +190,8 @@ export async function attachOrderPdf(actor: string, orderId: string, file: { byt
     .from(schema.legacyOrderDocuments)
     .where(eq(schema.legacyOrderDocuments.id, orderId));
   if (!document) throw new OrderArchiveError("Archivdokument nicht gefunden.");
-  const sha256 = sha256Of(file.bytes);
-  await storeFile(file.bytes);
   return withActor(actor, async (tx) => {
+    const sha256 = await storeFile(file.bytes, tx);
     const [row] = await tx
       .insert(schema.legacyOrderFiles)
       .values({

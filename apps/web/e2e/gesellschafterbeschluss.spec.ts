@@ -1,8 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import postgres from "postgres";
+import { testClient } from "../src/server/test-db-client.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
-import { einrichten, gehe } from "./einrichtung.ts";
+import { einrichten } from "./einrichtung.ts";
+import { gehe } from "./warten.ts";
 
 test("Beschlussvorlage, unterschriebenes PDF und frühere Fassungen bleiben beim abgeschlossenen Jahr", async ({ page }) => {
   const dateiname = "Gesellschafterbeschluss_2025_unterschrieben_Nordlicht_GmbH.pdf";
@@ -11,7 +12,7 @@ test("Beschlussvorlage, unterschriebenes PDF und frühere Fassungen bleiben beim
   await firma.getByLabel("Rechtsform").selectOption("gmbh");
   await firma.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText("Firmendaten gespeichert.")).toBeVisible();
-  const sql = postgres(databaseUrlFuer("gesellschafterbeschluss"), { max: 1 });
+  const sql = testClient(databaseUrlFuer("gesellschafterbeschluss"), { max: 1 });
   try {
     await sql.begin(async (tx) => {
       await tx`select set_config('haben.actor', 'e2e-beschluss', true)`;
@@ -71,7 +72,7 @@ test("Beschlussvorlage, unterschriebenes PDF und frühere Fassungen bleiben beim
   const hinterlegung = await page.request.get("/api/hinterlegung/2025");
   expect(hinterlegung.status()).toBe(200);
   expect((await hinterlegung.body()).subarray(0, 5).toString()).toBe("%PDF-");
-  await expect(bereich.getByRole("link", { name: dateiname, exact: true })).toBeVisible();
+  await expect(bereich.getByRole("link", { name: `${dateiname} (öffnet in neuem Tab)`, exact: true })).toBeVisible();
   await bereich.getByRole("button", { name: "Weitere Fassung ablegen" }).click();
   await scanSeite.setContent("<p>Lesbareres unterschriebenes Testexemplar – Nordlicht GmbH 2025</p>");
   await upload
@@ -86,7 +87,7 @@ test("Beschlussvorlage, unterschriebenes PDF und frühere Fassungen bleiben beim
   await scanSeite.close();
   await page.reload();
   await expect(feststellung).toHaveValue(beschlussDatum);
-  await expect(bereich.getByRole("link", { name: /\.pdf$/ })).toHaveCount(2);
+  await expect(bereich.getByRole("link", { name: /\.pdf \(öffnet in neuem Tab\)$/ })).toHaveCount(2);
   expect(await (await page.request.get(url!)).body()).toEqual(original);
   for (const width of [375, 320]) {
     await page.setViewportSize({ width, height: 812 });

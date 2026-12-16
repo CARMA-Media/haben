@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { formatEuro, skontoOffer } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -8,10 +9,12 @@ import { useAction } from "../../lib/use-action.ts";
 import { createSepaTransferFn, getTransferPage } from "../../server/functions/sepa.ts";
 import { Field } from "../../components/Field.tsx";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
+import { DatumFeld } from "../../components/DatumFeld.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 export const Route = createFileRoute("/_app/ueberweisungen")({
   loader: () => getTransferPage(),
-  head: () => ({ meta: [{ title: "Überweisungen · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Überweisungen") }] }),
   component: TransferPage,
 });
 
@@ -111,7 +114,7 @@ function TransferForm({ data }: { data: Data }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-label="SEPA-Überweisung erzeugen">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label="SEPA-Überweisung erzeugen">
       <h2 style={{ margin: 0, fontSize: 16 }}>Offene Belege</h2>
       <div className="form-grid">
         <Field label="Konto, von dem das Geld abgeht (Auftraggeberkonto)">
@@ -126,7 +129,7 @@ function TransferForm({ data }: { data: Data }) {
           )}
         </Field>
         <Field label="Ausführungsdatum">
-          {(control) => <input {...control} type="date" value={executionDate} min={data.today} required onChange={(e) => setExecutionDate(e.target.value)} />}
+          {(control) => <DatumFeld {...control} value={executionDate} min={data.today} required onChange={(wert) => setExecutionDate(wert)} />}
         </Field>
       </div>
       {data.candidates.length === 0 ? (

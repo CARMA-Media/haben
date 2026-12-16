@@ -2,7 +2,8 @@ import { type OutgoingTaxDetails, outgoingTaxIssues, section4Note, TAX_TREATMENT
 import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { OutgoingTaxFields, treatmentGroups, treatmentHint } from "./OutgoingTaxFields.tsx";
+import { befreiungsOptionen, OutgoingTaxFields, treatmentGroups } from "./OutgoingTaxFields.tsx";
+import { KU_NACH_WECHSEL_HINT, treatmentHint } from "./treatment-hint.ts";
 
 const details: OutgoingTaxDetails = { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: false };
 
@@ -39,22 +40,22 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
       kleinunternehmer: false,
       details: { ...details, foreignPlace: { country: "ES", postalCode: "38002", noForeignVat: false } },
     });
-    expect(html).toMatch(/<select\b[^>]*\brequired=""[^>]*><option value="" selected="">Behandlung noch nicht bestätigt/);
+    expect(html).toMatch(/aria-required="true"[^>]*><span class="select-value">Noch nicht bestätigt<\/span>/);
     expect(html).toContain('class="field-error"');
   });
 
   it("lässt Kleinunternehmer § 19, eigene Befreiungen und geklärte Auslandsfälle wählen; was die Einstellung ausschließt, steht gesperrt mit Grund darunter", () => {
     expect(selectable(true).sort()).toEqual(["drittland", "eu_sonstige", "kleinunternehmer", "nicht_steuerbar", "reverse_charge", "steuerfrei"]);
-    expect(disabledReason(true).sort()).toEqual(["ausfuhr", "bauleistung_13b", "ig_lieferung", "regulaer"]);
+    expect(disabledReason(true).sort()).toEqual(["ausfuhr", "bauleistung_13b", "ig_lieferung", "regulaer", "steuerfrei_vorsteuer"]);
     // Der Normalfall zuerst, Gesperrtes am Ende seiner Gruppe
     expect(treatmentGroups(true).map((group) => group.options.map((option) => option.value))).toEqual([
-      ["kleinunternehmer", "nicht_steuerbar", "steuerfrei", "regulaer", "bauleistung_13b"],
+      ["kleinunternehmer", "nicht_steuerbar", "steuerfrei", "regulaer", "bauleistung_13b", "steuerfrei_vorsteuer"],
       ["reverse_charge", "eu_sonstige", "ig_lieferung"],
       ["drittland", "ausfuhr"],
     ]);
     // Der Grund ist derselbe Satz wie der Fehler beim Speichern und sagt, was zu tun ist
     for (const option of options(true).filter((option) => option.disabledReason)) {
-      expect(option.disabledReason).toBe(outgoingTaxIssues(option.value as TaxTreatment, null, true)[0]);
+      expect(option.disabledReason).toBe(outgoingTaxIssues(option.value as TaxTreatment, null, true, "DE")[0]);
     }
     expect(options(true).find((option) => option.value === "bauleistung_13b")?.disabledReason).toMatch(/bitte § 19 wählen$/);
   });
@@ -73,6 +74,8 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
   it("nennt in der Auswahl den Klartext mit einem Satz, den Paragrafen im Hinweis darunter", () => {
     for (const option of options(false)) {
       expect(option.label).toBe(TAX_TREATMENTS[option.value as TaxTreatment].label);
+      // Die kurze Form mit Ort steht im geschlossenen Feld und überall, wo der Name ohne Gruppe steht (#2223)
+      expect(option.closedLabel).toBe(TAX_TREATMENTS[option.value as TaxTreatment].kurz);
       expect(option.description).toMatch(/^[A-ZÄÖÜ].*\.$/);
       expect(`${option.label} ${option.description}`).not.toContain("§");
       // Am Handy bricht „USt-IdNr.“ sonst am Bindestrich um: geschützter Bindestrich (U+2011)
@@ -85,7 +88,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
       expect(treatmentHint(value, false)).toContain("USt\u2011IdNr.");
       expect(treatmentHint(value, false)).not.toContain("USt-IdNr.");
     }
-    // Reverse Charge und „Leistungsort EU“ unterscheidet schon der Satz, nicht erst der Hinweis nach der Wahl
+    // Reverse Charge und die nicht steuerbare Leistung im EU-Ausland unterscheidet schon der Satz, nicht erst der Hinweis nach der Wahl
     expect(sentence("eu_sonstige")).toMatch(/^Nur wenn kein Reverse Charge gilt/);
     expect(sentence("drittland")).toContain("in Deutschland ohne Umsatzsteuer");
     expect(sentence("kleinunternehmer")).not.toMatch(/Kleinunternehmer\.$/);
@@ -94,10 +97,27 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
     expect(render()).toContain("nach § 19 UStG");
   });
 
+  it("nennt bei Auslandsleistungen auch das Nutzungsrecht, nicht nur die Dienstleistung (§ 3 Abs. 9 UStG); die Namen bleiben unterscheidbar", () => {
+    for (const key of ["reverse_charge", "drittland", "eu_sonstige"] as const) {
+      const option = options(false).find((value) => value.value === key)!;
+      expect(option.description, key).toContain("Dienstleistung oder Nutzungsrecht");
+      expect(treatmentHint(key, false), key).toContain("Nutzungsrecht");
+    }
+    // Der Ort steht in der Gruppe; innerhalb einer Gruppe unterscheiden sich die Namen in den ersten 30 Zeichen
+    for (const group of treatmentGroups(false)) {
+      const labels = group.options.map((option) => option.label);
+      expect(new Set(labels.map((label) => label.slice(0, 30))).size, group.title).toBe(labels.length);
+    }
+    // Eine Liste, alle Gruppen: gleiche Namen würden Tastatur und Screenreader nicht unterscheiden
+    const alle = treatmentGroups(false).flatMap((group) => group.options.map((option) => option.label));
+    expect(new Set(alle).size).toBe(alle.length);
+  });
+
   it("zeigt im Knopf die gewählte Behandlung", () => {
     const html = render({ kleinunternehmer: false, treatment: "drittland" });
     expect(html).toMatch(/<button[^>]*role="combobox"[^>]*aria-haspopup="listbox"[^>]*aria-expanded="false"/);
-    expect(html).toContain(`>${TAX_TREATMENTS.drittland.label}</span></button>`);
+    // Das geschlossene Feld zeigt die kurze Form mit Ort; die Liste trägt den Ort in der Gruppe (#2223)
+    expect(html).toContain(`>${TAX_TREATMENTS.drittland.kurz}</span></button>`);
   });
 
   it("behält bei Kleinunternehmern unter „steuerfrei“ den Satz zur eigenen Befreiung, sonst nicht", () => {
@@ -109,8 +129,8 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
 
   it("zeigt eine unzulässige bisherige Behandlung schon geschlossen als Fehler direkt unter dem Feld, im selben Wortlaut wie den Grund in der Liste", () => {
     const html = render({ treatment: "ig_lieferung" });
-    const reason = outgoingTaxIssues("ig_lieferung", null, true)[0]!;
-    expect(html).toContain(`>${TAX_TREATMENTS.ig_lieferung.label}</span></button>`);
+    const reason = outgoingTaxIssues("ig_lieferung", null, true, "DE")[0]!;
+    expect(html).toContain(`>${TAX_TREATMENTS.ig_lieferung.kurz}</span></button>`);
     expect(html).toMatch(/<button[^>]*role="combobox"[^>]*aria-invalid="true"/);
     expect(options(true).find((option) => option.value === "ig_lieferung")?.disabledReason).toBe(reason);
     // Einmal, unter dem Feld, nicht noch einmal am Ende der Steuerangaben
@@ -121,7 +141,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
   it("widerspricht sich beim alten Entwurf mit § 19 ohne Kleinunternehmerregelung nicht: Hinweis, Grund und Fehler", () => {
     const html = render({ treatment: "kleinunternehmer", kleinunternehmer: false });
     const reason = "Die Kleinunternehmerregelung ist in den Einstellungen nicht eingeschaltet; bitte eine andere Behandlung wählen";
-    expect(outgoingTaxIssues("kleinunternehmer", null, false)).toEqual([reason]);
+    expect(outgoingTaxIssues("kleinunternehmer", null, false, "DE")).toEqual([reason]);
     expect(options(false).find((option) => option.value === "kleinunternehmer")?.disabledReason).toBe(reason);
     expect(treatmentHint("kleinunternehmer", false)).not.toContain("eingetragen");
     expect(treatmentHint("kleinunternehmer", true)).toContain("in den Einstellungen eingetragen");
@@ -140,14 +160,40 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
       "regulaer",
       "reverse_charge",
       "steuerfrei",
+      "steuerfrei_vorsteuer",
     ]);
     expect(disabledReason(false)).toEqual(["kleinunternehmer"]);
   });
 
+  it("Steuerfrei mit Vorsteuerabzug: die Vorschrift aus der Liste setzt einen festen Hinweis, sonst bleibt er frei (#2883)", () => {
+    const hinweis = "Steuerfrei nach § 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG.";
+    const gewaehlt = render({ treatment: "steuerfrei_vorsteuer", details, exemptionReason: hinweis, kleinunternehmer: false });
+    expect(gewaehlt).toContain('<option value="luftfahrt" selected="">Luftfahrt (§ 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG)</option>');
+    expect(gewaehlt).toContain(`value="${hinweis}"`);
+    expect(gewaehlt).toMatch(/readonly=""/i);
+    const eigen = render({ treatment: "steuerfrei_vorsteuer", details, exemptionReason: "Steuerfrei nach § 4 Nr. 3 UStG.", kleinunternehmer: false });
+    expect(eigen).toContain('<option value="" selected="">Andere Vorschrift (Hinweis selbst eintragen)</option>');
+    expect(eigen).not.toMatch(/readonly/i);
+  });
+
   it("nennt in der Auswahl der Befreiungsvorschrift zuerst die Sache, dann den Paragrafen (#1253)", () => {
-    const html = render({ treatment: "steuerfrei", details });
-    expect(html).toContain('<option value="14a">Heilbehandlung (§ 4 Nr. 14 Buchst. a UStG)</option>');
-    expect(html).toContain('<option value="21">Unterricht und Bildung (§ 4 Nr. 21 UStG)</option>');
+    const [, heil, bildung] = befreiungsOptionen(null);
+    expect(heil).toMatchObject({
+      value: "14a",
+      label: "Heilbehandlung",
+      description: "§ 4 Nr. 14 Buchst. a UStG",
+      closedLabel: "Heilbehandlung (§ 4 Nr. 14 Buchst. a UStG)",
+    });
+    expect(bildung).toMatchObject({
+      value: "21",
+      label: "Unterricht und Bildung",
+      description: "§ 4 Nr. 21 UStG",
+      closedLabel: "Unterricht und Bildung (§ 4 Nr. 21 UStG)",
+    });
+    // Geschlossen steht die gewählte mit Paragraf
+    expect(render({ treatment: "steuerfrei", details: { ...details, exemption: { number: "21" } } })).toContain(
+      ">Unterricht und Bildung (§ 4 Nr. 21 UStG)</span></button>",
+    );
   });
 
   it.each([{ number: "14", letter: "a" }, { number: "21" }])("zeigt die ausdrücklich gewählte Vorschrift %j als festen Belegtext", (exemption) => {
@@ -163,9 +209,23 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
     const oldText = "Steuerfrei nach § 4 Nr. 14 Buchst. a UStG";
     const html = render({ treatment: "steuerfrei", exemptionReason: oldText });
     expect(html).toContain(`value="${oldText}"`);
-    expect(html).toContain('<option value="" selected="">Nicht zugeordnet (ungeklärt)</option>');
+    expect(html).toContain(">Nicht zugeordnet (ungeklärt)</span></button>");
     expect(html).toContain("Gesamtumsatz: Vorschrift ungeklärt");
     expect(html).toContain("alter Freitext bleibt ungeklärt");
+  });
+
+  it("verknüpft die Probleme vor dem Sondergebiet und dem Behandlungshinweis, ohne den Feldfehler zu wiederholen", () => {
+    const ort = { country: "DE", noForeignVat: false };
+    const werte = { ...details, foreignPlace: ort };
+    const [fehler, problem] = outgoingTaxIssues("reverse_charge", werte, true, "DE");
+    expect(problem).toBeTruthy();
+    const html = render({ treatment: "reverse_charge", details: werte, error: fehler!, describedBy: "gebiet" });
+    const meldung = /<div id="([^"]+)" class="stack field-errors" aria-live="polite">(.*?)<\/div>/.exec(html);
+    expect(meldung?.[2]).toContain(problem!);
+    expect(meldung?.[2]).not.toContain(fehler!);
+    const feld = /<button[^>]*name="taxTreatment"[^>]*>/.exec(html)?.[0];
+    const id = / id="([^"]+)"/.exec(feld!)?.[1];
+    expect(feld).toContain(`aria-describedby="${id}-error ${meldung?.[1]} gebiet ${id}-hint"`);
   });
 
   it("zeigt EU-Privatleistungen getrennt von Reverse Charge und verlangt eine ausdrückliche Bestätigung", () => {
@@ -179,7 +239,7 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
 
   it.each(["eu_sonstige", "reverse_charge", "drittland"] as const)("übernimmt bei %s den festgestellten Ort und die gesonderte Bestätigung", (treatment) => {
     const html = render({ treatment, details: { ...details, foreignPlace: { country: treatment === "drittland" ? "CH" : "AT", noForeignVat: true } } });
-    expect(html).toContain('<option value="bestaetigt" selected="">');
+    expect(html).toContain(">Geprüft: keine ausländische Umsatzsteuer</span></button>");
     expect(html).not.toContain('class="field-error"');
   });
 
@@ -197,8 +257,8 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
       details: { ...details, exemption: { number: "8", letter: "a" }, ancillary: false, assetDisposal: true },
     });
     expect(html).toContain("Bisherige Vorschrift: § 4 Nr. 8 Buchst. a UStG");
-    expect(html).toContain('<option value="ja" selected="">Ja, Verkauf eines Wirtschaftsguts des Anlagevermögens</option>');
-    expect(html).toContain('<option value="nein" selected="">Nein</option>');
+    // Anlageverkauf „Ja“, Hilfsumsatz „Nein“: geschlossen steht der gewählte Eintrag
+    expect(html).toMatch(/>Ja<\/span><\/button>.*>Nein<\/span><\/button>/s);
   });
 
   it.each([
@@ -219,9 +279,9 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
 
   it("sperrt übernommene Steuerangaben einer Rechnungskorrektur vollständig", () => {
     const html = render({ treatment: "steuerfrei", exemptionReason: "Bisheriger Belegtext", disabled: true });
-    const selects = html.match(/<select\b[^>]*>/g) ?? [];
-    expect(selects.length).toBeGreaterThan(0);
-    expect(selects.every((select) => select.includes('disabled=""'))).toBe(true);
+    const auswahlen = html.match(/<button[^>]*role="combobox"[^>]*>/g) ?? [];
+    expect(auswahlen.length).toBeGreaterThan(1);
+    expect(auswahlen.every((auswahl) => auswahl.includes('disabled=""'))).toBe(true);
     expect(html).toContain('readonly=""');
     expect(html).toContain('value="Bisheriger Belegtext"');
   });
@@ -229,10 +289,71 @@ describe("Gemeinsame Steuerfelder der Ausgangsbelege", () => {
   it("zeigt an gesperrten Steuerangaben (Korrektur, Storno, festgeschrieben) keinen Fehler, auch wenn die Behandlung nicht mehr zur Einstellung passt", () => {
     // Etwa eine reguläre Rechnung aus der Zeit vor dem Wechsel zur Kleinunternehmerregelung: Storno und Korrektur
     // übernehmen die Behandlung des Originals (invoice-finalize.ts), das Feld lässt sich nicht ändern
-    const reason = outgoingTaxIssues("regulaer", null, true)[0]!;
+    const reason = outgoingTaxIssues("regulaer", null, true, "DE")[0]!;
     const html = render({ treatment: "regulaer", kleinunternehmer: true, disabled: true });
     expect(html).not.toContain(reason);
     expect(html).not.toContain('aria-invalid="true"');
     expect(html).not.toContain('class="field-error"');
+  });
+});
+
+// #2014: Nach dem Wechsel zur Regelbesteuerung bleibt § 19 für eine Leistung aus der Kleinunternehmerzeit (Abschn. 19.7 Abs. 1 UStAE)
+describe("§ 19 nach dem Wechsel zur Regelbesteuerung (#2014)", () => {
+  const ku = (amLeistungstag: boolean) =>
+    treatmentGroups(false, amLeistungstag)
+      .flatMap((group) => group.options)
+      .find((o) => o.value === "kleinunternehmer")!;
+
+  it("gibt § 19 frei, wenn die Leistung in die Kleinunternehmerzeit fällt, mit Hinweis und ohne Fehler", () => {
+    expect(ku(true).disabledReason).toBeUndefined();
+    const html = render({ treatment: "kleinunternehmer", kleinunternehmer: false, kleinunternehmerAmLeistungstag: true });
+    expect(html).toContain(KU_NACH_WECHSEL_HINT.slice(0, 40));
+    expect(html).not.toContain('class="field-error"');
+    expect(html).not.toMatch(/aria-invalid="true"/);
+  });
+
+  it("sperrt § 19 für eine Leistung nach dem Wechsel und nennt als Grund das Jahr vor Beginn der Regelbesteuerung", () => {
+    const reason = outgoingTaxIssues("kleinunternehmer", null, false, "DE", false)[0]!;
+    expect(reason).toContain("Jahr vor Beginn der Regelbesteuerung");
+    expect(ku(false).disabledReason).toBe(reason);
+    const html = render({ treatment: "kleinunternehmer", kleinunternehmer: false, kleinunternehmerAmLeistungstag: false });
+    expect(html.split(reason)).toHaveLength(2);
+    expect(treatmentHint("kleinunternehmer", false, false)).toContain("Jahr vor Beginn der Regelbesteuerung");
+  });
+
+  it("lässt die anderen Behandlungen und die Reihenfolge der Regelbesteuerung, wie sie sind", () => {
+    const werte = (amLeistungstag?: boolean) => treatmentGroups(false, amLeistungstag).map((g) => g.options.map((o) => o.value));
+    expect(werte(true)[0]![0]).toBe("regulaer");
+    expect(werte(true).flat().sort()).toEqual(werte().flat().sort());
+  });
+});
+
+describe("Sondergebiet-Hinweis am tatsächlichen Leistungsort als Live-Region (#3156)", () => {
+  /** Der Platz des Hinweises, `<div … aria-live="polite" …>Text</div>`: id und Text */
+  const platz = (html: string) => /<div id="([^"]*)" class="field-hint" aria-live="polite"[^>]*>(.*?)<\/div>/.exec(html);
+  /** aria-describedby des Eingabefelds „Land des tatsächlichen Leistungsorts“ */
+  const landBeschrieben = (html: string) => {
+    const id = /<label id="[^"]*" class="field-label" for="([^"]*)">Land des tatsächlichen Leistungsorts<\/label>/.exec(html)?.[1];
+    const input = new RegExp(`<input[^>]*id="${id}"[^>]*>`).exec(html)?.[0] ?? "";
+    return /aria-describedby="([^"]*)"/.exec(input)?.[1]?.split(" ") ?? [];
+  };
+  const drittland = (foreignPlace: OutgoingTaxDetails["foreignPlace"]) =>
+    render({ treatment: "drittland", kleinunternehmer: false, details: { ...details, foreignPlace } });
+
+  it("steht mit dem PLZ-Feld leer bereit, solange die PLZ kein Sondergebiet ergibt, und kein Feld verweist darauf (ES 28001)", () => {
+    const html = drittland({ country: "ES", postalCode: "28001", noForeignVat: false });
+    expect(platz(html)?.[2]).toBe("");
+    expect(html).not.toContain(`aria-describedby="${platz(html)?.[1]}"`);
+    expect(landBeschrieben(html)).not.toContain(platz(html)?.[1]);
+  });
+
+  it("nennt ein Sondergebiet nur mit PLZ-Feld, sonst stünde der Hinweis ohne Verweis da (gespeichert CH 8238, Büsingen)", () => {
+    expect(drittland({ country: "CH", postalCode: "8238", noForeignVat: false })).not.toContain("Büsingen");
+  });
+
+  it("verweist mit PLZ-Feld und Sondergebiet auf den Hinweis (ES 38001)", () => {
+    const html = drittland({ country: "ES", postalCode: "38001", noForeignVat: false });
+    expect(platz(html)?.[2]).toMatch(/^Kanarische Inseln: umsatzsteuerlich Drittland/);
+    expect(landBeschrieben(html)).toContain(platz(html)?.[1]);
   });
 });

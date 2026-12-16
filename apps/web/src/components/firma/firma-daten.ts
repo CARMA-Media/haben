@@ -1,4 +1,5 @@
 import { type Bundesland, isKapitalgesellschaft, parseBaseRate, parseEuro, type Rechtsform } from "@haben/core";
+import { land } from "../../lib/land.ts";
 import type { saveCompany } from "../../server/functions/company.ts";
 import type { loadCompany } from "../../server/modules/stammdaten/index.ts";
 import { type PrivatanteilTexte, privatanteilWerte } from "../PrivatanteilVorgaben.tsx";
@@ -47,7 +48,8 @@ export function firmaDaten({
     postanschriftOrt: text("postanschriftOrt"),
     email: text("email"),
     steuernummer: text("steuernummer"),
-    ustId: text("ustId").toUpperCase().replace(/\s/g, ""),
+    // Auch beim Abschicken mit Enter formatieren, bevor das Feld verlassen wurde.
+    ustId: land.eigeneUstId.formatieren(text("ustId")),
     weeeNummer: text("weeeNummer"),
     finanzamt: text("finanzamt"),
     bundesland: (text("bundesland") || null) as Bundesland | null,
@@ -66,6 +68,8 @@ export function firmaDaten({
     schlusssatzAngebot: text("schlusssatzAngebot"),
     defaultFormat: (text("defaultFormat") || "zugferd") as "zugferd" | "xrechnung-cii" | "xrechnung-ubl",
     kleinunternehmer: form.get("kleinunternehmer") === "on",
+    // Nur, wo das Feld steht (useRegelbesteuerung); fehlt es, bleibt der gespeicherte Tag
+    regelbesteuerungAb: form.has("regelbesteuerungAb") ? text("regelbesteuerungAb") || null : undefined,
     foundedOn: text("foundedOn") || null,
     ohneVorsteuerabzug: form.get("ohneVorsteuerabzug") === "on",
     einkunftsart: text("einkunftsart") === "gewerbe" ? "gewerbe" : text("einkunftsart") === "selbstaendig" ? "selbstaendig" : null,

@@ -1,5 +1,7 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import {
   BESCHAEFTIGUNGSARTEN,
+  DIRECT_BOOKINGS,
   formatEuro,
   LSTA_TURNUS_LABEL,
   lstaKey,
@@ -17,15 +19,19 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { ElsterSubmit } from "../../../components/ElsterSubmit.tsx";
 import { EricHinweis } from "../../../components/EricHinweis.tsx";
+import { HistoryList, outcomeError, outcomeStatus } from "../../../components/HistoryList.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { ELSTER_KIND_LABEL, elsterNotice, zahllastFakt, type ElsterKind } from "../../../lib/elster.ts";
-import { formatDate, formatDateTime, formatLongDate } from "../../../lib/format.ts";
+import { formatDate, formatLongDate } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { getLsta, saveLstaTurnusFn, submitLstaFn } from "../../../server/functions/lsta.ts";
 import { Field } from "../../../components/Field.tsx";
 import { ZeitraumAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
 import { zeitraumSchritt } from "../../../lib/jahre.ts";
+import { useElsterAuftrag } from "../../../lib/use-elster-auftrag.ts";
+import { nachPruefung } from "../../../lib/felder-pruefen.ts";
+import { FirmendatenFehlen } from "../../../components/FirmendatenFehlen.tsx";
 
 export const Route = createFileRoute("/_app/lohn/anmeldung/$zeitraum")({
   loader: ({ params }) => {
@@ -33,7 +39,7 @@ export const Route = createFileRoute("/_app/lohn/anmeldung/$zeitraum")({
     if (!zeitraum) throw notFound();
     return getLsta({ data: zeitraum });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `Lohnsteuer-Anmeldung ${loaderData?.label ?? ""} · Haben` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Lohnsteuer-Anmeldung ${loaderData?.label ?? ""}`) }] }),
   component: LstaPage,
 });
 
@@ -87,17 +93,7 @@ function LstaPage() {
       {data.issues.map((issue) => (
         <div key={issue.text} className={`banner ${issue.tone === "info" ? "banner-info" : ""}`} role="status">
           <Icon name={issue.tone === "info" ? "info" : "alert"} />
-          <span>
-            {issue.text}
-            {issue.tone === "error" && issue.text.startsWith("Firmendaten") && (
-              <>
-                {" "}
-                <Link to="/einstellungen" search={{ bereich: "firma" }}>
-                  In den Einstellungen ergänzen
-                </Link>
-              </>
-            )}
-          </span>
+          <span>{issue.companyData ? <FirmendatenFehlen saetze={[issue.text]} /> : issue.text}</span>
         </div>
       ))}
 
@@ -115,7 +111,7 @@ function LstaPage() {
               <p style={{ margin: 0 }}>Keine Kennzahlen; siehe die Hinweise oben.</p>
             )}
             <p className="small muted" style={{ margin: 0 }}>
-              Bezahlen: im <Link to="/bank">Bankabgleich</Link> mit „Lohnsteuer an das Finanzamt“; Haben schlägt das vor, wenn eine Lastschrift des Finanzamts
+              Bezahlen: im <Link to="/bank">Bankabgleich</Link> mit „{DIRECT_BOOKINGS.lohnsteuer}“; Haben schlägt das vor, wenn eine Lastschrift des Finanzamts
               genau den Gesamtbetrag (Kz 83) einer übermittelten Anmeldung hat.
             </p>
           </section>
@@ -254,15 +250,16 @@ function Turnus({ data }: { data: Data }) {
         {turnus.vorschlag?.grund ?? "Für einen Vorschlag fehlt Haben die Lohnsteuer des Vorjahres."} Maßgeblich ist, was das Finanzamt festlegt.
       </p>
       <form
+        noValidate
         className="actions"
-        onSubmit={(event) => {
+        onSubmit={nachPruefung((event) => {
           event.preventDefault();
           void action.run(async () => {
             await save({ data: { year: turnus.year, turnus: wahl === "vorschlag" ? null : wahl } });
             await router.invalidate();
             action.setNotice({ tone: "ok", text: "Anmeldungszeitraum gespeichert." });
           });
-        }}
+        })}
       >
         <Field label={<>Anmeldungszeitraum {turnus.year}</>}>
           {(control) => (
@@ -286,13 +283,14 @@ function Turnus({ data }: { data: Data }) {
 function Senden({ data }: { data: Data }) {
   const router = useRouter();
   const submit = useServerFn(submitLstaFn);
+  const abwarten = useElsterAuftrag();
   const action = useAction();
   const { naechste } = data;
   const fehler = data.issues.some((i) => i.tone === "error");
 
   const onSubmit = (kind: ElsterKind, pin?: string) =>
     action.run(async () => {
-      const result = await submit({ data: { zeitraum: data.zeitraum, kind, pin } });
+      const result = await abwarten(submit({ data: { zeitraum: data.zeitraum, kind, pin } }));
       await router.invalidate();
       action.setNotice(elsterNotice(kind, result, naechste?.berichtigt ? "Berichtigte Anmeldung übermittelt." : "Anmeldung an das Finanzamt übermittelt."));
     });
@@ -318,13 +316,15 @@ function Senden({ data }: { data: Data }) {
           busy={action.busy}
           notice={action.notice}
           lockedHint={data.abgelaufen ? undefined : "Echt senden geht erst nach Ablauf des Zeitraums."}
-          confirmTitle={`${naechste.berichtigt ? "Berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} verbindlich senden?`}
-          confirmFacts={[
-            { label: "Steuerart", value: "Lohnsteuer-Anmeldung" },
-            { label: "Zeitraum", value: data.label },
-            ...(data.kennzahlen ? [zahllastFakt(data.kennzahlen.kz83)] : []),
-          ]}
-          confirmText={`Die ${naechste.berichtigt ? "berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} geht verbindlich an das Finanzamt.`}
+          bestaetigung={{
+            titel: `${naechste.berichtigt ? "Berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} verbindlich senden?`,
+            text: `Die ${naechste.berichtigt ? "berichtigte " : ""}Lohnsteuer-Anmeldung ${data.label} geht verbindlich an das Finanzamt.`,
+            fakten: [
+              { label: "Steuerart", value: "Lohnsteuer-Anmeldung" },
+              { label: "Zeitraum", value: data.label },
+              ...(data.kennzahlen ? [zahllastFakt(data.kennzahlen.kz83)] : []),
+            ],
+          }}
           footer="Lohnsteuer-Anmeldung (Datenart LStA) über ERiC. Das Übertragungsprotokoll wird als PDF abgelegt. Die PIN wird nicht gespeichert."
           onSubmit={onSubmit}
         />
@@ -362,25 +362,16 @@ function Senden({ data }: { data: Data }) {
       {data.submissions.length > 0 && (
         <section className="card" aria-labelledby="lsta-verlauf-heading">
           <h2 id="lsta-verlauf-heading">Verlauf</h2>
-          <ul className="small" style={{ margin: 0, paddingLeft: 20 }}>
-            {data.submissions.map((entry) => (
-              <li key={entry.id}>
-                {ELSTER_KIND_LABEL[entry.kind]}
-                {entry.berichtigt ? " (Berichtigung)" : ""} {entry.ok ? "OK" : `Fehler ${entry.code}`} · {formatDateTime(entry.createdAt)} · Kz 83{" "}
-                {formatEuro(entry.kennzahlen.kz83)}
-                {entry.transferTicket ? ` · Ticket ${entry.transferTicket}` : ""}
-                {!entry.ok ? ` · ${entry.message}` : ""}
-                {entry.hasPdf && (
-                  <>
-                    {" · "}
-                    <a href={`/api/protokoll/${entry.id}`} target="_blank" rel="noreferrer">
-                      Protokoll
-                    </a>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
+          <HistoryList
+            entries={data.submissions.map((entry) => ({
+              id: entry.id,
+              title: `${ELSTER_KIND_LABEL[entry.kind]}${entry.berichtigt ? " (Berichtigung)" : ""}`,
+              facts: [`Kz 83 ${formatEuro(entry.kennzahlen.kz83)}`, entry.transferTicket && `Ticket ${entry.transferTicket}`],
+              error: outcomeError(entry),
+              protocolHref: entry.hasPdf ? `/api/protokoll/${entry.id}` : undefined,
+              status: outcomeStatus(entry.ok, entry.createdAt),
+            }))}
+          />
         </section>
       )}
     </div>

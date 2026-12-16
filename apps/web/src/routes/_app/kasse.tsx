@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import {
   amountError,
   bareinnahmeText,
@@ -27,10 +28,12 @@ import { createCashEntryFn, createCashIncomeFn, createCashInvoiceEntryFn, getCas
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
 import { Field } from "../../components/Field.tsx";
-import { Optionsfelder } from "../../components/Optionsfelder.tsx";
+import { Select } from "../../components/Select.tsx";
 import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
 import { ERSTES_JAHR, LETZTES_JAHR, naheJahre } from "../../lib/jahre.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
+import { DatumFeld } from "../../components/DatumFeld.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 export const Route = createFileRoute("/_app/kasse")({
   validateSearch: z.object({
@@ -40,7 +43,7 @@ export const Route = createFileRoute("/_app/kasse")({
   }),
   loaderDeps: ({ search }) => ({ year: search.jahr ?? currentYear() }),
   loader: ({ deps }) => getCashBook({ data: deps.year }),
-  head: () => ({ meta: [{ title: "Kasse · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Kasse") }] }),
   component: CashPage,
 });
 
@@ -187,12 +190,14 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-label="Kassenbuchung eintragen">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label="Kassenbuchung eintragen">
       <h2 style={{ margin: 0, fontSize: 16 }}>Eintragen</h2>
-      <Optionsfelder label="Art" options={kindOptions} value={kind} onChange={setKind} describedBy={hintId} />
       <div className="form-grid">
+        <Field label="Art" describedBy={hintId}>
+          {(control) => <Select {...control} value={kind} options={kindOptions} onChange={(k) => setKind(k as Mode)} />}
+        </Field>
         <Field label="Datum">
-          {(control) => <input {...control} type="date" name="date" value={date} onChange={(e) => setDate(e.target.value)} max={data.today} required />}
+          {(control) => <DatumFeld {...control} name="date" value={date} onChange={(wert) => setDate(wert)} max={data.today} required />}
         </Field>
         {kind === "rechnung" ? (
           <CashInvoiceFields key={round} invoices={data.openInvoices} preselected={rechnung} date={date} kleinunternehmer={kleinunternehmer} />

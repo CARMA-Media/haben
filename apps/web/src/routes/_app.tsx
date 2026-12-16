@@ -1,10 +1,11 @@
+import { NavSchriftzug, NavZeichen } from "../components/Schriftzug.tsx";
 import { Link, Outlet, type ParsedLocation, createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { type PointerEvent, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../components/Icon.tsx";
 import { NavTip, NavVarianten, symbolWechseln } from "../components/NavMenu.tsx";
 import type { FlyoutWeg } from "../components/NavFlyout.tsx";
 import { getAuthState } from "../server/functions/setup.ts";
-import { currentYear, isKapitalgesellschaft } from "@haben/core";
+import { currentYear } from "@haben/core";
 import { CommandPalette } from "../components/CommandPalette.tsx";
 import { TastenkuerzelDialog } from "../components/TastenkuerzelDialog.tsx";
 import { Kuerzel } from "../components/Kuerzel.tsx";
@@ -12,13 +13,12 @@ import { isDialogOpen } from "../components/ConfirmDialog.tsx";
 import { ariaKuerzel } from "../lib/tastatur.ts";
 import { PALETTE_ALT_KUERZEL, PALETTE_KUERZEL } from "../lib/tastenkuerzel.ts";
 import { DESKTOP_MEDIA, useEinklappKuerzel } from "../lib/use-einklapp-kuerzel.ts";
-import { NAV_GROUPS, STEUERBERATUNG_NAV, sichtbareNavGruppen } from "../lib/navigation.ts";
+import { navRechtsform } from "../lib/navigation.ts";
 import { readNavCollapsed, saveNavCollapsed, subscribeNavCollapsed } from "../lib/nav-rail.ts";
-import { NavMarkSymbol } from "../components/NavMarkSymbol.tsx";
 import { usePageHeadHeight, useScrolled } from "../lib/use-page-head.ts";
 import { ImAppLayout, SeitenLaden } from "../components/Fehlerseiten.tsx";
 import { navigationZustand } from "../lib/app-navigation.ts";
-import { ROLLEN_LABEL, STEUERBERATUNG_START, siehtSeite } from "../lib/rollen.ts";
+import { STEUERBERATUNG_START, siehtSeite } from "../lib/rollen.ts";
 import { anzeigeStand } from "../lib/anmeldestatus.ts";
 import { merkeSsoKonto, vergissSsoKonto } from "../lib/sso-erneuerung.ts";
 import { SsoErneuerungStatus } from "../components/SsoErneuerungStatus.tsx";
@@ -32,6 +32,8 @@ function appKontext(state: AuthState, user: NonNullable<AuthState["user"]>) {
     oidc: state.oidc,
     betreiber: state.betreiber,
     rechtsform: state.rechtsform ?? "einzelunternehmen",
+    bilanzAbJahr: state.bilanzAbJahr,
+    bilanzEinstieg: state.bilanzEinstieg,
     kontenrahmen: state.kontenrahmen ?? "SKR03",
     eigeneSeiten: state.eigeneSeiten,
     hatMitarbeiter: state.hatMitarbeiter,
@@ -41,6 +43,7 @@ function appKontext(state: AuthState, user: NonNullable<AuthState["user"]>) {
     zeichen: state.zeichen,
     firmen: state.firmen,
     firmenportal: state.firmenportal,
+    heute: state.heute,
   };
 }
 
@@ -133,17 +136,33 @@ function useRailState() {
   return { collapsed, openFlyout, setOpenFlyout };
 }
 
-/** Esc blendet den Hinweis unter Zeiger oder Fokus aus, bis beides weiterzieht (WCAG 1.4.13, „dismissible“) */
+/**
+ * Esc blendet den Hinweis unter Zeiger oder Fokus aus, bis beides weiterzieht (WCAG 1.4.13, „dismissible“): die Namen der
+ * eingeklappten Leiste, die Hinweise am Status (components/Status.tsx, .status-tip) und Erklärungen auf Abruf
+ */
 function useNavTipEscape() {
   useEffect(() => {
     const root = document.documentElement;
-    // Hinweise gibt es nur eingeklappt am Desktop (styles.css); schmal bleibt Esc für die Seite
+    // Namen der Leiste gibt es nur eingeklappt am Desktop (styles.css); schmal bleibt Esc dort für die Seite
     const desktop = window.matchMedia("not all and (max-width: 860px)");
     // Die Symbole, deren Hinweis Esc ausgeblendet hat
     let ausgeblendet: Element[] = [];
     const taste = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || root.dataset.navTip === "aus" || !root.dataset.nav || !desktop.matches) return;
-      const anker = [...document.querySelectorAll(".nav-tip-anker:is(:hover, :focus-visible)")];
+      if (event.key !== "Escape") return;
+      const erklaerungen = document.querySelectorAll('.erklaerung:has(> [role="tooltip"]:not([hidden]))');
+      if (erklaerungen.length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        for (const erklaerung of erklaerungen) erklaerung.dispatchEvent(new Event("cancel"));
+        return;
+      }
+      if (root.dataset.navTip === "aus") return;
+      const leiste = root.dataset.nav && desktop.matches ? ".nav-tip-anker:is(:hover, :focus-visible), " : "";
+      const anker = [
+        ...document.querySelectorAll(
+          `${leiste}.status:hover:has(> .status-tip), a:focus-visible:has(.status-tip), .btn:is(:hover, :focus-visible):has(> .btn-tip)`,
+        ),
+      ];
       if (anker.length === 0) return;
       // Vor den Tasten der Seite (Esc in der Belegansicht geht sonst zurück zur Liste)
       event.preventDefault();
@@ -199,11 +218,9 @@ function useSsoKonto(user: AppKontext["user"]) {
 }
 
 function AppLayout() {
-  const { user, rechtsform, eigeneSeiten, hatMitarbeiter, ausgeblendet, firmen, firmenportal, firma, oidc, betreiber } = Route.useRouteContext();
-  const gesellschaft = isKapitalgesellschaft(rechtsform);
-  const gbr = rechtsform === "gbr";
+  const { user, rechtsform, bilanzAbJahr, bilanzEinstieg, eigeneSeiten, hatMitarbeiter, ausgeblendet, oidc } = Route.useRouteContext();
+  const { gesellschaft, bilanz, gbr } = navRechtsform({ rechtsform, bilanzAbJahr, bilanzEinstieg }, currentYear());
   const inhaber = user.role === "inhaber";
-  const groups = inhaber ? NAV_GROUPS : STEUERBERATUNG_NAV;
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -225,8 +242,7 @@ function AppLayout() {
   const main = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const firstPath = useRef(resolvedPathname);
-  const sichtbareGruppen = sichtbareNavGruppen(groups, { gesellschaft, gbr, hatMitarbeiter, ausgeblendet });
-  usePageHeadHeight(main);
+  usePageHeadHeight(main, wechseltSeite ? null : navPathname);
   const scrolled = useScrolled();
 
   // Nach dem Seitenwechsel steht der Fokus am Anfang des Inhalts, nicht mehr auf dem geklickten Link;
@@ -274,17 +290,6 @@ function AppLayout() {
           <NavVarianten
             collapsed={collapsed}
             onToggleCollapse={() => saveNavCollapsed(!collapsed)}
-            inhaber={inhaber}
-            pathname={navPathname}
-            firma={firma ?? null}
-            firmen={firmen}
-            firmenportal={firmenportal ?? null}
-            sichtbareGruppen={sichtbareGruppen}
-            eigeneSeiten={eigeneSeiten}
-            betreiber={betreiber}
-            userName={user.name}
-            userInitial={user.name.trim().charAt(0).toUpperCase() || "?"}
-            userMeta={inhaber ? `Geschäftsjahr ${currentYear()}` : `${ROLLEN_LABEL[user.role]} · nur lesen`}
             openFlyout={openFlyout}
             onFlyoutOpen={(key, weg) => setOpenFlyout({ key, weg })}
             onFlyoutClose={(key) => setOpenFlyout((offen) => (offen?.key === key ? null : offen))}
@@ -304,6 +309,7 @@ function AppLayout() {
         onNavigate={() => setMenuOpen(false)}
         inhaber={inhaber}
         gesellschaft={gesellschaft}
+        bilanz={bilanz}
         gbr={gbr}
         hatMitarbeiter={hatMitarbeiter}
         ausgeblendet={ausgeblendet}
@@ -326,10 +332,9 @@ function NavBrand({ inhaber }: { inhaber: boolean }) {
       onPointerLeave={firmaZeigerWeg}
       onBlur={firmaZuklappen}
     >
-      <NavMarkSymbol mark={zeichen} />
-      <span className="brand-text">
-        Haben
-        {/* Mehrere Firmen (#504): Der Name unter „Haben“ zeigt, in welcher Instanz man gerade arbeitet. Ist er länger
+      <NavZeichen firma={zeichen} />
+      <NavSchriftzug>
+        {/* Mehrere Firmen (#504): Der Name unter der Marke zeigt, in welcher Instanz man gerade arbeitet. Ist er länger
                 als zwei Zeilen, klappt er beim Überfahren und mit Fokus nach unten ganz auf (nur am Desktop); das
                 Element dafür ist für Hilfstechnik verborgen, der Name steht schon in der Marke */}
         {firma && (
@@ -342,7 +347,7 @@ function NavBrand({ inhaber }: { inhaber: boolean }) {
             {firmaVoll}
           </span>
         )}
-      </span>
+      </NavSchriftzug>
     </Link>
   );
 }

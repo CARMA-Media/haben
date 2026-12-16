@@ -10,7 +10,6 @@ const ARTEN = [
   "btn btn-primary",
   "btn btn-danger",
   "btn btn-destructive",
-  "btn btn-dashed",
   "btn btn-ghost",
   "btn btn-ghost btn-icon",
   "btn btn-ghost btn-icon btn-danger",
@@ -87,18 +86,19 @@ test("Seitenkopf am Handy: Menüknopf mit Text füllt nach Umbruch die Zeile, Sy
   expect(symbol?.width ?? 999).toBeLessThanOrEqual(48);
 });
 
-test("Mahnungseditor am Handy: Vorschau und Entwurf als PDF teilen sich die erste Zeile zu gleichen Teilen", async ({ page }) => {
+test("Editor ohne Aktionsleiste am Handy: Abbrechen und Festschreiben teilen sich die Zeile zu gleichen Teilen", async ({ page }) => {
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
   await page.setViewportSize({ width: 375, height: 812 });
+  // Aufbau wie in routes/_app/auftragsbestaetigungen/neu.tsx
   await page.setContent(
-    `<html data-theme="wald"><style>${css}</style><body><div class="main"><div class="page-head"><div><h1>Zahlungserinnerung</h1></div><div class="actions editor-actions"><div class="split-btn-solo"><button type="button" class="btn">Vorschau</button></div><button type="button" class="btn">Entwurf als PDF</button><button type="button" class="btn btn-primary">Zahlungserinnerung erstellen</button></div></div></div></body></html>`,
+    `<html data-theme="wald"><style>${css}</style><body><div class="main"><div class="page-head"><div><h1>Auftragsbestätigung</h1></div><div class="actions editor-actions"><a href="#" class="btn">Abbrechen</a><button type="button" class="btn btn-primary">Festschreiben</button></div></div></div></body></html>`,
   );
-  const vorschau = await page.getByRole("button", { name: "Vorschau" }).boundingBox();
-  const pdf = await page.getByRole("button", { name: "Entwurf als PDF" }).boundingBox();
-  expect(vorschau).not.toBeNull();
-  expect(pdf).not.toBeNull();
-  expect(Math.abs(vorschau!.y - pdf!.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(vorschau!.width - pdf!.width)).toBeLessThanOrEqual(2);
+  const abbrechen = await page.getByRole("link", { name: "Abbrechen" }).boundingBox();
+  const festschreiben = await page.getByRole("button", { name: "Festschreiben" }).boundingBox();
+  expect(abbrechen).not.toBeNull();
+  expect(festschreiben).not.toBeNull();
+  expect(Math.abs(abbrechen!.y - festschreiben!.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(abbrechen!.width - festschreiben!.width)).toBeLessThanOrEqual(2);
 });
 
 /** Aufbau wie in routes/_app/rechnungen/mahnwesen/index.tsx, eine Zeile mit langem Kundennamen und eine mit Mahnung */
@@ -162,7 +162,7 @@ for (const breite of [375, 320]) {
         boxen.forEach((b, j) => {
           if (b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5 || b.left < r.left - 0.5 || b.right > r.right + 0.5)
             fehler.push(`Zelle ${j + 1} ragt aus der Zeile`);
-          if (zellen[j].scrollWidth > zellen[j].clientWidth + 1) fehler.push(`Zelle ${j + 1} läuft seitlich über`);
+          if (zellen[j]!.scrollWidth > zellen[j]!.clientWidth + 1) fehler.push(`Zelle ${j + 1} läuft seitlich über`);
           boxen.slice(j + 1).forEach((c, k) => {
             if (b.left < c.right - 0.5 && c.left < b.right - 0.5 && b.top < c.bottom - 0.5 && c.top < b.bottom - 0.5)
               fehler.push(`Zellen ${j + 1} und ${j + k + 2} überdecken sich`);

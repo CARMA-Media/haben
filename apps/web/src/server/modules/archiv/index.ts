@@ -1,5 +1,5 @@
 /*
- * Archiv und Umzug: Jahresarchiv (GoBD-Export), Import aus Lexoffice, sevDesk, FastBill, MOCO, BuchhaltungsButler und Accountable, übernommene offene Posten und Altbelege.
+ * Archiv und Umzug: Jahresarchiv (GoBD-Export), Import aus Lexoffice, sevDesk, FastBill, MOCO, BuchhaltungsButler, Accountable und Papierkram-Export, übernommene offene Posten und Altbelege.
  *
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
@@ -73,6 +73,14 @@ export { fastbillUsage } from "./fastbill-anfragen.ts";
 export { bbSummary, latestBuchhaltungsbutlerImport, MAX_BB_EXPORT_SIZE, previewBbExport, startBuchhaltungsbutlerImport } from "./buchhaltungsbutler.ts";
 export { latestWisoImport, MAX_WISO_CSV_SIZE, previewWisoCsv, startWisoImport, wisoSummary } from "./wiso.ts";
 export {
+  latestPapierkramExportImport,
+  MAX_PAPIERKRAM_EXPORT_SIZE,
+  PapierkramExportImportError,
+  pkSummary,
+  previewPapierkramExport,
+  startPapierkramExportImport,
+} from "./papierkram-export.ts";
+export {
   accountableImportStatus,
   accountableOpenItems,
   AccountableError,
@@ -99,7 +107,16 @@ export { holeSevdeskDatevExport } from "./sevdesk-datev-api.ts";
 export { bookDatevEroeffnung, datevEroeffnung, DatevEroeffnungError, datevEroeffnungSchema, type DatevEroeffnung } from "./datev-eroeffnung.ts";
 export { legacyDunningFile, legacyDunningsFor, type LegacyDunningRow } from "./mahnungen-archiv.ts";
 export { legacyVatReportFile, legacyVatReports, legacyVatReportYears, type LegacyVatReportRow } from "./voranmeldungen-archiv.ts";
-export { attachOrderPdf, listOrderDocuments, orderArchiveOverview, orderDocumentDetail, orderDocumentFile, ORDER_KINDS, ORDER_STATUSES } from "./orders.ts";
+export {
+  attachOrderPdf,
+  listOrderDocuments,
+  orderKindCounts,
+  orderArchiveOverview,
+  orderDocumentDetail,
+  orderDocumentFile,
+  ORDER_KINDS,
+  ORDER_STATUSES,
+} from "./orders.ts";
 export { contactHistory, type ContactHistoryRow, type ContactHistorySection } from "./kontakt-historie.ts";
 export { confirmWithoutFile, revokeFileConfirmation, FileStateError } from "./dateistand.ts";
 export { previewWisoAssets } from "./wiso-assets.ts";

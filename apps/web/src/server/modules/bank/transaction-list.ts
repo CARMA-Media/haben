@@ -101,6 +101,8 @@ const spalten = () => ({
   endToEndId: schema.bankTransactions.endToEndId,
   open: openAmountSql.mapWith(Number),
   neutralized: bankNeutralizedSql.mapWith(Boolean),
+  // Kennzeichen „von Hand“ in der Liste (#1867)
+  vonHand: sql<boolean>`exists (select 1 from ${schema.bankManualEntries} m where m.transaction_id = ${schema.bankTransactions}.id)`.mapWith(Boolean),
 });
 
 /** Höchstens 500 Umsätze, sortiert vor der Grenze (umsatzliste.ts); ohne Sortierung der neueste oben */

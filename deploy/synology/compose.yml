@@ -27,6 +27,8 @@ x-backup: &backup
     # Zugangsdaten für ein Repository auf S3, sonst leer
     AWS_ACCESS_KEY_ID: ""
     AWS_SECRET_ACCESS_KEY: ""
+    # Region für S3, sonst leer; für Cloudflare R2 auto
+    AWS_DEFAULT_REGION: ""
     # Pfad der rclone-Konfiguration im Container, nur für ein rclone:Ziel (docs/installation-backup.md)
     RCLONE_CONFIG: "/var/lib/haben-backup/rclone.conf"
 
@@ -122,6 +124,8 @@ services:
       # Kontoabruf über FinTS: eigene Registrierungsnummer der Deutschen Kreditwirtschaft, nur als Ersatz für die
       # Nummer, die das Image mitbringt
       FINTS_PRODUKT_ID: ""
+      HABEN_CSP: "report-only"
+      FILE_CHECK_TIME: ""
       # Optional, mit mehreren Firmen: die Instanzen zum Wechseln in der Navigation, auch diese selbst, in jeder dieselbe Liste,
       # z. B. "Studio Nord|https://nord.example.de;Werkstatt|https://werkstatt.example.de"
       HABEN_FIRMEN: ""

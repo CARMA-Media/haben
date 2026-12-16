@@ -1,11 +1,21 @@
-import { formatDecimal, formatExchangeRate, taxOf, type AssetKind, type AssetMethod, type BasisPoints, type SelfAssessedTax } from "@haben/core";
+import {
+  formatDecimal,
+  formatExchangeRate,
+  istTabellenkurs,
+  taxOf,
+  type AssetKind,
+  type AssetMethod,
+  type BasisPoints,
+  type SelfAssessedTax,
+} from "@haben/core";
 import { useRef, useState } from "react";
 import { formatVorsteuerAnteil } from "../../../components/VorsteuerAnteil.tsx";
-import { inWeitereAngaben } from "../../../components/WeitereAngaben.tsx";
+import { inSteuerUndWaehrung } from "../../../components/WeitereAngaben.tsx";
 import { confirmedRateOnLoad, taxRateDate } from "../../../lib/tax-rate-field.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import { type Basis, neuePosition, type PositionState, type SteuerLautBeleg } from "./-beleg-positionen.ts";
 import { abweichendeSteuer, positionenAusDetail } from "./-beleg-laden.ts";
+import { gelesenOhnePosition } from "./-beleg-satz-vom-beleg.ts";
 
 // Eingabestand des Belegformulars: Felder und Positionen (useDocumentForm in -beleg-zustand.ts)
 
@@ -63,7 +73,7 @@ function useBelegdatenFields(doc: Detail["document"]) {
   };
 }
 
-/** Vorsteuer, § 13b und Währung; dazu, ob „Weitere Angaben“ offen stehen */
+/** Vorsteuer, § 13b und Währung; dazu, welche Abschnitte unter den Positionen offen stehen */
 function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rates: readonly BasisPoints[], anteilWeichtAb: boolean) {
   // Leer = Firmenvorgabe, sonst wirtschaftlich zugeordneter Anteil mit bis zu zwei Nachkommastellen.
   const [vorsteuerAnteil, setVorsteuerAnteil] = useState(formatVorsteuerAnteil(doc.vorsteuerAnteil));
@@ -83,14 +93,22 @@ function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rate
   const [teilleistungen13b, setTeilleistungen13b] = useState(doc.teilleistungen13b);
   const [currency, setCurrency] = useState(doc.currency);
   const [exchangeRate, setExchangeRate] = useState(doc.exchangeRate ? formatExchangeRate(doc.exchangeRate) : "");
-  const [exchangeRateDate, setExchangeRateDate] = useState(doc.exchangeRateSource === "ust" ? "" : (doc.exchangeRateDate ?? ""));
+  const [exchangeRateDate, setExchangeRateDate] = useState(istTabellenkurs(doc.exchangeRateSource) ? "" : (doc.exchangeRateDate ?? ""));
   // Der übernommene USt-Kurs beim Öffnen: steht er unverändert im Feld, schickt das Formular keinen Kurs (#2138)
-  const [exchangeRateGeladen] = useState(doc.exchangeRateSource === "ust" ? doc.exchangeRate : null);
-  // „Weitere Angaben“ stehen offen, wo sie gebraucht werden: bei Fremdwährung (Kurs) und wenn ein Hinweis „Vor dem Buchen“ an
-  // einem Feld darin liegt, etwa an der USt-IdNr. beim Erwerb
+  const [exchangeRateGeladen] = useState(istTabellenkurs(doc.exchangeRateSource) ? doc.exchangeRate : null);
+  // „Steuer und Währung“ steht offen, wo der Abschnitt gebraucht wird: bei Fremdwährung (Kurs) und wenn ein Hinweis „Vor dem
+  // Buchen“ an einem Feld darin liegt, etwa an der USt-IdNr. beim Erwerb
   // Dazu bei anteiligem Vorsteuerabzug: Gilt laut Firmendaten keiner (ohne Vorsteuerabzug) oder steht am Beleg ein eigener
   // Anteil, steht das Feld offen; sonst braucht es fast niemand (#433)
-  const [weitereOffen, setWeitereOffen] = useState(() => doc.currency !== "EUR" || issues.some((issue) => inWeitereAngaben(issue.feld)) || anteilWeichtAb);
+  const [steuerOffen, setSteuerOffen] = useState(
+    () => doc.currency !== "EUR" || issues.some((issue) => abschnittVon(issue.feld) === "steuer") || anteilWeichtAb,
+  );
+  const [notizOffen, setNotizOffen] = useState(() => issues.some((issue) => abschnittVon(issue.feld) === "notiz"));
+  /** Klappt die Abschnitte auf, in denen eines der Felder steht, damit Fokus und Auge den Fehler finden */
+  const aufklappen = (felder: readonly (string | undefined)[]) => {
+    if (felder.some((feld) => abschnittVon(feld) === "steuer")) setSteuerOffen(true);
+    if (felder.some((feld) => abschnittVon(feld) === "notiz")) setNotizOffen(true);
+  };
   return {
     vorsteuerAnteil,
     setVorsteuerAnteil,
@@ -109,10 +127,19 @@ function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rate
     exchangeRateDate,
     setExchangeRateDate,
     exchangeRateGeladen,
-    weitereOffen,
-    setWeitereOffen,
+    steuerOffen,
+    setSteuerOffen,
+    notizOffen,
+    setNotizOffen,
+    aufklappen,
   };
 }
+
+/**
+ * Abschnitt unter den Positionen, in dem ein Feld steht (#355): die Notiz für sich, USt-IdNr., Währung, Kurs und
+ * Vorsteueranteil in „Steuer und Währung“ (inSteuerUndWaehrung); null für Felder weiter oben
+ */
+export const abschnittVon = (feld: string | undefined): "steuer" | "notiz" | null => (feld === "note" ? "notiz" : inSteuerUndWaehrung(feld) ? "steuer" : null);
 
 /** Die Felder des Belegs außer den Positionen */
 export function useDocumentFields(doc: Detail["document"], issues: Detail["issues"], rates: readonly BasisPoints[], anteilWeichtAb = false) {
@@ -128,7 +155,9 @@ export type DocumentFields = ReturnType<typeof useDocumentFields>;
 export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
   const { document: doc, amounts } = data;
   const fremd = doc.currency !== "EUR";
-  const [basis, setBasis] = useState<Basis>(doc.reverseCharge ? "netto" : "brutto");
+  // Netto bei § 13b und Erwerb (gezahlt wird ohne Steuer) und wenn die Auslesung Belegzeilen gelesen hat: Die stehen netto
+  // auf dem Beleg, so zeigen die Positionen sie wie gelesen
+  const [basis, setBasis] = useState<Basis>(doc.reverseCharge || data.lautBeleg?.zeilen ? "netto" : "brutto");
   const [positionen, setPositionen] = useState<PositionState[]>(() => {
     const geladen = positionenAusDetail(data.positionen, amounts, fremd, basis);
     return geladen.length > 0 ? geladen : [neuePosition([], 1900)];
@@ -136,13 +165,29 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
   // Steuer laut Beleg je Satz: ausgelesen (KI, E-Rechnung) steht sie da, wie sie auf dem Beleg steht; von Hand erfasst nur,
   // wo sie von der gerechneten abweicht, sonst folgt sie dem Netto der Positionen. Bei § 13b rechnet Haben sie immer
   const ausBeleg = doc.extractedBy !== null && doc.extractedBy !== "manuell";
-  const [steuerLautBeleg, setSteuerLautBeleg] = useState<SteuerLautBeleg>(() =>
-    doc.reverseCharge
-      ? {}
-      : Object.fromEntries(
-          abweichendeSteuer(data.positionen, amounts, fremd, ausBeleg).map((a) => [a.taxRate, formatDecimal((fremd ? a.originalTax : a.tax) ?? 0)]),
-        ),
+  // Gelesene Sätze ohne Beträge am Beleg („Satz falsch ausgelesen“) stehen als eigene Zeile mit ihrer gelesenen Steuer
+  const [ohnePosition] = useState(() =>
+    gelesenOhnePosition(
+      data.lautBeleg,
+      amounts.map((a) => a.taxRate),
+      Boolean(doc.reverseCharge) || doc.status === "gebucht",
+    ),
   );
+  // Bei einer Abrechnung über einen Zeitraum tragen die Beträge die Differenz und die Positionen die Kosten (#3005): Eine
+  // Steuer je Satz aus den Beträgen gehörte damit zu einer anderen Zahl als der Position, die sie überschreiben würde
+  const [steuerLautBeleg, setSteuerLautBeleg] = useState<SteuerLautBeleg>(() =>
+    doc.reverseCharge || doc.abrechnung != null
+      ? {}
+      : {
+          ...ohnePosition.steuer,
+          ...Object.fromEntries(
+            abweichendeSteuer(data.positionen, amounts, fremd, ausBeleg).map((a) => [a.taxRate, formatDecimal((fremd ? a.originalTax : a.tax) ?? 0)]),
+          ),
+        },
+  );
+  // Sätze laut Beleg ohne Position (-beleg-satz-vom-beleg.ts) und gelesene, die korrigiert oder entfernt sind
+  const [zusatzSaetze, setZusatzSaetze] = useState<BasisPoints[]>(ohnePosition.zusatz);
+  const [verworfeneSaetze, setVerworfeneSaetze] = useState<BasisPoints[]>([]);
   // Sätze, deren Steuer laut Beleg Haben selbst festhielt (Umschalten brutto ↔ netto, Rest als Position netto): Ändert
   // sich danach ein Betrag des Satzes, rechnet Haben sie wieder (updatePosition); eine eingetippte Steuer bleibt
   const steuerGehalten = useRef(new Set<BasisPoints>());
@@ -164,6 +209,10 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
     setPositionen,
     steuerLautBeleg,
     setSteuerLautBeleg,
+    zusatzSaetze,
+    setZusatzSaetze,
+    verworfeneSaetze,
+    setVerworfeneSaetze,
     steuerGehalten,
     vorsteuerAnteile,
     setVorsteuerAnteile,

@@ -82,13 +82,15 @@ jobs:
           fi
 
   # Secrets mit Namen statt `inherit`: `inherit` reicht nur an Workflows desselben Owners, firsttris/workflows
-  # gehört seit dem Umzug nach Speicherstadt einem anderen (wie Speicherstadt/kontext#276)
+  # gehört seit dem Umzug nach Speicherstadt einem anderen (wie Speicherstadt/kontext#276). DOCKER_PAT liegt im
+  # Environment release, das der Docker-Release setzt; übergeben werden muss es trotzdem, sonst ist es dort leer
+  # (docs/entwicklung.md, „Veröffentlichen“)
   docker:
     needs: [tested, checks, checks-voll, erweiterung, fints-nummer]
     # Die Prüfungen liefen durch oder waren nicht nötig; ohne Tag (Start von Hand, :edge) fehlt die Erweiterung, im
     # Fork die Prüfung der FinTS-Nummer
     if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' && needs.checks-voll.result == 'success' && needs.erweiterung.result != 'failure' && (needs.fints-nummer.result == 'success' || needs.fints-nummer.result == 'skipped') }}
-    uses: firsttris/workflows/.github/workflows/docker-release.yml@abd6ffa4a563a69fdc0f206944a08260029a91d3 # main
+    uses: firsttris/workflows/.github/workflows/docker-release.yml@80d01693bfd67ede6a436d544eaded8b8b1124c0 # main
     with:
       image: tristanteu/haben
       # haben status nennt den Commit des Images (#887), auch bei :edge und :next
@@ -119,10 +121,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
-      - name: Sollbestand anhängen, Prüfsumme in die Release Notes
+      # pruefsumme.ts lädt @speicherstadt/gobd-kern aus apps/web/node_modules (#2534); ohne Install-Skripte, der Job darf schreiben
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Betriebs-Manifest und Sollbestand anhängen, Prüfsumme in die Release Notes
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -131,7 +137,7 @@ jobs:
           cp apps/web/src/server/db/trigger-inventory.json "$datei"
           summe="$(bun scripts/sollbestand/pruefsumme.ts "$datei")"
           test "${#summe}" = 64
-          gh release upload "$TAG" "$datei" --clobber
+          gh release upload "$TAG" "$datei" deploy/manifest.json --clobber
           gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
           # Erkannt am Dateinamen: „Prüfsumme der Sperren“ kann auch im Titel eines Pull Requests in den erzeugten Notizen stehen
           if ! grep -qF "$(basename "$datei")" "$RUNNER_TEMP/notes.md"; then
@@ -178,7 +184,7 @@ jobs:
   docker-backup:
     needs: [tested, checks, checks-voll]
     if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' && needs.checks-voll.result == 'success' }}
-    uses: firsttris/workflows/.github/workflows/docker-release.yml@5011fb6bf2b7423d211ecffa82218ba067fb5fed # main
+    uses: firsttris/workflows/.github/workflows/docker-release.yml@80d01693bfd67ede6a436d544eaded8b8b1124c0 # main
     with:
       image: tristanteu/haben-backup
       description: "Backup für Haben: pg_dump und Belegdateien, verschlüsselt mit restic"
@@ -197,7 +203,7 @@ jobs:
   docker-db:
     needs: [tested, checks, checks-voll]
     if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' && needs.checks-voll.result == 'success' }}
-    uses: firsttris/workflows/.github/workflows/docker-release.yml@5011fb6bf2b7423d211ecffa82218ba067fb5fed # main
+    uses: firsttris/workflows/.github/workflows/docker-release.yml@80d01693bfd67ede6a436d544eaded8b8b1124c0 # main
     with:
       image: tristanteu/haben-db
       description: "Datenbank für Haben: PostgreSQL, das ältere Datenbestände beim Start selbst mit pg_upgrade anhebt"
@@ -217,7 +223,7 @@ jobs:
   docker-firmenportal:
     needs: [tested, checks, checks-voll]
     if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' && needs.checks-voll.result == 'success' }}
-    uses: firsttris/workflows/.github/workflows/docker-release.yml@5011fb6bf2b7423d211ecffa82218ba067fb5fed # main
+    uses: firsttris/workflows/.github/workflows/docker-release.yml@80d01693bfd67ede6a436d544eaded8b8b1124c0 # main
     with:
       image: tristanteu/haben-firmenportal
       description: "Firmenportal für Haben: Anmeldung per SSO und Wechsel zwischen den Instanzen der eigenen Firmen"

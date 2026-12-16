@@ -2,7 +2,8 @@ import { generateKeyPairSync } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { EB_KONTENWAHL_PORT } from "./durchlaeufe.ts";
-import { axeVerstoesse, bankVerbinden, durchlaufSeite, einrichten, gehe, kontrasteInThemes, ohneAxeVerstoesse } from "./einrichtung.ts";
+import { axeVerstoesse, bankVerbinden, durchlaufSeite, einrichten, kontrasteInThemes, ohneAxeVerstoesse } from "./einrichtung.ts";
+import { gehe } from "./warten.ts";
 
 /**
  * Konten wählen beim Verbinden über Enable Banking (#2168) in eigener, leerer Datenbank (Projekt „eb-kontenwahl“,
@@ -125,6 +126,8 @@ test("Einrichten und Zugang zu Enable Banking speichern", async () => {
   await einrichten(page);
   await gehe(page, "/einstellungen?bereich=bank");
   const card = page.getByRole("form", { name: "Automatischer Kontoabruf" });
+  // Die Karte beginnt eingeklappt
+  await card.getByRole("button", { name: "Automatischer Kontoabruf", exact: true }).click();
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   await card.getByLabel("Privater Schlüssel (.pem)").setInputFiles({
     name: "0b7c3f1e-1234-4abc-9def-0123456789ab.pem",
@@ -164,7 +167,7 @@ test("Nach der Freigabe bei der Bank: Konten wählen, nur die gewählten legt Ha
   await expect(meldung()).toContainText("Neu angelegt: Testbank Girokonto …9890, Testbank Rücklage …6199.");
   await expect(wahl()).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has("wahl")).toBe(false);
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(zeile("Testbank Girokonto …9890")).toHaveCount(1);
   await expect(zeile("Testbank Rücklage …6199")).toHaveCount(1);
   await expect(zeile("Tagesgeld")).toHaveCount(0);
@@ -172,7 +175,7 @@ test("Nach der Freigabe bei der Bank: Konten wählen, nur die gewählten legt Ha
 });
 
 test("„Konten wählen“ an der Verbindung ändert die Konten ohne neue Anmeldung bei der Bank", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await (await punkt(zeile("Testbank Girokonto …9890"), "Konten wählen …")).click();
   await expect(wahl()).toBeVisible();
   await expect(konto("Girokonto …9890")).toBeChecked();
@@ -199,11 +202,13 @@ test("Eine offene Wahl bleibt nach „Abbrechen“ an der Verbindung; neu verbun
   await expect(wahl()).toHaveCount(0);
 
   // Die offene Wahl steht unter Verbindungen, bis jemand wählt
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   const offen = zeile("Konten noch nicht gewählt");
   await expect(offen).toContainText("Wahl offen");
   await offen.getByRole("button", { name: "Konten wählen" }).click();
   await expect(wahl()).toBeVisible();
+  await expect(konto("Girokonto …9890")).toBeChecked();
+  await expect(konto("Tagesgeld …2051")).toBeChecked();
   await wahl().getByRole("button", { name: "Übernehmen" }).click();
   await expect(meldung()).toContainText("Testbank verbunden");
   // Die bisherige Zustimmung hat keine Konten mehr: Haben beendet sie auch bei Enable Banking

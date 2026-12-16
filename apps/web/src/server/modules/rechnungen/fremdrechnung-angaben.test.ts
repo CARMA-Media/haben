@@ -23,6 +23,7 @@ const leer: ForeignInvoiceProposal = {
   buyerOrderReference: "",
   sellerOrderReference: "",
   paymentReference: "",
+  assetDisposal: false,
 };
 
 const aus = (over: Partial<ForeignInvoiceProposal>): ForeignInvoiceProposal => ({ ...leer, warnings: [], from: "zugferd", ...over });
@@ -65,7 +66,7 @@ describe("Angaben aus der REST-API zum Vorschlag", () => {
     expect(result.warnings).toEqual([
       "Die REST-API nennt Nummer SHOP-1001, die E-Rechnung 2026-034; vorgeschlagen ist der Wert aus der E-Rechnung.",
       "Die REST-API nennt Fälligkeit 09.10.2026, die E-Rechnung 16.10.2026; vorgeschlagen ist der Wert aus der E-Rechnung.",
-      "Die REST-API nennt Steuerbehandlung „Steuerfreie Leistung, z. B. Heilbehandlung oder Unterricht“, die E-Rechnung „Regulär (19 %, 7 % oder 0 %)“; vorgeschlagen ist der Wert aus der E-Rechnung.",
+      "Die REST-API nennt Steuerbehandlung „Inland: Steuerfreie Leistung, z. B. Heilbehandlung oder Unterricht“, die E-Rechnung „Inland: Regulär (19 %, 7 % oder 0 %)“; vorgeschlagen ist der Wert aus der E-Rechnung.",
     ]);
   });
 
@@ -176,5 +177,23 @@ describe("Bestellnummer, Auftragsnummer und Verwendungszweck (#2554)", () => {
     expect(foreignInvoiceAngabenSchema.safeParse({ buyerOrderReference: "x".repeat(101) }).success).toBe(false);
     expect(foreignInvoiceAngabenSchema.safeParse({ paymentReference: "x".repeat(140) }).success).toBe(true);
     expect(foreignInvoiceAngabenSchema.safeParse({ paymentReference: "x".repeat(141) }).success).toBe(false);
+  });
+});
+
+describe("Verkauf aus dem Anlagevermögen (#2873)", () => {
+  it("füllt ohne E-Rechnung das Feld vor; ohne Angabe bleibt es auf Nein", () => {
+    expect(mitAngaben(leer, foreignInvoiceAngabenSchema.parse({ assetDisposal: true })).assetDisposal).toBe(true);
+    expect(mitAngaben(leer, foreignInvoiceAngabenSchema.parse({ number: "SHOP-1001" })).assetDisposal).toBe(false);
+  });
+
+  it("kommt auch mit E-Rechnung aus den Angaben: Die Datei kennt das Kennzeichen nicht", () => {
+    const xml = aus({ number: "SHOP-1001", issueDate: "2026-09-25", dueDate: "2026-10-09" });
+    const result = mitAngaben(xml, foreignInvoiceAngabenSchema.parse({ assetDisposal: true }));
+    expect(result.assetDisposal).toBe(true);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("nimmt nur ja oder nein an", () => {
+    expect(foreignInvoiceAngabenSchema.safeParse({ assetDisposal: "ja" }).success).toBe(false);
   });
 });

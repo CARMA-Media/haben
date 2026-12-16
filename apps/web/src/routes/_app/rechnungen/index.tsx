@@ -1,9 +1,13 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro, inCentRange, parseEuroSearchRange } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { z } from "zod/mini";
 import { useVorschauFenster, VorschauKnopf } from "../../../components/DokumentVorschau.tsx";
-import { Field } from "../../../components/Field.tsx";
+import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { ZeitraumPicker } from "../../../components/ZeitraumPicker.tsx";
+import { isoDatum, zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
+import { FILTER_NAME, filterRechnungen, RECHNUNGSFILTER } from "../../../lib/rechnungsliste.ts";
 import { ForeignInvoiceImport } from "../../../components/ForeignInvoiceImport.tsx";
 import { PostfachAusgang } from "../../../components/PostfachAusgang.tsx";
 import { InvoiceTabs } from "../../../components/InvoiceTabs.tsx";
@@ -20,9 +24,14 @@ import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { RechnungFenster } from "./-rechnung-fenster.tsx";
 
 export const Route = createFileRoute("/_app/rechnungen/")({
-  validateSearch: z.object({ suche: z.optional(z.string()) }),
+  validateSearch: z.object({
+    suche: z.optional(textInAdresse(z.string())),
+    status: z.optional(z.enum(RECHNUNGSFILTER)),
+    von: z.optional(isoDatum),
+    bis: z.optional(isoDatum),
+  }),
   loader: () => getInvoices(),
-  head: () => ({ meta: [{ title: "Rechnungen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Rechnungen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: InvoicesPage,
 });
 
@@ -32,18 +41,16 @@ function InvoicesPage() {
   const invoices = Route.useLoaderData();
   const rolle = Route.useRouteContext().user.role;
   const inhaber = rolle === "inhaber";
-  const { suche } = Route.useSearch();
-  const [query, setQuery] = useState(suche ?? "");
+  const { suche, status, von, bis } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [query, setQuery] = useTextInAdresse(suche, (suche) => void navigate({ search: { suche, status, von, bis }, replace: true, resetScroll: false }));
   const [importing, setImporting] = useState(false);
   const schreiben = useBereichAktiv("rechnungserstellung");
-  useEffect(() => {
-    setQuery(suche ?? "");
-  }, [suche]);
   const needle = query.trim().toLowerCase();
   const range = parseEuroSearchRange(query);
   // Positionen, Einleitung, Hinweis und Lieferscheinnummer durchsucht der Server (#2075)
   const nachText = useTextTreffer(query, ladeTextTreffer, invoices);
-  const shown = needle
+  const gesucht = needle
     ? invoices.filter(
         (invoice) =>
           nachText.has(invoice.id) ||
@@ -53,6 +60,7 @@ function InvoicesPage() {
           ),
       )
     : invoices;
+  const { treffer: shown, ueberfaellig } = filterRechnungen(gesucht, { status, von, bis });
   const fenster = useVorschauFenster(shown.map((invoice) => invoice.id));
   return (
     <>
@@ -79,13 +87,21 @@ function InvoicesPage() {
       {inhaber && importing && <ForeignInvoiceImport onClose={() => setImporting(false)} />}
       {inhaber && <PostfachAusgang />}
       {invoices.length > 0 && (
-        <div className="filter-row" style={{ marginBottom: 0 }}>
-          <Field label="Rechnungen durchsuchen" hideLabel style={{ flex: "1 1 260px", maxWidth: 420 }}>
-            {(control) => (
-              <input {...control} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Suchen: Nummer, Kunde oder Text" />
-            )}
-          </Field>
-        </div>
+        <FilterLeiste label="Rechnungen filtern" zaehler={zaehlerText(shown.length, invoices.length, ["Rechnung", "Rechnungen", "Rechnungen"])}>
+          <FilterSuche label="Rechnungen durchsuchen" placeholder="Suchen: Nummer, Kunde oder Text" value={query} onChange={setQuery} />
+          <ZeitraumPicker
+            zeitraum={{ von, bis }}
+            onChange={(z) => void navigate({ search: (prev) => ({ ...prev, von: z.von, bis: z.bis }), resetScroll: false })}
+          />
+          <nav aria-label="Filter" className="chip-row">
+            {[undefined, ...RECHNUNGSFILTER].map((gruppe) => (
+              <Link key={gruppe ?? "alle"} to="/rechnungen" search={(prev) => ({ ...prev, status: gruppe })} activeOptions={{ exact: true }} className="chip">
+                {gruppe ? FILTER_NAME[gruppe] : "Alle"}
+                {gruppe === "ueberfaellig" && ` · ${ueberfaellig}`}
+              </Link>
+            ))}
+          </nav>
+        </FilterLeiste>
       )}
       <section className="card" aria-label="Rechnungsliste">
         {invoices.length === 0 ? (
@@ -101,7 +117,17 @@ function InvoicesPage() {
           </>
         ) : shown.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>
-            Keine Rechnung passt zu „{query}“.
+            Keine Rechnung{needle && ` passt zu „${query}“`}
+            {zeitraumGesetzt({ von, bis }) && " in diesem Zeitraum"}
+            {status && ` unter „${FILTER_NAME[status]}“`}.{" "}
+            <Link
+              to="/rechnungen"
+              onClick={(event) => {
+                if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) setQuery("");
+              }}
+            >
+              Filter zurücksetzen
+            </Link>
           </p>
         ) : (
           <div className="table">

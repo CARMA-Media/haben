@@ -4,11 +4,11 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 describe.skipIf(!testDatabaseUrl)("Kontakte: zuletzt verwendet für die Auswahl (Postgres)", () => {
   let sql: postgres.Sql;
-  let contacts: typeof import("./contacts.ts");
+  let contacts: typeof import("./contact-choices.ts");
 
   beforeAll(async () => {
     sql = await setupTestDb();
-    contacts = await import("./contacts.ts");
+    contacts = await import("./contact-choices.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -66,5 +66,14 @@ describe.skipIf(!testDatabaseUrl)("Kontakte: zuletzt verwendet für die Auswahl 
       ["Nordwerk", "2026-01-10T09:00:00.000Z"],
       ["Rheinpixel", null],
     ]);
+  });
+
+  it("nennt im freien Lieferschein Land und Lieferanschriften auch bei einem Kontakt, der kein Kunde (mehr) ist (#390, #913)", async () => {
+    const lager = [{ name: "Lager Wien", strasse: "Gasse 1", plz: "1010", ort: "Wien", land: "AT", vorgabe: true }];
+    const [row] = await sql<{ id: string }[]>`
+      insert into contacts (name, land, is_customer, is_supplier, lieferanschriften)
+      values ('Wiener Werkstatt', 'AT', false, true, ${JSON.stringify(lager)}::jsonb) returning id`;
+    const choices = await contacts.listCustomerChoicesWithDelivery();
+    expect(choices.find((c) => c.id === row!.id)).toMatchObject({ isCustomer: false, land: "AT", lieferanschriften: lager });
   });
 });

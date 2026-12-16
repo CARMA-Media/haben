@@ -32,7 +32,7 @@ export TEST_DATABASE_URL=postgres://haben:haben@localhost:5630/haben_ag<k>_test
 export E2E_DATABASE_URL=postgres://haben:haben@localhost:5630/haben_ag<k>_e2e E2E_PORT=4100
 ```
 
-`E2E_PORT` belegt bis zu 54 Ports darüber; parallele Agenten je ein eigenes Hundert ab 4100. Die SSO-Specs (`playwright.sso-only.config.ts`) haben feste Ports: davon nur ein Lauf gleichzeitig. Am Ende nur die eigenen Datenbanken löschen:
+`E2E_PORT` belegt bis zu 74 Ports darüber (`apps/web/e2e/durchlaeufe.ts`); parallele Agenten je ein eigenes Hundert ab 4100. Die SSO-Specs (`playwright.sso-only.config.ts`) haben feste Ports: davon nur ein Lauf gleichzeitig. Am Ende nur die eigenen Datenbanken löschen:
 
 ```sh
 docker exec haben-test-db-1 psql -U haben -d postgres -Atc "select format('drop database %I with (force);', datname) from pg_database where datname like 'haben\_ag<k>\_%'" | docker exec -i haben-test-db-1 psql -U haben -d postgres -q
@@ -50,7 +50,7 @@ Ports vorher prüfen (`lsof -i :5632` oder `docker ps`). Am Ende `docker compose
 
 ## 3. Ausführen
 
-- **Stufe wählen** (`docs/mitwirken.md`, oben): Die volle Stufe nur, wenn es weder Pull Request noch gepushten Branch gibt (`git ls-remote --heads origin <branch>` leer); im Review nie. Sonst nur, was die Commits seit dem zuletzt gepushten Stand treffen: geänderte Dateien mit `git diff --name-only <stand> HEAD`, `<stand>` ist `origin/<branch>`, bei einem Pull Request aus einem Fork `pr-<nr>` (`git fetch origin pull/<nr>/head:pr-<nr>`); ihre Tests mit `vitest related` (`docs/entwicklung.md`, Tests). Die ganze Vitest-Suite kein zweites Mal, alle Ende-zu-Ende-Tests nie lokal, auch nicht „zur Sicherheit“ vor dem Ready oder nach dem Review.
+- **Stufe wählen** (`docs/mitwirken.md`, „Prüfen vor dem Push“): Die volle Stufe nur, wenn es weder Pull Request noch gepushten Branch gibt (`git ls-remote --heads origin <branch>` leer); im Review nie. Sonst nur, was die Commits seit dem zuletzt gepushten Stand treffen: geänderte Dateien mit `git diff --name-only <stand> HEAD`, `<stand>` ist `origin/<branch>`, bei einem Pull Request aus einem Fork `pr-<nr>` (`git fetch origin pull/<nr>/head:pr-<nr>`); ihre Tests mit `vitest related` (`docs/entwicklung.md`, Tests). Die ganze Vitest-Suite kein zweites Mal, alle Ende-zu-Ende-Tests nie lokal, auch nicht „zur Sicherheit“ vor dem Ready oder nach dem Review.
 - Die Befehle aus „Mitwirken“, im Container mit dem Präfix aus „Prüfungen ohne Bun“. Dort heißt der Datenbankserver `db`, nicht `localhost`.
 - Einzelne Tests: `bun --bun vitest run <pfad>`, Postgres-Tests mit `TEST_DATABASE_URL`.
 - E2E braucht die Browser von Playwright, die der Container nicht hat: dann nur in der CI. Der E2E-Server läuft auf `E2E_PORT` (Standard 3100, Agenten nach Schritt 2).

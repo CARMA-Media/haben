@@ -1,4 +1,4 @@
-import { type FintsTestbank, type FintsTestbankUmsatz, startFintsTestbank } from "@haben/import/fints-testbank";
+import { camtBericht, type FintsTestbank, type FintsTestbankUmsatz, startFintsTestbank } from "@haben/import/fints-testbank";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -85,6 +85,8 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über FinTS (Postgres)", () => {
       umsatzTanVerschwiegen: false,
       nichtErreichbar: false,
       mt940Unlesbar: false,
+      camt: false,
+      camtXml: {},
     });
   });
 
@@ -296,6 +298,31 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über FinTS (Postgres)", () => {
     expect(await abruf.fintsAbrufen(ACTOR, id, "2026-11-03")).toMatchObject({ art: "fertig", ok: true, neu: 1 });
     const kaz = bank.zustand.anfragen.filter((a) => a.segmente.includes("HKKAZ") && a.iban === IBAN_A).at(-1);
     expect(kaz).toMatchObject({ von: "2026-10-22", bis: "2026-11-03" });
+  });
+
+  it("ruft ein Konto, dessen CAMT weder Saldo noch Umsätze hat, ohne Fehler und ohne neue Umsätze ab (#2629)", async () => {
+    // Wie ein Vivid-Unterkonto mit 0 €: Die Bank schickt CAMT.052 ohne Bal und ohne Ntry, lib-fints 1.5.3 lehnt das ohne Saldo ab
+    bank.zustand.camt = true;
+    bank.zustand.camtXml = {
+      [IBAN_A]: [camtBericht(IBAN_A)],
+      [IBAN_B]: [camtBericht(IBAN_B, { tag: "2026-11-04" }), camtBericht(IBAN_B, { tag: "2026-11-05" })],
+    };
+    expect(await neuVerbinden("2026-11-05")).toMatchObject({ art: "fertig", ok: true });
+    const vorher = bank.zustand.anfragen.length;
+    const buchungen = async () => (await sql`select count(*)::int as n from bank_transactions`)[0]!.n;
+    const buchungenVorher = await buchungen();
+
+    const fertig = await abruf.fintsAbrufen(ACTOR, (await verbindung()).id, "2026-11-06");
+    // Kein Kontostandsabgleich mit Lücke oder Abweichung: ohne Auszüge gibt es keinen Saldo, an dem sich eine Lücke zeigen könnte
+    expect(fertig).toEqual({ art: "fertig", ok: true, neu: 0, meldung: "Testbank, 0 neue Umsätze.", hinweise: [] });
+    expect(bank.zustand.anfragen.slice(vorher).filter((a) => a.segmente.includes("HKCAZ"))).toHaveLength(2);
+    expect(bank.zustand.anfragen.slice(vorher).some((a) => a.segmente.includes("HKKAZ"))).toBe(false);
+    expect(await verbindung()).toMatchObject({ status: "aktiv", last_error: null });
+    expect(await buchungen()).toBe(buchungenVorher);
+
+    // Zurück zu MT940 für die Tests danach
+    bank.zustand.camt = false;
+    expect(await neuVerbinden("2026-11-06")).toMatchObject({ art: "fertig", ok: true });
   });
 
   it("übernimmt Konten aus Enable Banking und gibt sie an Enable Banking ab", async () => {

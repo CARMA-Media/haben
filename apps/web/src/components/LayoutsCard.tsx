@@ -7,14 +7,15 @@ import { useAction } from "../lib/use-action.ts";
 import { fehlendeSchriftenText } from "../lib/schriften-meldungen.ts";
 import { EigeneSchriften, type FontRow } from "./EigeneSchriften.tsx";
 import { EingebauteLayouts } from "./EingebauteLayouts.tsx";
-import { LayoutOptionsSections } from "./LayoutOptionFields.tsx";
-import { LayoutZuordnung } from "./LayoutZuordnung.tsx";
+import { LayoutMusterWahl } from "./LayoutMuster.tsx";
 import { reloadLayoutPackages, removeLayout, renameLayoutFn, replaceLayout, uploadLayout } from "../server/functions/layouts.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { Field } from "./Field.tsx";
 import { FilePicker } from "./FilePicker.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 export interface LayoutRow {
   id: string;
@@ -63,8 +64,21 @@ const saveNotice = (text: string, missingFonts: string[]) => {
 /** Datei als Text lesen; Typst-Vorlagen sind UTF-8 */
 const readText = (file: File) => file.text();
 
-/** Welches Layout welche Belegart bekommt, die eigenen Layouts und was man zum Schreiben eines Layouts braucht */
-export function LayoutsCard({ design, layouts, fonts }: { design: LetterheadDesign; layouts: LayoutRow[]; fonts: FontRow[] }) {
+/** Muster aller Layouts, die eigenen Layouts und was man zum Schreiben eines Layouts braucht */
+export function LayoutsCard({
+  design,
+  layouts,
+  fonts,
+  logo,
+  background,
+}: {
+  design: LetterheadDesign;
+  layouts: LayoutRow[];
+  fonts: FontRow[];
+  /** sha256 von Logo und Briefpapier, damit die Muster bei einer Änderung neu gesetzt werden */
+  logo: string | null;
+  background: string | null;
+}) {
   return (
     <section className="card" aria-labelledby="layouts-heading">
       <h2 id="layouts-heading">Layouts</h2>
@@ -72,8 +86,7 @@ export function LayoutsCard({ design, layouts, fonts }: { design: LetterheadDesi
         Ein Layout gilt für alle Belegarten; einzelne können ein anderes bekommen, eingebaut oder selbst geschrieben. Ein Wechsel gilt für alles, was ab jetzt
         erzeugt wird, auch für offene Entwürfe; festgeschriebene Belege behalten ihr PDF.
       </p>
-      <LayoutZuordnung design={design} layouts={layouts} />
-      <LayoutOptionsSections design={design} />
+      <LayoutMusterWahl design={design} layouts={layouts} logo={logo} background={background} />
       <OwnLayouts layouts={layouts} />
       <LayoutUpload />
       <EigeneSchriften fonts={fonts} />
@@ -85,9 +98,9 @@ export function LayoutsCard({ design, layouts, fonts }: { design: LetterheadDesi
         </p>
         <div className="actions" style={{ flexWrap: "wrap" }}>
           <EingebauteLayouts design={design} />
-          <a className="btn btn-sm" href={LAYOUTS_DOCS} target="_blank" rel="noreferrer">
+          <NewTabLink className="btn btn-sm" href={LAYOUTS_DOCS}>
             Dokumentation
-          </a>
+          </NewTabLink>
           <a className="btn btn-sm" href={`${DOWNLOAD}?datei=anleitung`} download>
             Anleitung für KI-Agenten
           </a>
@@ -141,15 +154,16 @@ function OwnLayouts({ layouts }: { layouts: LayoutRow[] }) {
           <li key={layout.id}>
             {editing?.id === layout.id ? (
               <form
+                noValidate
                 className="own-layout-rename"
-                onSubmit={(event) => {
+                onSubmit={nachPruefung((event) => {
                   event.preventDefault();
                   void run(async () => {
                     await rename({ data: editing });
                     setEditing(null);
                     await router.invalidate();
                   }, "Umbenannt.");
-                }}
+                })}
               >
                 <input
                   aria-label={`Neuer Name für ${layout.name}`}

@@ -1,9 +1,10 @@
 import { createCipheriv, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { zipSync } from "fflate";
-import postgres from "postgres";
+import { testClient } from "../src/server/test-db-client.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
-import { bestaetigen, durchlaufSeite, einrichten, gehe } from "./einrichtung.ts";
+import { bestaetigen, durchlaufSeite, einrichten } from "./einrichtung.ts";
+import { gehe } from "./warten.ts";
 
 /**
  * Umzug aus FastBill: verbundener Zugang, Ausgaben und Einnahmen, deren Beleg FastBill nur im Browser herausgibt, Skript kopieren, ZIP
@@ -25,7 +26,7 @@ function verschluesseln(text: string): Buffer {
 }
 
 async function abrufNachstellen() {
-  const sql = postgres(databaseUrlFuer("fastbill-import"), { max: 1 });
+  const sql = testClient(databaseUrlFuer("fastbill-import"), { max: 1 });
   try {
     await sql.begin(async (tx) => {
       await tx`select set_config('haben.actor', 'e2e', true)`;
@@ -49,7 +50,7 @@ test("FastBill: wartende Belege von Ausgaben und Einnahmen per Skript nachreiche
   await abrufNachstellen();
   await gehe(page, "/archiv");
 
-  await expect(page.getByRole("radio", { name: "FastBill", exact: true })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Bisherige Buchhaltung" })).toContainText("FastBill");
   await expect(page.getByText("Verbunden mit inhaber@example.de")).toBeVisible();
   await expect(page.getByText(/Tarif Pro, 500 Anfragen pro Stunde/)).toBeVisible();
   // Solange Ausgaben oder Einnahmen auf ihren Beleg warten, ist das Jahr nicht vollständig
@@ -59,10 +60,10 @@ test("FastBill: wartende Belege von Ausgaben und Einnahmen per Skript nachreiche
 
   const kasten = page.getByRole("region", { name: "Belege, die FastBill nur im Browser herausgibt" });
   await expect(kasten.locator(".progress-facts")).toContainText("warten auf Beleg2");
-  // Die Liste nennt, ob ein Eintrag Ausgabe oder Einnahme ist
-  await kasten.getByText("2 Einträge ohne Beleg").click();
-  await expect(kasten.getByRole("listitem").filter({ hasText: "L-881" })).toContainText("Ausgabe · 15.02.2024 · L-881 · Software Beispiel");
-  await expect(kasten.getByRole("listitem").filter({ hasText: "GS-2024-4" })).toContainText("Einnahme · 01.03.2024 · GS-2024-4 · Plattform Beispiel GmbH");
+  // Die Liste steht offen (#355) und nennt, ob ein Eintrag Ausgabe oder Einnahme ist
+  await expect(kasten.getByRole("heading", { name: "2 Einträge ohne Beleg" })).toBeVisible();
+  await expect(kasten.getByText(/Ausgabe · 15\.02\.2024 · L-881 · Software Beispiel/)).toBeVisible();
+  await expect(kasten.getByText(/Einnahme · 01\.03\.2024 · GS-2024-4 · Plattform Beispiel GmbH/)).toBeVisible();
   // Das Skript bekommt die Download-Adressen der wartenden Einträge eingesetzt; die Einnahme mit eigener Kennung
   await kasten.getByRole("button", { name: "Skript kopieren" }).click();
   await expect(kasten.getByRole("button", { name: "Kopiert" })).toBeVisible();

@@ -2,7 +2,8 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { USER } from "./daten.ts";
 import { suggestPasskeyName } from "../src/lib/passkey-name.ts";
 import { authenticatorPruefen, passkeyHinzufuegen } from "./authenticator.ts";
-import { axeVerstoesse, einrichten, gehe } from "./einrichtung.ts";
+import { axeVerstoesse, einrichten } from "./einrichtung.ts";
+import { gehe } from "./warten.ts";
 
 // Der zweite Test baut auf dem neuen Passwort des ersten auf
 test.describe.configure({ mode: "serial" });
@@ -280,7 +281,8 @@ test("Link für neues Passwort: der Inhaber erzeugt ihn, die Steuerberatung setz
     expect(await axeVerstoesse(neuSeite), "Neues Passwort").toEqual([]);
     await neuSeite.getByRole("button", { name: "Passwort setzen" }).click();
     await expect(neuSeite.getByLabel("Neues Passwort", { exact: true })).toBeFocused();
-    await expect(neuSeite.getByLabel("Neues Passwort", { exact: true })).toHaveAccessibleDescription("Mindestens 12 Zeichen Gib ein neues Passwort ein.");
+    // Vorgelesen wird der Fehler vor dem Hinweis, wie er zu sehen ist (#3147)
+    await expect(neuSeite.getByLabel("Neues Passwort", { exact: true })).toHaveAccessibleDescription("Gib ein neues Passwort ein. Mindestens 12 Zeichen");
     await neuSeite.getByLabel("Neues Passwort", { exact: true }).fill(neuesKanzleiPasswort);
     await neuSeite.getByRole("button", { name: "Passwort setzen" }).click();
     await expect(neuSeite.getByLabel("Neues Passwort bestätigen")).toHaveAccessibleDescription("Gib das neue Passwort noch einmal ein.");

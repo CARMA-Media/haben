@@ -1,7 +1,7 @@
 import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
 
 const actor = "test-user";
 const text = (bytes: Uint8Array | undefined) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
@@ -88,9 +88,9 @@ describe.skipIf(!testDatabaseUrl)("GbR-Feststellung und Einlagen (Postgres)", ()
           { einlagen: 0, entnahmen: 0 },
         ],
       });
-      await expect(jahreserklaerung.checkAnnual("est", 2025, "2026-01-15")).rejects.toThrow(/Feststellung/);
       await expect(jahreserklaerung.checkAnnual("euer", 2025, "2026-01-15")).rejects.toThrow(/Feststellung/);
-      await expect(jahreserklaerung.saveEstAngaben(actor, 2025, {})).rejects.toThrow(/Feststellung/);
+      // Einen Gewinn für Anlage S oder G gibt es in der GbR nicht; die Anteile stehen in der Feststellung (#2739)
+      await expect(jahreserklaerung.meinElsterWerte("est", 2025, "2026-01-15")).rejects.toThrow(/Feststellung/);
       // Die Umsatzsteuererklärung gibt die GbR selbst ab: Die Prüfung läuft durch
       await expect(jahreserklaerung.checkAnnual("ust", 2025, "2026-01-15")).resolves.toMatchObject({ company: { rechtsform: "gbr" } });
     }, 60_000);
@@ -142,15 +142,12 @@ describe.skipIf(!testDatabaseUrl)("GbR-Feststellung und Einlagen (Postgres)", ()
     });
   }
 
-  it("lehnt Pauschalen und den Vermerk der Einkommensteuererklärung ab und bucht nichts", async () => {
+  it("lehnt Pauschalen ab und bucht nichts", async () => {
     await firma("SKR04", "soll");
     await expect(buchhaltung.createPauschale(actor, { art: "homeoffice", month: "2025-09", tage: 5 }, "2026-01-15")).rejects.toThrow(
       /Pauschalen gibt es nur im Einzelunternehmen/,
     );
     expect(await sql`select id from journal_entries`).toEqual([]);
-    const vermerk = { filedOn: "2026-01-10", transferTicket: "EST123456789", note: "Im ELSTER-Portal abgegeben." };
-    await expect(jahreserklaerung.vermerkeJahresabgabe(actor, "est", 2025, vermerk, "2026-01-15")).rejects.toThrow(/Feststellung/);
-    expect(await sql`select id from annual_submissions`).toEqual([]);
   });
 
   it("erfordert einen Gesellschafter für private Bankzuordnungen und führt Stornos auf demselben Partnerkonto", async () => {
@@ -171,9 +168,8 @@ describe.skipIf(!testDatabaseUrl)("GbR-Feststellung und Einlagen (Postgres)", ()
     expect(await jahreserklaerung.gbrReport(2025, 0)).toMatchObject({ rows: [{ entnahmen: 0 }, { entnahmen: 748 }] });
     expect(await sql`select gbr_partner_number from journal_entries`).toEqual([{ gbr_partner_number: 2 }]);
     await expect(sql`update journal_entries set gbr_partner_number = 1`).rejects.toThrow();
-    expect(
-      await sql`select columns -> 'journal_entries' ? 'gbr_partner_number' as gesiegelt from seals join journal_entries on journal_entries.id = seals.row_id where table_name = 'journal_entries'`,
-    ).toEqual([{ gesiegelt: true }]);
+    const [buchung] = await sql`select id from journal_entries`;
+    expect(await siegelDokument(sql, "journal_entries", buchung!.id as string)).toHaveProperty("gbr_partner_number", 2);
     const [allocated] = await sql`select id from allocations`;
     await bank.reverseAllocation(actor, allocated!.id as string, "2025-04-16");
     expect(await jahreserklaerung.gbrReport(2025, 0)).toMatchObject({ rows: [{ entnahmen: 0 }, { entnahmen: 0 }] });

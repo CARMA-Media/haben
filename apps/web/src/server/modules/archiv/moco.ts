@@ -20,7 +20,7 @@ import { storeLegacyOrder, storeLegacyVoucher } from "./legacy-store.ts";
 import { importMocoCompanies } from "./moco-kunden.ts";
 import { importMocoRecurring } from "./moco-vorlagen.ts";
 import { fallbackName, progressMessage } from "./umzug-gemeinsam.ts";
-import { finish, importControllersFor, latestImportFor, refreshImportRuns } from "./umzug-lauf.ts";
+import { finish, importControllersFor, latestImportFor, refreshImportRuns, progressSaver } from "./umzug-lauf.ts";
 
 /*
  * Umzug aus MOCO (docs/moco.md). Gleicher Ablauf und dieselben Archivtabellen wie bei FastBill (Spalte source = "moco"),
@@ -151,15 +151,8 @@ function stopsRun(error: unknown, signal: AbortSignal): boolean {
   return signal.aborted || (error instanceof Error && error.name === "AbortError");
 }
 
-type Save = (force?: boolean) => Promise<void>;
-
 async function runImport(actor: string, importId: string, client: MocoClient, progress: LexofficeImportProgress, signal: AbortSignal) {
-  let lastSave = 0;
-  const save: Save = async (force = false) => {
-    if (!force && Date.now() - lastSave < 1000) return;
-    lastSave = Date.now();
-    await db.update(schema.lexofficeImports).set({ progress, updatedAt: new Date() }).where(eq(schema.lexofficeImports.id, importId));
-  };
+  const save = progressSaver(db, importId, progress);
 
   await importMocoCompanies(actor, client, progress, save);
   signal.throwIfAborted();

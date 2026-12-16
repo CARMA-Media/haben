@@ -8,15 +8,22 @@ import { THEMES } from "./theme.ts";
  * (e2e/barrierefreiheit.spec.ts); die übrigen Farben unterscheiden sich nur in diesen Tokens.
  */
 
-const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const ohneKommentare = readFileSync(new URL("../styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const ohneEinzug = (text: string) => text.replace(/^[ \t]+/gm, "");
+const css = ohneEinzug(ohneKommentare);
+/**
+ * Nur der Inhalt von `@layer tokens`: Alle Design-Variablen stehen dort (DESIGN.md › Farben und Themes). Ein Block daneben
+ * gewänne gegen die Ebene, auch gegen den dunklen Modus, und die Reihenfolge in `tokens` stimmte nicht mehr
+ */
+const ebene = ohneEinzug([...ohneKommentare.matchAll(/^@layer tokens \{(\n[\s\S]*?\n)\}/gm)].map((m) => m[1]).join(""));
 const FARBEN = THEMES.map((theme) => theme.id);
 
 /** Die Deklarationen des ersten Blocks mit genau diesem Selektor am Zeilenanfang, Farb-Tokens wie Eigenschaften */
-function block(selektor: string): Record<string, string> {
-  const start = css.indexOf(`\n${selektor} {`);
-  if (start < 0) throw new Error(`${selektor} fehlt in styles.css`);
-  const offen = css.indexOf("{", start) + 1;
-  const text = css.slice(offen, css.indexOf("}", offen));
+function block(selektor: string, quelle = css): Record<string, string> {
+  const start = quelle.indexOf(`\n${selektor} {`);
+  if (start < 0) throw new Error(`${selektor} fehlt in ${quelle === ebene ? "@layer tokens von " : ""}styles.css`);
+  const offen = quelle.indexOf("{", start) + 1;
+  const text = quelle.slice(offen, quelle.indexOf("}", offen));
   return Object.fromEntries([...text.matchAll(/([\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
 }
 
@@ -24,13 +31,21 @@ function block(selektor: string): Record<string, string> {
 const GESPERRTE_FELDER =
   ".field input:disabled, select:disabled, textarea:disabled, .combobox input:disabled, .month-picker-trigger:disabled, .select-button:disabled, .line-row input:disabled, .line-row .line-detail:disabled, .zeilen-feld:disabled, .kz-row input:disabled";
 
+/** Ein Feld mit Fehler trägt überall denselben Rahmen, gleich welches Bauteil (DESIGN.md › Felder, #2917) */
+const FELDER_MIT_FEHLER =
+  '.field input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"], .combobox input[aria-invalid="true"], .month-picker-trigger[aria-invalid="true"], .select-button[aria-invalid="true"], .line-row input[aria-invalid="true"], .line-row .line-detail[aria-invalid="true"], .zeilen-feld[aria-invalid="true"], .kz-row input[aria-invalid="true"]';
+
+/** Fokusring der Felder auf ihrem eigenen Rahmen (DESIGN.md › Knöpfe); die aufgeklappte Select trägt ihn auch ohne Fokus */
+const FELDER_MIT_FOKUS =
+  '.field input:focus-visible, select:focus-visible, textarea:focus-visible, .combobox input:focus-visible, .month-picker-trigger:focus-visible, .select-button:focus-visible, .line-row input:focus-visible, .line-row .line-detail:focus-visible, .zeilen-feld:focus-visible, .kz-row input:focus-visible, .select-button[aria-expanded="true"]';
+
 /** Tokens einer Farbe in einem Modus, in der Reihenfolge der Kaskade, var() aufgelöst */
 function tokens(farbe: (typeof FARBEN)[number], dunkel: boolean): Record<string, string> {
   const t: Record<string, string> = {
-    ...block(":root"),
-    ...(farbe === "wald" ? {} : block(`[data-theme="${farbe}"]`)),
-    ...(dunkel ? block('[data-mode="dark"]') : {}),
-    ...(dunkel && farbe !== "wald" ? block(`[data-theme="${farbe}"][data-mode="dark"]`) : {}),
+    ...block(":root", ebene),
+    ...(farbe === "wald" ? {} : block(`[data-theme="${farbe}"]`, ebene)),
+    ...(dunkel ? block('[data-mode="dark"]', ebene) : {}),
+    ...(dunkel && farbe !== "wald" ? block(`[data-theme="${farbe}"][data-mode="dark"]`, ebene) : {}),
   };
   const aufloesen = (wert: string, tiefe = 0): string => {
     const ref = wert.match(/^var\((--[\w-]+)\)$/);
@@ -117,7 +132,7 @@ describe("Farbkontraste der Themes (WCAG 1.4.3)", () => {
       });
 
   // Platzhalter in den Positionen des Belegeditors stehen in --muted ohne Deckkraft, also gelten die 4,5 : 1 von --muted auf
-  // der Fläche der Felder; „Beschreibung ergänzen“ und „Rabatt hinzufügen“ stehen in --muted auf der getönten Position (#358)
+  // der Fläche der Felder; „Beschreibung ergänzen“ steht in --muted auf der getönten Position (#358)
   it("Platzhalter in den Positionen in --muted ohne Deckkraft", () => {
     expect(block(".positionen-karte-beleg ::placeholder")).toEqual({ color: "var(--muted)", opacity: "1" });
     expect(block(".line-row input, .line-row select")["background-color"]).toBe("var(--surface)");
@@ -227,7 +242,10 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
     ["--nav-control-border", ["--nav"]],
     ["--brand", ["--nav", "--nav-active"]],
     // Ausgelesene Werte „laut Beleg“ (#1975): gestrichelter Rahmen auf der Karte und auf der eigenen Tönung
-    ["--ausgelesen-line", ["--surface", "--ausgelesen-soft"]],
+    ["--extracted-line", ["--surface", "--extracted-soft"]],
+    // Rahmen eines Felds mit Fehler (#2917), auch ausgelesen auf dessen Tönung; die Meldung am Feld sagt den Fehler,
+    // die Farbe ergänzt sie (WCAG 1.4.1)
+    ["--danger-ink", [...FLAECHEN, "--extracted-soft"]],
   ];
   for (const farbe of FARBEN)
     for (const dunkel of [false, true])
@@ -235,26 +253,62 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
         expect(unterGrenze(tokens(farbe, dunkel), BEDIENELEMENTE, 3)).toEqual([]);
       });
 
-  // Positionen im Belegeditor liegen auf einer getönten Fläche, der Kopf einer Gruppe auf --accent-soft (#2343, DESIGN.md
-  // › Positionen im Editor). Dort mischt der Editor --ink in den Rahmen der Felder, damit er 3 : 1 hält.
+  // Das Design der Leiste der Navigation gilt überall (styles.css am Anfang, DESIGN.md › Navigation): Der Daumen in
+  // --ink mit 55 % Deckkraft auf durchsichtiger Bahn, gegen Grund und Fläche mindestens 3 : 1. Am Fensterrand
+  // behält die Leiste ihre klassische Breite, nur die inneren Bereiche sind schmal; auf --nav färbt die
+  // Navigation den Daumen mit --nav-ink um (e2e/navigation-rollen.spec.ts)
+  for (const farbe of FARBEN)
+    for (const dunkel of [false, true])
+      it(`${farbe}${dunkel ? " dunkel" : ""}: Daumen der Leiste auf Grund und Fläche mindestens 3 : 1`, () => {
+        const t = tokens(farbe, dunkel);
+        expect(css).toMatch(/:root \{ scrollbar-color: color-mix\(in srgb, var\(--ink\) 55%, transparent\) transparent; \}/);
+        // Die klassische Breite am Fensterrand, schmal überall sonst
+        expect(css).toMatch(/\* \{ scrollbar-width: thin; \}\nhtml \{ scrollbar-width: auto; \}/);
+        for (const flaeche of FLAECHEN)
+          expect(kontrast(mischen(t["--ink"]!, t[flaeche]!, 0.55), t[flaeche]!), `--ink mit 55 % auf ${flaeche}`).toBeGreaterThanOrEqual(3);
+      });
+
+  // „davon privat nach Fläche“ im Belegeditor und die Fläche im Dauerbeleg sind getönt (#2343, DESIGN.md › Positionen im
+  // Editor). Dort mischt der Editor --ink in den Rahmen der Felder, damit er 3 : 1 hält.
   const FLAECHE_POSITION = 0.06;
   const RAHMEN_AUF_FLAECHE = 0.25;
   for (const farbe of FARBEN)
     for (const dunkel of [false, true])
-      it(`${farbe}${dunkel ? " dunkel" : ""}: Rahmen der Felder auf Fläche und Kopf einer Position mindestens 3 : 1`, () => {
+      it(`${farbe}${dunkel ? " dunkel" : ""}: Rahmen der Felder auf der Fläche einer Position mindestens 3 : 1`, () => {
         const t = tokens(farbe, dunkel);
-        const rahmen = mischen(t["--ink"]!, t["--control-border"]!, RAHMEN_AUF_FLAECHE);
-        const flaechen = { Position: mischen(t["--ink"]!, t["--surface"]!, FLAECHE_POSITION), "Kopf der Gruppe": t["--accent-soft"]! };
-        const zuWenig = Object.entries(flaechen)
-          .map(([name, flaeche]) => ({ name, wert: Math.round(kontrast(rahmen, flaeche) * 1000) / 1000 }))
+        const flaeche = mischen(t["--ink"]!, t["--surface"]!, FLAECHE_POSITION);
+        // Ein Feld mit Fehler behält dort sein --danger-ink, ungemischt
+        const toene = { Rahmen: mischen(t["--ink"]!, t["--control-border"]!, RAHMEN_AUF_FLAECHE), "Rahmen mit Fehler": t["--danger-ink"]! };
+        const zuWenig = Object.entries(toene)
+          .map(([name, ton]) => ({ name, wert: Math.round(kontrast(ton, flaeche) * 1000) / 1000 }))
           .filter(({ wert }) => wert < 3);
         expect(zuWenig).toEqual([]);
       });
-  it("die Regeln der Positionsfläche mischen mit denselben Anteilen wie der Test", () => {
-    const flaeche = block(".line-row:not(.head, .line-group-head, .line-subtotal-row)");
-    expect(flaeche.background).toBe(`color-mix(in srgb, var(--ink) ${FLAECHE_POSITION * 100}%, var(--surface))`);
+  // Rollbare Listen (Combobox, Blatt am Handy) und die Navigation zeigen eine schmale Leiste, deren Daumen in der
+  // Schriftfarbe mit 55 % Deckkraft über der Fläche darunter liegt (DESIGN.md › Felder bzw. › Navigation)
+  for (const farbe of FARBEN)
+    for (const dunkel of [false, true])
+      it(`${farbe}${dunkel ? " dunkel" : ""}: Daumen der schmalen Rollleisten mindestens 3 : 1`, () => {
+        const t = tokens(farbe, dunkel);
+        expect(kontrast(mischen(t["--ink"]!, t["--surface"]!, 0.55), t["--surface"]!), "Combobox-Liste auf --surface").toBeGreaterThanOrEqual(3);
+        expect(kontrast(mischen(t["--nav-ink"]!, t["--nav"]!, 0.55), t["--nav"]!), "Navigation auf --nav").toBeGreaterThanOrEqual(3);
+      });
+  it("die Regeln der Rollleisten nehmen die Schriftfarbe mit 55 % Deckkraft", () => {
+    expect(block('.combobox-popup [role="listbox"]')["scrollbar-color"]).toBe("color-mix(in srgb, var(--ink) 55%, transparent) transparent");
+    expect(block(".nav-body, .firma-liste")["scrollbar-color"]).toBe("color-mix(in srgb, var(--nav-ink) 55%, transparent) transparent");
+  });
+
+  it("die Regeln der getönten Flächen mischen mit denselben Anteilen wie der Test", () => {
     expect(block(":root")["--control-border-flaeche"]).toBe(`color-mix(in srgb, var(--ink) ${RAHMEN_AUF_FLAECHE * 100}%, var(--control-border))`);
-    for (const regel of [flaeche, block(".sortable-block.gruppe-anfang")]) expect(regel["--control-border"]).toBe("var(--control-border-flaeche)");
+    // „davon privat nach Fläche“ im Belegeditor (#2721) und die Fläche im Dauerbeleg: eine Regel für beide (#355)
+    const regel = ":is(.position-flaeche, .dauerbeleg-flaeche-rahmen) > .flaeche-block";
+    const flaeche = block(regel);
+    expect(flaeche.background, regel).toBe(`color-mix(in srgb, var(--ink) ${FLAECHE_POSITION * 100}%, var(--surface))`);
+    expect(flaeche["--control-border"], regel).toBe("var(--control-border-flaeche)");
+    // Die Entnahme nur zum Lesen mit dem blassen Rahmen eines gesperrten Felds, nicht wie ein Feld zum Eintippen; ebenso ein
+    // Wert, den das Formular festlegt (Satz 0 % im Dauerbeleg ohne Steuerausweis)
+    expect(block(".flaeche-entnahme input[readonly]")["border-color"]).toBe("var(--line)");
+    expect(block(".feld-lesen > input[readonly]")["border-color"]).toBe("var(--line)");
   });
 
   // Die Regeln der Felder nehmen den Token wirklich, nicht --line-strong oder --line
@@ -286,6 +340,78 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
   it("gesperrte Felder bleiben blasser (1.4.11 nimmt sie aus)", () => {
     expect(block(GESPERRTE_FELDER)["border-color"]).toBe("var(--line)");
   });
+
+  const gesperrteAuswahl = 'input:is([type="checkbox"], [type="radio"]):disabled';
+  it("im Druck und bei erzwungenen Farben zeichnet der Browser die gesperrte Auswahl", () => {
+    expect(css).toContain(`@media screen and (forced-colors: none) {\n${gesperrteAuswahl} {`);
+  });
+
+  // Auch eine gesperrte Auswahl muss ablesbar sein, etwa nach der Buchung der AfA (#3172).
+  it("gesperrte Kästchen und Optionsfelder haben den blassen Rahmen und die Fläche gesperrter Felder", () => {
+    expect(block(gesperrteAuswahl)).toMatchObject({
+      appearance: "none",
+      border: "1px solid var(--line)",
+      "background-color": "var(--ground)",
+      opacity: "1",
+    });
+  });
+
+  it("Haken, Strich und Punkt gesperrter Felder haben eine sichtbare Fläche", () => {
+    // Ohne Grid bleibt das leere ::before inline und damit trotz Breite und Höhe unsichtbar.
+    expect(block(gesperrteAuswahl).display).toBe("inline-grid");
+    for (const auswahl of ['[type="checkbox"]:disabled:checked', '[type="checkbox"]:disabled:indeterminate', '[type="radio"]:disabled:checked']) {
+      const zeichen = block(`input${auswahl}::before`);
+      expect(zeichen).toMatchObject({ content: '""', "background-color": "var(--muted)" });
+      expect(zeichen.width).toMatch(/^[1-9]\d*px$/);
+      expect(zeichen.height).toMatch(/^[1-9]\d*px$/);
+    }
+  });
+  for (const farbe of FARBEN)
+    for (const dunkel of [false, true])
+      it(`${farbe}${dunkel ? " dunkel" : ""}: Haken, Strich und Punkt gesperrter Felder mindestens 3 : 1`, () => {
+        const t = tokens(farbe, dunkel);
+        expect(kontrast(t["--muted"]!, t["--ground"]!)).toBeGreaterThanOrEqual(3);
+      });
+
+  // Eine Regel für alle Felder statt einer je Bauteil (#2917). In der Kaskade danach der Fokus, damit der Ring in --accent
+  // bleibt, und die gesperrten Felder, die auch mit Fehler blass bleiben; die Kaskade im Browser prüft felder-fehler.spec.ts
+  it("Felder mit Fehler tragen den Rahmen aus --danger-ink, vor Fokus und Sperre", () => {
+    expect(block(FELDER_MIT_FEHLER)["border-color"]).toBe("var(--danger-ink)");
+    expect(block(FELDER_MIT_FOKUS)).toEqual({ outline: "2px solid var(--accent)", "outline-offset": "-1px", "border-color": "var(--accent)" });
+    const stelle = (selektor: string) => css.indexOf(`\n${selektor} {`);
+    expect(stelle(FELDER_MIT_FEHLER)).toBeLessThan(stelle(FELDER_MIT_FOKUS));
+    expect(stelle(FELDER_MIT_FOKUS)).toBeLessThan(stelle(GESPERRTE_FELDER));
+    // Keine zweite Regel je Bauteil neben der gemeinsamen
+    const eigene = css.match(/\n[^\n{]*\[aria-invalid="true"\][^\n{]*\{ border-color: var\(--danger-ink\); \}/g) ?? [];
+    expect(eigene.map((regel) => regel.trim())).toEqual([`${FELDER_MIT_FEHLER} { border-color: var(--danger-ink); }`]);
+  });
+
+  // Ein neues Feld kommt in alle drei Regeln (DESIGN.md › Felder), sonst fehlt ihm Rot, Ring oder Sperre
+  it("Fehler, Fokus und Sperre nennen dieselben Felder", () => {
+    const felder = (liste: string, zustand: string) => liste.split(", ").map((selektor) => selektor.replace(zustand, ""));
+    expect(felder(GESPERRTE_FELDER, ":disabled")).toEqual(felder(FELDER_MIT_FEHLER, '[aria-invalid="true"]'));
+    expect(felder(FELDER_MIT_FOKUS, ":focus-visible")).toEqual([...felder(FELDER_MIT_FEHLER, '[aria-invalid="true"]'), '.select-button[aria-expanded="true"]']);
+  });
+
+  it("ausgelesene Werte mit Fehler: durchgezogener Rahmen in --danger-ink statt gestrichelt, gesperrt nicht", () => {
+    expect(block('.summen-tabelle .summen-feld.ausgelesen[aria-invalid="true"]:enabled')).toEqual({
+      "border-style": "solid",
+      "border-color": "var(--danger-ink)",
+    });
+  });
+});
+
+describe("Fundstellen auf dem Beleg (--finding*)", () => {
+  // Sie stehen auf weißem Papier und behalten deshalb auch im dunklen Modus die Akzentwerte des hellen (DESIGN.md › Farben und Themes)
+  for (const theme of FARBEN)
+    for (const dark of [false, true])
+      it(`${theme}${dark ? " dunkel" : ""}: Akzentwerte des hellen Modus, Nummern mindestens 4,5 : 1`, () => {
+        const t = tokens(theme, dark);
+        const light = tokens(theme, false);
+        expect([t["--finding"], t["--finding-ink"], t["--finding-soft"]]).toEqual([light["--accent"], light["--accent-ink"], light["--accent-soft"]]);
+        expect(kontrast(t["--finding-ink"]!, t["--finding-soft"]!), "--finding-ink auf --finding-soft").toBeGreaterThanOrEqual(4.5);
+        expect(kontrast("#fff", t["--finding"]!), "Weiß auf --finding (aktive Nummer)").toBeGreaterThanOrEqual(4.5);
+      });
 });
 
 describe("Farbmuster der Farbschema-Auswahl", () => {

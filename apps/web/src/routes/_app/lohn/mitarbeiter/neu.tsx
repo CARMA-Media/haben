@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../../lib/tab-titel.ts";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { isKapitalgesellschaft } from "@haben/core";
@@ -8,7 +9,7 @@ import { useAction } from "../../../../lib/use-action.ts";
 import { saveMitarbeiterFn } from "../../../../server/functions/lohn.ts";
 
 export const Route = createFileRoute("/_app/lohn/mitarbeiter/neu")({
-  head: () => ({ meta: [{ title: "Mitarbeiter anlegen · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Mitarbeiter anlegen") }] }),
   component: NeuerMitarbeiterPage,
 });
 
@@ -27,7 +28,7 @@ function NeuerMitarbeiterPage() {
           <h1>Mitarbeiter anlegen</h1>
         </div>
       </div>
-      <div className="contact-form stack">
+      <div className="stack">
         <p className="muted small" style={{ margin: 0 }}>
           Die Lohnsteuerabzugsmerkmale (ELStAM) überträgst du aus dem ELSTER-Portal; den Abruf über ELSTER gibt es noch nicht.
         </p>

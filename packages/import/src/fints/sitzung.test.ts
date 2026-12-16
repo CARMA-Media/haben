@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fintsStatement } from "./map.ts";
 import {
   fintsBankMeldung,
   fintsChallengeText,
@@ -11,8 +12,7 @@ import {
   fintsUmsaetze,
   type FintsZugang,
 } from "./sitzung.ts";
-import { ohneBankdaten } from "./log.ts";
-import { type FintsTestbank, startFintsTestbank } from "./testbank.ts";
+import { camtBericht, type FintsTestbank, startFintsTestbank } from "./testbank.ts";
 
 const PRODUKT = { id: "TESTPRODUKT0123456789ABCD", version: "0.9" };
 const IBAN = "DE02120300000000202051";
@@ -52,8 +52,19 @@ describe("FinTS-Sitzung gegen die nachgebaute Bank", () => {
       umsatzTanVerschwiegen: false,
       nichtErreichbar: false,
       mt940Unlesbar: false,
+      camt: false,
+      camtXml: {},
     });
   });
+
+  /** Neuer Client mit pushTAN und das abrufbare Konto */
+  async function verbunden() {
+    const client = fintsClient(PRODUKT, zugang);
+    await fintsSynchronisieren(client);
+    client.selectTanMethod(921);
+    expect((await fintsSynchronisieren(client)).art).toBe("ok");
+    return { client, konto: fintsKonten(client).abrufbar[0]! };
+  }
 
   it("verbindet mit TAN bei der Anmeldung und ruft danach Umsätze ab", async () => {
     const client = fintsClient(PRODUKT, zugang);
@@ -204,6 +215,87 @@ describe("FinTS-Sitzung gegen die nachgebaute Bank", () => {
     expect(wieder.art === "ok" && wieder.wert[0]?.transactions).toHaveLength(2);
   });
 
+  describe("CAMT (HKCAZ)", () => {
+    const UMSATZ = { tag: "2026-10-05", betrag: "100,00", name: "Muster GmbH", zweck: "Rechnung RE-2026-0042", ref: "R1" };
+
+    /** Neuer Client, der CAMT abruft, mit den Nachrichten der Bank für das Konto */
+    function camtKonto(nachrichten: string[]) {
+      bank.zustand.camt = true;
+      bank.zustand.camtXml[IBAN] = nachrichten;
+      return verbunden();
+    }
+    const nichtLesbar = /^Die Bank hat die Umsätze von Konto …2051 als CAMT geschickt, Haben kann sie nicht lesen \(lib-fints: /;
+
+    it("liest einen Bericht mit Saldo und Umsatz", async () => {
+      const { client, konto } = await camtKonto([camtBericht(IBAN, { saldo: true, buchungen: [UMSATZ] })]);
+      const antwort = await fintsUmsaetze(client, konto, "2026-10-01", "2026-10-31");
+      expect(antwort.art === "ok" && antwort.wert).toMatchObject([{ format: "CAMT", transactions: [{ amount: 100, customerReference: "R1" }] }]);
+      expect(bank.zustand.anfragen.at(-2)?.segmente).toContain("HKCAZ");
+    });
+
+    it("meldet einen Bericht ohne Saldo und ohne Umsätze als Abruf ohne Umsätze (Speicherstadt/haben#2629)", async () => {
+      const { client, konto } = await camtKonto([camtBericht(IBAN)]);
+      expect(await fintsUmsaetze(client, konto, "2026-10-01", "2026-10-31")).toEqual({ art: "ok", wert: [] });
+      expect(bank.zustand.anfragen.flatMap((a) => a.segmente)).toContain("HKCAZ");
+    });
+
+    it("meldet mehrere leere Berichte ohne Saldo ebenso, auch nach einer Freigabe", async () => {
+      const { client, konto } = await camtKonto([camtBericht(IBAN, { tag: "2026-10-30" }), camtBericht(IBAN, { tag: "2026-10-31" })]);
+      bank.zustand.scaBeiUmsaetzen = true;
+      const anfrage = await fintsUmsaetze(client, konto, "2026-10-01", "2026-10-31");
+      if (anfrage.art !== "tan") throw new Error("TAN erwartet");
+      bank.zustand.freigegeben = true;
+      expect(await fintsUmsaetze(client, konto, "2026-10-01", "2026-10-31", { referenz: anfrage.anfrage.referenz })).toEqual({ art: "ok", wert: [] });
+    });
+
+    it("wirft weiter, wenn ein Bericht ohne Saldo Umsätze hat", async () => {
+      const { client, konto } = await camtKonto([camtBericht(IBAN, { buchungen: [UMSATZ] })]);
+      await expect(fintsUmsaetze(client, konto, "2026-10-01", "2026-10-31")).rejects.toThrow(nichtLesbar);
+    });
+
+    it("wirft weiter, wenn nur einer von zwei Berichten leer ist", async () => {
+      const { client, konto } = await camtKonto([camtBericht(IBAN, { tag: "2026-10-30" }), camtBericht(IBAN, { tag: "2026-10-31", buchungen: [UMSATZ] })]);
+      await expect(fintsUmsaetze(client, konto, "2026-10-01", "2026-10-31")).rejects.toThrow(nichtLesbar);
+    });
+
+    it("wirft weiter bei einer XML, die keine ist", async () => {
+      const { client, konto } = await camtKonto(["<Document><BkToCstmrAcctRpt><Rpt>"]);
+      await expect(fintsUmsaetze(client, konto, "2026-10-01", "2026-10-31")).rejects.toThrow(nichtLesbar);
+    });
+  });
+
+  describe.each([
+    ["UTC", 0],
+    ["Europe/Berlin", -120],
+    ["America/New_York", 240],
+  ])("auf einem Server mit TZ=%s", (zone, minutenBisUtc) => {
+    beforeEach(() => {
+      vi.stubEnv("TZ", zone);
+      // Wirkte TZ nicht zur Laufzeit, liefe jeder Fall in der Zone des Rechners und in der CI immer in UTC
+      expect(new Date(2026, 9, 5).getTimezoneOffset()).toBe(minutenBisUtc);
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const tage = ["2026-10-05", "2026-10-20"] as const;
+
+    it.each(["HKKAZ", "HKCAZ"])("fragt mit %s genau den Zeitraum ab und behält die Buchungstage", async (auftrag) => {
+      const buchungen = tage.map((tag) => ({ tag, betrag: "1,00", name: "Muster GmbH", zweck: "Test", ref: tag }));
+      bank.zustand.camt = auftrag === "HKCAZ";
+      bank.zustand.camtXml[IBAN] = [camtBericht(IBAN, { saldo: true, buchungen })];
+      const { client, konto } = await verbunden();
+
+      const umsaetze = await fintsUmsaetze(client, konto, ...tage);
+
+      expect(bank.zustand.anfragen.at(-2)).toMatchObject({ segmente: expect.arrayContaining([auftrag]), von: tage[0], bis: tage[1] });
+      if (umsaetze.art !== "ok") throw new Error("Umsätze erwartet");
+      const auszug = fintsStatement({ iban: IBAN, statements: umsaetze.wert, dateFrom: tage[0], dateTo: tage[1] });
+      expect(auszug.transactions.map((t) => t.bookingDate)).toEqual(tage);
+    });
+  });
+
   it("arbeitet mit gespeicherten Bankdaten ohne neue Synchronisierung weiter", async () => {
     const erster = fintsClient(PRODUKT, zugang);
     await fintsSynchronisieren(erster);
@@ -233,25 +325,23 @@ describe("FinTS-Sitzung gegen die nachgebaute Bank", () => {
   });
 
   it("schreibt eine Antwort, die lib-fints nicht lesen kann, nicht ins Log", async () => {
-    // lib-fints 1.5.3 schreibt sie sonst mit console.error ganz ins Log (httpClient.js, sendMessage), auch ohne debugEnabled:
-    // Umsätze, Namen und IBANs der Inhaberin im Log des Servers. Der Logger der App schickt jede Ausgabe von console durch
-    // ohneBankdaten; der Test prüft, dass das auch die Zeilen dieser Version von lib-fints erkennt
+    // lib-fints 1.5.3 schrieb sie mit console.error ganz ins Log, auch ohne debugEnabled (httpClient.js, sendMessage):
+    // Umsätze, Namen und IBANs der Inhaberin im Log des Servers. Ab 1.5.4 nur noch im Debug-Log, das Haben ausschaltet
     const geheim = "Max Mustermann DE89370400440532013000";
     const server = createServer((_req, res) => res.end(Buffer.from(`HNHBK:1:3+kaputt'HIRMG:2:2+${geheim}'`, "latin1").toString("base64")));
     await new Promise<void>((fertig) => server.listen(0, "127.0.0.1", fertig));
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const logs = (["debug", "log", "info", "warn", "error"] as const).map((methode) => vi.spyOn(console, methode).mockImplementation(() => {}));
     try {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       await expect(fintsSynchronisieren(fintsClient(PRODUKT, { ...zugang, url }))).rejects.toThrow();
-      expect(log.mock.calls.length).toBeGreaterThan(0);
       expect(
-        log.mock.calls
-          .flatMap((args) => ohneBankdaten(args))
+        logs
+          .flatMap((log) => log.mock.calls.flat())
           .map(String)
           .join("\n"),
       ).not.toContain(geheim);
     } finally {
-      log.mockRestore();
+      for (const log of logs) log.mockRestore();
       server.close();
     }
   });

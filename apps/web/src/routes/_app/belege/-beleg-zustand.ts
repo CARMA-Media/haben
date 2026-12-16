@@ -1,18 +1,18 @@
-import type { BasisPoints, SelfAssessedTax } from "@haben/core";
+import { parseEuro, type BasisPoints, type SelfAssessedTax } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import type { ContactChoice } from "../../../components/ContactCombobox.tsx";
 import { vorsteuerAnteilWeichtAb } from "../../../components/VorsteuerAnteil.tsx";
-import { inWeitereAngaben, isEuVatId } from "../../../components/WeitereAngaben.tsx";
+import { isEuVatId } from "../../../components/WeitereAngaben.tsx";
 import { fehlerFelder } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { saveDocument } from "../../../server/functions/documents.ts";
-import { type DocumentFields, type DocumentRows, useDocumentFields, useDocumentRows } from "./-beleg-felder.ts";
-import { documentFieldErrors, documentFigures, documentInput, NUR_BEIM_BUCHEN } from "./-beleg-pruefung.ts";
+import { abschnittVon, type DocumentFields, type DocumentRows, useDocumentFields, useDocumentRows } from "./-beleg-felder.ts";
+import { documentFieldErrors, documentFigures, documentInput, NUR_BEIM_BUCHEN, saetzeOhnePosition } from "./-beleg-pruefung.ts";
 import { aenderePositionen, type Basis, beruehrteSaetze, ohneNullProzent, type PositionState, wechsleBasis } from "./-beleg-positionen.ts";
 import { basisWechseln, ohneSaetze, saetzeDerEntfernten } from "./-beleg-steuer-gehalten.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
@@ -47,8 +47,8 @@ export function useDocumentForm({ data, inhaber, onDirtyChange }: { data: Detail
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   const figures = documentFigures(fields, rowState, data, locked);
-  const nurBeimBuchen = NUR_BEIM_BUCHEN(rowState.positionen);
-  const { form, error, pruefen, mitFeldfehlern } = useFieldCheck(documentFieldErrors(fields, rowState, figures), fields.setWeitereOffen);
+  const nurBeimBuchen = NUR_BEIM_BUCHEN(rowState.positionen, gelesenUnveraendert(data, rowState, Boolean(fields.reverseCharge)));
+  const { form, error, pruefen, mitFeldfehlern } = useFieldCheck(documentFieldErrors(fields, rowState, figures), fields.aufklappen);
   const actions = documentActions(fields, rowState, data.suppliers);
 
   async function persist() {
@@ -91,13 +91,24 @@ export function useDocumentForm({ data, inhaber, onDirtyChange }: { data: Detail
 
 export type DocumentFormState = ReturnType<typeof useDocumentForm>;
 
-/** Prüfung vor dem Absenden; ein Fehler in „Weitere Angaben“ klappt den Bereich auf */
-function useFieldCheck(fehler: Record<string, string | null>, setWeitereOffen: (open: boolean) => void) {
+/** Sätze ohne Position, in denen noch die gelesene Steuer steht: Sie bleiben mit der Auslesung, Speichern geht */
+function gelesenUnveraendert(data: Detail, rowState: DocumentRows, reverseCharge: boolean): BasisPoints[] {
+  return saetzeOhnePosition(rowState, reverseCharge).filter((satz) => {
+    const gelesen = data.lautBeleg?.steuer[satz];
+    return gelesen !== undefined && parseEuro(rowState.steuerLautBeleg[satz] ?? "") === gelesen;
+  });
+}
+
+/** Prüfung vor dem Absenden; ein Fehler in einem Abschnitt unter den Positionen klappt ihn auf (abschnittVon) */
+function useFieldCheck(fehler: Record<string, string | null>, aufklappen: (felder: readonly (string | undefined)[]) => void) {
   const { form, error, check } = useSubmitCheck(fehler);
-  // Fehler in „Weitere Angaben“ klappen den Bereich auf, bevor der Fokus das Feld sucht: Im zugeklappten
-  // Bereich fände er es nicht, und die Meldung bliebe unsichtbar
+  // Fehler in einem zugeklappten Abschnitt klappen ihn auf, bevor der Fokus das Feld sucht: Zugeklappt fände er es nicht,
+  // und die Meldung bliebe unsichtbar
   const pruefen = (ohne: readonly string[] = []) => {
-    if (Object.entries(fehler).some(([feld, text]) => text && !ohne.includes(feld) && inWeitereAngaben(feld))) flushSync(() => setWeitereOffen(true));
+    const felder = Object.entries(fehler)
+      .filter(([feld, text]) => text && !ohne.includes(feld))
+      .map(([feld]) => feld);
+    if (felder.some((feld) => abschnittVon(feld) !== null)) flushSync(() => aufklappen(felder));
     return check(ohne);
   };
   // Ebenso, wenn der Server beim Speichern oder Buchen einen Fehler an einem Feld darin meldet
@@ -105,7 +116,7 @@ function useFieldCheck(fehler: Record<string, string | null>, setWeitereOffen: (
     try {
       await work();
     } catch (error) {
-      if (fehlerFelder(error).some(inWeitereAngaben)) setWeitereOffen(true);
+      aufklappen(fehlerFelder(error));
       throw error;
     }
   };
@@ -114,7 +125,7 @@ function useFieldCheck(fehler: Record<string, string | null>, setWeitereOffen: (
 
 /** Änderungen am Formular, die mehrere Felder betreffen oder es als geändert markieren */
 function documentActions(fields: DocumentFields, rowState: DocumentRows, suppliers: Detail["suppliers"]) {
-  const { supplierUstId, supplierContactId, setSupplierContactId, setSupplierName, setWeitereOffen } = fields;
+  const { supplierUstId, supplierContactId, setSupplierContactId, setSupplierName, setSteuerOffen } = fields;
   const { basis, setBasis, setPositionen, setDirty } = rowState;
 
   function touch<T>(setter: (value: T) => void) {
@@ -127,7 +138,7 @@ function documentActions(fields: DocumentFields, rowState: DocumentRows, supplie
   function chooseReverseCharge(value: SelfAssessedTax | null) {
     touch(fields.setReverseCharge)(value);
     // Der Erwerb braucht die USt-IdNr. des Lieferanten aus der EU: dann liegt das Feld offen
-    if (value === "ig_erwerb" && !isEuVatId(supplierUstId)) setWeitereOffen(true);
+    if (value === "ig_erwerb" && !isEuVatId(supplierUstId)) setSteuerOffen(true);
     // Die Steuer steht nicht auf der Rechnung; Haben rechnet sie aus dem Netto, 0 % gibt es bei § 13b und beim Erwerb
     // nicht. Gezahlt wird das Netto: Die Beträge stehen netto
     if (value) {

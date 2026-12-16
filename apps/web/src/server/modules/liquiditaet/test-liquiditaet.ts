@@ -34,7 +34,7 @@ export interface Firma {
 export async function firma(sql: postgres.Sql, { rechtsform = "einzelunternehmen", kontenrahmen, versteuerung, taxpayer = {} }: Firma) {
   await leeren(sql)`truncate allocations, loans, bank_transactions, bank_imports, bank_accounts, journal_lines, journal_entries, document_amounts,
     documents, recurring_documents, recurring_invoices, invoice_lines, invoices, invoice_number_counters, contact_versions, contacts,
-    vat_returns, vat_frequencies, vat_extensions, income_tax_inputs, company cascade`;
+    vat_returns, vat_frequencies, vat_extensions, company cascade`;
   await sql`insert into company (id, name, strasse, plz, ort, email, telefon, steuernummer, ust_id, bundesland, iban, versteuerung,
                                  kontenrahmen, rechtsform, einkunftsart, taxpayer)
     values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '+49 941 1', '198/113/10010',
@@ -80,14 +80,14 @@ export const GGF: EmployeeInput = {
   iban: "DE89 3704 0044 0532 0130 00",
 };
 
-export const ANGESTELLT: EmployeeInput = {
+export const AUSHILFE: EmployeeInput = {
   ...GGF,
   vorname: "Max",
   nachname: "Beispiel",
   steuerId: "47291830467",
   konfession: null,
-  art: "beschaeftigt",
-  monatsgehalt: 4000_00,
+  art: "minijob",
+  monatsgehalt: 520_00,
   zusatzbeitrag: 310,
   krankenkasse: "Techniker Krankenkasse",
   krankenkasseBetriebsnummer: "15027365",
@@ -95,15 +95,15 @@ export const ANGESTELLT: EmployeeInput = {
   kinderUnter25: 4,
   u1Satz: 160,
   u2Satz: 44,
-  personengruppe: "101",
-  beitragsgruppen: "1111",
+  personengruppe: "109",
+  beitragsgruppen: "6100",
   taetigkeitsschluessel: "431143111",
   svNummer: "12120480m123",
   statusfeststellung: "",
 };
 
 export const MINIJOB: EmployeeInput = {
-  ...ANGESTELLT,
+  ...AUSHILFE,
   vorname: "Mia",
   nachname: "Aushilfe",
   steuerId: "57549285017",

@@ -8,7 +8,7 @@ description: >-
 # Ohne eigenen Server
 
 Haben ist Open Source und kostenlos selbst zu betreiben. Ohne eigenen Server hosten wir es für dich, oder ein
-IT-Dienstleister richtet es dir ein. Die Software ist in jedem Fall dieselbe, mit allen Funktionen.
+IT-Dienstleister richtet es dir ein. Die Software ist in jedem Fall dieselbe.
 
 <a id="haben-gehostet"></a><a id="hosting-der-maintainer"></a>
 
@@ -32,14 +32,9 @@ zur Auftragsverarbeitung findest du auf haben.cloud, dort auch eine Demo-Instanz
   wir. Die [Anbindung](installation-anbindungen.md) für ELSTER ist eingerichtet.
 - **ELSTER:** Du bestätigst die Datenschutzhinweise der Finanzverwaltung und lädst deine Zertifikatsdatei hoch. Eine
   eigene [Hersteller-ID](einrichtung-elster.md#hersteller-id-wer-ist-hersteller) brauchst du nicht.
-- **Bank:** Den Abruf mit PIN und TAN (FinTS) bieten wir nicht an: Deine Zugangsdaten würden dabei über unseren
-  Server laufen, und dafür bräuchten wir eine Registrierung als Kontoinformationsdienst bei der BaFin
-  ([§ 34 ZAG](https://www.gesetze-im-internet.de/zag_2018/__34.html),
-  [Merkblatt ZAG der BaFin, B.VII](https://www.bafin.de/SharedDocs/Veroeffentlichungen/DE/Merkblatt/mb_111222_zag.html)).
-  Deine Umsätze holst du stattdessen über [Enable Banking](bank.md#automatischer-abruf) mit eigenem Zugang oder
-  importierst sie als Datei. Für Enable Banking lädst du den Schlüssel unter **Einstellungen › Bank** hoch und trägst
-  als Redirect URL `https://<name>.haben.cloud/api/bank/callback` ein
-  ([Anleitung](installation-anbindungen.md#kontoabruf-enable-banking)).
+- **Bankabruf:** Umsätze holst du über [Enable Banking](installation-anbindungen.md#kontoabruf-enable-banking) mit
+  eigenem Zugang, Redirect URL `https://<name>.haben.cloud/api/bank/callback`, oder importierst sie als Datei. Den Abruf
+  über FinTS gibt es nur auf dem [eigenen Server](installation-anbindungen.md#kontoabruf-über-fints).
 - **KI-Auslesung:** Optional, mit Claude. Deinen Anthropic-Schlüssel trägst du in den
   [Einstellungen](einrichtung.md#ki-auslesung-von-belegen) ein.
 - **Alles andere**, von den [ersten Schritten](einrichtung.md) bis zur E-Bilanz, gilt wie beschrieben.
@@ -58,8 +53,8 @@ Haben Cloud. Sie werden Partner über das
 
 ## Wechseln
 
-Deine Daten binden dich nicht an Haben Cloud. Das [Jahresarchiv](auswertungen.md#jahresexport) und den
-[DATEV-Export](auswertungen.md#datev-export-für-die-steuerberatung) lädst du jederzeit selbst herunter. Für den
+Deine Daten binden dich nicht an Haben Cloud. Das [Jahresarchiv](exporte.md#jahresexport) und den
+[DATEV-Export](exporte.md#datev-export-für-die-steuerberatung) lädst du jederzeit selbst herunter. Für den
 eigenen Server bekommst du das vollständige Backup mit den Schlüsseln der Instanz und dem Passwort des Backups.
 Festschreibungen, Änderungsprotokoll und Siegel kommen unverändert mit.
 
@@ -68,8 +63,8 @@ Festschreibungen, Änderungsprotokoll und Siegel kommen unverändert mit.
    Dann forderst du das Backup an. Wir halten deine Instanz an und machen das letzte Backup.
 2. Für ELSTER [ERiC laden](einrichtung-elster.md#schritte) und die eigene
    [Hersteller-ID](einrichtung-elster.md#hersteller-id-beantragen) beantragen, bis dahin über
-   [Mein ELSTER](elster-abgabe.md) abgeben. Auf dem eigenen Server geht auch [FinTS](bank-fints.md); die
-   Registrierungsnummer bringt das offizielle Image mit.
+   [Mein ELSTER](elster-abgabe.md) abgeben. Auf dem eigenen Server geht auch der Bankabruf über
+   [FinTS](installation-anbindungen.md#kontoabruf-über-fints); die Registrierungsnummer bringt das offizielle Image mit.
 
 Die Aufbewahrungspflicht für deine Unterlagen bleibt bei dir, auch nach dem Ende des Vertrags.
 

@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,12 +74,12 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
     const meta = join(fixture, "drizzle/meta");
     mkdirSync(db, { recursive: true });
     mkdirSync(meta, { recursive: true });
-    // migrate.ts stellt nach den SQL-Migrationen die Dauerbelege um (dauerbelege-positionen.ts, @haben/core über node_modules)
-    for (const name of ["migrate.ts", "roles.ts", "app-version.ts", "dauerbelege-positionen.ts"])
-      if (existsSync(join(source, name))) copyFileSync(join(source, name), join(db, name));
+    for (const name of ["migrate.ts", "roles.ts", "app-version.ts", "app-lock.ts", "health.ts"]) copyFileSync(join(source, name), join(db, name));
     // migrate.ts schreibt über den Logger (#1860)
     mkdirSync(join(fixture, "src/lib"), { recursive: true });
     copyFileSync(join(source, "../log.ts"), join(fixture, "src/server/log.ts"));
+    // und liest Secrets aus Dateien (<NAME>_FILE)
+    copyFileSync(join(source, "../secret-dateien.ts"), join(fixture, "src/server/secret-dateien.ts"));
     copyFileSync(join(source, "../log-kontext.ts"), join(fixture, "src/server/log-kontext.ts"));
     copyFileSync(join(source, "../../lib/log-werte.ts"), join(fixture, "src/lib/log-werte.ts"));
     symlinkSync(fileURLToPath(new URL("../../../node_modules", import.meta.url)), join(fixture, "node_modules"), "junction");
@@ -222,6 +222,43 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
     }
   }, 30_000);
 
+  describe("HABEN_MIGRATION=extern: ein eigener Dienst migriert, die App prüft nur", () => {
+    const extern = { HABEN_MIGRATION: "extern" };
+
+    it("startet mit eingeschränkter Anmeldung auf einer migrierten Datenbank", async () => {
+      await start();
+      const { stdout } = await migrate(appUrl, undefined, undefined, 0, extern);
+      expect(stdout).toContain("Migration extern");
+    });
+
+    it("startet nicht, solange eine Migration aussteht, und legt dabei nichts an", async () => {
+      await start();
+      const script = futureMigration("create table public.role619_extern_pending (id integer);", 9_000_000_000_003);
+      const { stderr } = await migrate(appUrl, undefined, script, 1, extern);
+      expect(stderr).toContain("nicht auf dem Stand dieses Images");
+      expect(await admin`select to_regclass('public.role619_extern_pending')::text as name`).toEqual([{ name: null }]);
+    });
+
+    it("Angriff: startet nicht mit der Eigentümeranmeldung als App-Anmeldung", async () => {
+      await start();
+      const { stderr } = await migrate(testDatabaseUrl!, undefined, undefined, 1, extern);
+      expect(stderr).toContain("nicht eingeschränkt");
+    });
+
+    it("Angriff: startet nicht mit einer Login-Vorgabe, die die Trigger ausschaltet", async () => {
+      await withReplicaDefault(async () => {
+        const { stderr } = await migrate(appUrl, undefined, undefined, 1, extern);
+        expect(stderr).toContain("Replikationsmodus");
+      });
+    });
+
+    it("Angriff: startet nicht, wenn die Eigentümerverbindung doch in der App steht", async () => {
+      await start();
+      const { stderr } = await migrate(appUrl, testDatabaseUrl, undefined, 1, extern);
+      expect(stderr).toContain("gehört MIGRATION_DATABASE_URL nur in den Dienst migrate");
+    });
+  });
+
   it("startet bei ausdrücklich konfigurierter, aber identischer Eigentümer-/App-Anmeldung nicht weiter", async () => {
     await migrate(testDatabaseUrl!, testDatabaseUrl!, undefined, 1);
   });
@@ -252,12 +289,15 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
     }
   });
 
-  it.each(["owner", "replication", "temporary", "schema"] as const)("weist eine nachträglich unsichere App-Rolle zurück: %s", async (kind) => {
+  it.each(["owner", "replication", "temporary", "schema", "audit"] as const)("weist eine nachträglich unsichere App-Rolle zurück: %s", async (kind) => {
     await start();
     const [context] = await admin`select current_user as owner, current_database() as database`;
     if (kind === "owner") await admin`grant ${admin(context!.owner)} to ${admin(appRole)} with inherit false`;
     if (kind === "replication") await admin`grant set on parameter session_replication_role to ${admin(appRole)}`;
     if (kind === "temporary") await admin`grant temporary on database ${admin(context!.database)} to ${admin(appRole)}`;
+    // Schon ein Spaltenrecht reicht für einen Eintrag, der als gültiges Glied in die Kette geht. Ein Recht der App-Rolle
+    // selbst entzieht die Migration; eines über PUBLIC oder eine andere Rolle meldet sie.
+    if (kind === "audit") await admin`grant insert (actor, table_name, action) on audit_log to public`;
     const ownSchema = `pga619_${process.pid}`;
     if (kind === "schema") await admin`create schema ${admin(ownSchema)} authorization ${admin(appRole)}`;
     const probe = postgres(appUrl, { max: 1, onnotice: () => {} });
@@ -275,6 +315,7 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
           }
           if (kind === "temporary") await tx`create temp table audit_log (id integer)`;
           if (kind === "schema") await tx`create table ${tx(ownSchema)}.audit_log (id integer)`;
+          if (kind === "audit") await tx`insert into audit_log (actor, table_name, action) values ('user:erfunden', 'vat_returns', 'DELETE')`;
           throw rollback;
         }),
       ).rejects.toBe(rollback);
@@ -285,6 +326,7 @@ describe.skipIf(!testDatabaseUrl)("Migration und echte App-Anmeldung (Postgres, 
       if (kind === "replication") await admin`revoke set on parameter session_replication_role from ${admin(appRole)}`;
       if (kind === "temporary") await admin`revoke temporary on database ${admin(context!.database)} from ${admin(appRole)}`;
       if (kind === "schema") await admin`drop schema ${admin(ownSchema)} cascade`;
+      if (kind === "audit") await admin`revoke insert (actor, table_name, action) on audit_log from public`;
     }
     await migrate(appUrl, testDatabaseUrl);
   });

@@ -1,7 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { TAX_TREATMENTS } from "@haben/core";
 import { SESSION } from "./daten.ts";
 import { neuenKontaktOeffnen } from "./einrichtung.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
+import { gehe } from "./warten.ts";
 
 /**
  * Die aufgeklappte Liste (components/OptionList.tsx) liegt als Popover in der obersten Ebene, am Feld per CSS Anchor
@@ -28,7 +31,7 @@ function liste(feld: Locator) {
 }
 
 async function landImDialog(page: Page) {
-  await page.goto("/rechnungen/neu", { waitUntil: "networkidle" });
+  await gehe(page, "/rechnungen/neu");
   await neuenKontaktOeffnen(page);
   const dialog = page.getByRole("dialog", { name: "Neuen Kunden anlegen" });
   await expect(dialog).toBeVisible();
@@ -45,9 +48,8 @@ async function feldMittig(feld: Locator) {
   });
 }
 
-/** Ist der Punkt wirklich die Liste, nicht abgeschnitten oder verdeckt? */
-const trifftListe = (popover: Locator, x: number, y: number) =>
-  popover.evaluate((element, [px, py]) => element.contains(document.elementFromPoint(px!, py!)), [x, y]);
+/** Trifft der Punkt das Ziel oder ist es abgeschnitten oder verdeckt? */
+const trifft = (ziel: Locator, x: number, y: number) => ziel.evaluate((element, [px, py]) => element.contains(document.elementFromPoint(px!, py!)), [x, y]);
 
 for (const modus of ["hell", "dunkel"] as const) {
   for (const geraet of ["desktop", "handy"] as const) {
@@ -67,8 +69,8 @@ for (const modus of ["hell", "dunkel"] as const) {
       expect(p.y).toBeGreaterThanOrEqual(0);
       expect(p.y + p.height).toBeLessThanOrEqual(NIEDRIG[geraet].height);
       expect(p.y < f.y || p.y + p.height > f.y + f.height).toBe(true);
-      expect(await trifftListe(popover, p.x + p.width / 2, p.y + 3)).toBe(true);
-      expect(await trifftListe(popover, p.x + p.width / 2, p.y + p.height - 3)).toBe(true);
+      expect(await trifft(popover, p.x + p.width / 2, p.y + 3)).toBe(true);
+      expect(await trifft(popover, p.x + p.width / 2, p.y + p.height - 3)).toBe(true);
       // So hoch wie die Liste darf (min(320px, 50dvh)) oder bis kurz vor den Fensterrand (4px Rand, 2px Luft)
       const hoehe = NIEDRIG[geraet].height;
       expect(p.height >= Math.min(320, hoehe / 2) - 1 || p.y + p.height >= hoehe - 7 || p.y <= 7).toBe(true);
@@ -142,7 +144,7 @@ test("Rollt das Fenster bei offener Liste, bleibt sie offen, auch wenn das Feld 
   // So rollt Chrome bei scrollIntoView auf einem Eintrag (Playwright vor jedem Klick, Hilfsmittel): um das scroll-padding
   // von Seitenkopf und Aktionsleiste. Schlösse die Liste dabei, ginge der Klick auf den Eintrag ins Leere
   await page.setViewportSize({ width: 375, height: 600 });
-  await page.goto("/rechnungen/neu", { waitUntil: "networkidle" });
+  await gehe(page, "/rechnungen/neu");
   const feld = page.getByRole("combobox", { name: "Kunde", exact: true });
   await feld.click();
   await expect(feld).toHaveAttribute("aria-expanded", "true");
@@ -161,6 +163,44 @@ test("Rollt das Fenster bei offener Liste, bleibt sie offen, auch wenn das Feld 
   await expect(page.getByRole("dialog", { name: "Neuen Kunden anlegen" })).toBeVisible();
 });
 
+for (const eingabe of ["Maus", "Tastatur, dann Maus"] as const) {
+  test(`Umsatzsteuer am Listenrand (${eingabe}): Die Bezeichnung bleibt unter dem Zeiger und lässt sich wählen (#3321)`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await gehe(page, "/rechnungen/neu");
+    await editorAbschnittOeffnen(page, "Steuer und Währung");
+    const feld = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+    await feld.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await feld.click();
+    if (eingabe === "Tastatur, dann Maus") await feld.press("Home");
+    const name = TAX_TREATMENTS.reverse_charge.label;
+    const eintrag = page.getByRole("option", { name, exact: true });
+    // Nur die Bezeichnung ist sichtbar, die Beschreibung liegt noch unter dem Listenrand.
+    await eintrag.evaluate((element) => {
+      const liste = element.closest('[role="listbox"]')!;
+      liste.scrollTop += element.getBoundingClientRect().bottom - liste.getBoundingClientRect().bottom;
+    });
+    const beschreibung = page.locator(".combobox-option").filter({ has: eintrag }).locator(".option-list-description");
+    await expect(beschreibung).not.toBeInViewport({ ratio: 1 });
+    const r = await rahmen(eintrag);
+    const x = r.x + r.width / 2;
+    const y = r.y + r.height / 2;
+    await page.mouse.move(x, y);
+    await expect(eintrag).toHaveAttribute("aria-selected", "true");
+    // Ein Locator-Klick würde dem verschobenen Ziel folgen.
+    await page.mouse.down();
+    expect(await trifft(eintrag, x, y)).toBe(true);
+    await page.mouse.up();
+    await expect(feld).toContainText(name);
+    await expect(feld).toHaveAttribute("aria-expanded", "false");
+
+    // Beim Öffnen und mit der Tastatur soll die ganze Zeile ins Bild rollen.
+    await feld.click();
+    await expect(beschreibung).toBeInViewport({ ratio: 1 });
+    await feld.press("End");
+    await expect(page.getByRole("option").last()).toBeInViewport({ ratio: 1 });
+  });
+}
+
 // Desktop: Umsatzsteuer etwas unter der Mitte, die Liste füllt nach oben bis unter den Seitenkopf. Handy: Kunde oben auf der
 // Seite, die Liste geht nach unten über die stehende Aktionsleiste
 for (const [geraet, viewport, name, oben] of [
@@ -172,7 +212,8 @@ for (const [geraet, viewport, name, oben] of [
     // oder der Aktionsleiste liegt im scroll-padding des Fensters; rollte Chrome deshalb das Fenster, verließe das Feld am
     // Fensterrand das Bild, die Liste schlösse, und der Klick ginge ins Leere
     await page.setViewportSize(viewport);
-    await page.goto("/rechnungen/neu", { waitUntil: "networkidle" });
+    await gehe(page, "/rechnungen/neu");
+    if (name === "Umsatzsteuer") await editorAbschnittOeffnen(page, "Steuer und Währung");
     const feld = page.getByRole("combobox", { name, exact: true });
     if (oben !== null) await feld.evaluate((element, anteil) => window.scrollBy(0, element.getBoundingClientRect().top - anteil * window.innerHeight), oben);
     await feld.click();
@@ -219,6 +260,26 @@ test("Ohne Anchor Positioning: Die Messung legt die Liste neu, wenn sich die Tre
   expect(p.y).toBeGreaterThanOrEqual(0);
 });
 
+test("Auswahl in einem eben aufgeklappten Abschnitt: Der erste Klick öffnet sie, keine Zeile darunter (#3001)", async ({ page }) => {
+  // Der Inhalt gleitet nach dem Aufklappen noch auf, bis dahin liegt über der Auswahl eine der folgenden Zeilen der Karte.
+  // Playwright hält die Auswahl trotzdem für stabil, sie bewegt sich ja nicht. Der Test verlangsamt den Übergang zehnmal und
+  // klickt gleich nach editorAbschnittOeffnen mit page.mouse, ohne Playwrights Trefferprüfung: Wartet der Helfer nicht, bis
+  // der Inhalt ganz offen ist, fällt der Klick auch auf einem langsamen Runner ins Aufgleiten. Den Weg aus der CI in #3001
+  // (Trefferprüfung bestanden, Klick trotzdem verloren) stellt der Test nicht nach
+  await gehe(page, "/angebote/neu");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Animation.enable");
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+  const plan = await editorAbschnittOeffnen(page, "Zahlungsplan");
+  const auswahl = plan.getByLabel("Vorlage übernehmen", { exact: true });
+  await auswahl.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = (await auswahl.boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await expect(auswahl).toHaveAttribute("aria-expanded", "true");
+  // Trifft ein Fehlklick eine der folgenden Zeilen, klappt sie auf
+  await expect(page.locator(".card.accordion > section > details[open]")).toHaveCount(1);
+});
+
 test("Esc schließt erst die Liste, dann den Dialog; Klick daneben schließt die Liste, der Dialog bleibt", async ({ page }) => {
   await page.setViewportSize(NIEDRIG.desktop);
   const { dialog, feld } = await landImDialog(page);
@@ -255,7 +316,8 @@ for (const [geraet, viewport] of [
 ] as const) {
   test(`Auswahl am unteren Fensterrand (${geraet}): Die Liste geht nach oben auf und bleibt ganz im Fenster`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/rechnungen/neu", { waitUntil: "networkidle" });
+    await gehe(page, "/rechnungen/neu");
+    await editorAbschnittOeffnen(page, "Steuer und Währung");
     const feld = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
     // Unterkante des Felds 24px über dem Fensterrand, oder über der stehenden Aktionsleiste am Handy
     await feld.evaluate((element) => {
@@ -268,13 +330,14 @@ for (const [geraet, viewport] of [
     const [p, f] = [await rahmen(popover), await rahmen(feld)];
     expect(p.y + p.height).toBeLessThanOrEqual(f.y);
     expect(p.y).toBeGreaterThanOrEqual(0);
-    expect(await trifftListe(popover, p.x + p.width / 2, p.y + 3)).toBe(true);
+    expect(await trifft(popover, p.x + p.width / 2, p.y + 3)).toBe(true);
   });
 }
 
 test("Auswahl, die weder unten noch oben ganz passt: auf der Seite mit mehr Platz gekürzt, die Seite springt nicht", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/rechnungen/neu", { waitUntil: "networkidle" });
+  await gehe(page, "/rechnungen/neu");
+  await editorAbschnittOeffnen(page, "Steuer und Währung");
   const feld = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
   // Oberkante des Felds etwas unter der Mitte: oben mehr Platz als unten, aber weniger als die ganze Liste
   await feld.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().top - 421));

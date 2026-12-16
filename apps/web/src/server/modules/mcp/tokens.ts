@@ -39,6 +39,8 @@ export const TOKEN_SCOPES = [
   "angebote:entwuerfe",
   "auftragsbestaetigungen:lesen",
   "auftragsbestaetigungen:anlegen",
+  "lieferscheine:lesen",
+  "lieferscheine:entwuerfe",
   "belege:lesen",
   "belege:anlegen",
   "artikel:lesen",
@@ -46,6 +48,7 @@ export const TOKEN_SCOPES = [
   "leistungen:lesen",
   "leistungen:schreiben",
   "bank:importieren",
+  "uebersicht:lesen",
 ] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
@@ -64,6 +67,8 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "angebote:entwuerfe": "API: Angebote lesen, Entwürfe anlegen, ändern und löschen",
   "auftragsbestaetigungen:lesen": "API: Auftragsbestätigungen und ihre PDFs lesen",
   "auftragsbestaetigungen:anlegen": "API: Auftragsbestätigungen festschreiben und lesen",
+  "lieferscheine:lesen": "API: Lieferscheine und Entwürfe lesen",
+  "lieferscheine:entwuerfe": "API: Lieferscheine lesen, Entwürfe anlegen, ändern und löschen",
   "belege:lesen": "API: Belege lesen",
   "belege:anlegen": "API: Belege lesen und hochladen (landen als „Zu prüfen“)",
   "artikel:lesen": "API: Katalogartikel lesen",
@@ -71,6 +76,8 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "leistungen:lesen": "API: Leistungseinträge lesen",
   "leistungen:schreiben": "API: Leistungseinträge lesen, anlegen und löschen (Zeiterfassung)",
   "bank:importieren": "API: Bankumsätze in freigegebene Quellen liefern; liest keine Umsätze und bucht nichts",
+  "uebersicht:lesen":
+    "API: Stand auf einen Blick und offene Posten lesen: Summen, Fristen und einzelne offene Rechnungen und Belege mit Kunde oder Lieferant; keine einzelnen Bankumsätze",
 };
 
 /** Ein Recht schließt ein anderes mit ein: wer schreiben darf, darf auch lesen */
@@ -80,6 +87,7 @@ const IMPLIED: Partial<Record<TokenScope, TokenScope>> = {
   "rechnungen:festschreiben": "rechnungen:lesen",
   "angebote:entwuerfe": "angebote:lesen",
   "auftragsbestaetigungen:anlegen": "auftragsbestaetigungen:lesen",
+  "lieferscheine:entwuerfe": "lieferscheine:lesen",
   "belege:anlegen": "belege:lesen",
   "artikel:schreiben": "artikel:lesen",
   "leistungen:schreiben": "leistungen:lesen",

@@ -1,3 +1,4 @@
+import { sitzImInland } from "./laenderpaket.ts";
 import { TAX_RATES, type TaxRate } from "./invoice.ts";
 import type { BasisPoints } from "./money.ts";
 import type { OutgoingTaxDetails } from "./outgoing-tax.ts";
@@ -12,8 +13,14 @@ const WITHOUT_VAT = { showsVat: false, vatPayable: false, rates: ZERO_RATE } as 
 
 /**
  * Umsatzsteuerliche Behandlung einer Ausgangsrechnung (#2557). Sie bestimmt Erlöskonto, Kennzahl der Voranmeldung, die
- * Steuerkategorie der E-Rechnung und den Pflichthinweis auf der Rechnung. Der Name (`label`) steht in der Auswahl und bleibt
- * kurz, damit er am Handy nicht abgeschnitten wird; Paragrafen stehen im Hinweis unter der Auswahl (`OutgoingTaxFields.tsx`).
+ * Steuerkategorie der E-Rechnung und den Pflichthinweis auf der Rechnung. Paragrafen stehen im Hinweis unter der Auswahl
+ * (`OutgoingTaxFields.tsx`).
+ *
+ * Die Namen (#2223) folgen einem Satzbau: zuerst, was geliefert oder geleistet wird, dann die steuerliche Folge, der
+ * Fachbegriff in Klammern. `label` nennt den Ort nicht: In der Auswahl steht er in der Gruppe (Inland, EU, außerhalb der
+ * EU). `kurz` fügt den Ort vorn an, kurz vor Doppelpunkt, für Stellen, wo der Name ohne Gruppe steht: das geschlossene
+ * Feld, die Angaben von Rechnung und Angebot und der Fremdimport. Regulär hat keinen Gegenstand zu nennen, der Name gilt
+ * für jeden Umsatz im Inland.
  *
  * - `showsVat`: Die Rechnung weist Umsatzsteuer aus (Steuerzeilen, Satz je Position). Nur dann gibt es Bruttopreise; ohne
  *   Steuerausweis sind netto und brutto gleich.
@@ -27,6 +34,7 @@ const WITHOUT_VAT = { showsVat: false, vatPayable: false, rates: ZERO_RATE } as 
 export const TAX_TREATMENTS = {
   regulaer: {
     label: "Regulär (19 %, 7 % oder 0 %)",
+    kurz: "Inland: Regulär (19 %, 7 % oder 0 %)",
     category: null,
     reasonCode: null,
     note: null,
@@ -35,7 +43,8 @@ export const TAX_TREATMENTS = {
     rates: TAX_RATES,
   },
   reverse_charge: {
-    label: "EU, Reverse Charge: Dienstleistung oder Nutzungsrecht",
+    label: "Dienstleistung, Kunde schuldet die Steuer (Reverse Charge)",
+    kurz: "EU: Dienstleistung, Kunde schuldet die Steuer (Reverse Charge)",
     category: "AE",
     reasonCode: "VATEX-EU-AE",
     note: "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, Art. 196 MwStSystRL).",
@@ -46,21 +55,24 @@ export const TAX_TREATMENTS = {
   // Kz 60 (Anleitung zur UStVA 2026, Zeile 34). In der E-Rechnung Kategorie AE wie beim EU-Reverse-Charge (#1934).
   // https://www.gesetze-im-internet.de/ustg_1980/__13b.html
   bauleistung_13b: {
-    label: "Inland, Bauleistung: Kunde schuldet die Steuer",
+    label: "Bauleistung, Kunde schuldet die Steuer (Reverse Charge)",
+    kurz: "Inland: Bauleistung, Kunde schuldet die Steuer (Reverse Charge)",
     category: "AE",
     reasonCode: "VATEX-EU-AE",
     note: "Steuerschuldnerschaft des Leistungsempfängers.",
     ...WITHOUT_VAT,
   },
   drittland: {
-    label: "Nicht-EU-Ausland: Dienstleistung oder Nutzungsrecht",
+    label: "Dienstleistung, ohne deutsche Umsatzsteuer",
+    kurz: "Nicht-EU-Ausland: Dienstleistung, ohne deutsche Umsatzsteuer",
     category: "O",
     reasonCode: "VATEX-EU-O",
     note: "Im Inland nicht steuerbare Leistung (Leistungsort im Drittland).",
     ...WITHOUT_VAT,
   },
   nicht_steuerbar: {
-    label: "Nicht steuerbar: Schadensersatz/Mahnkosten",
+    label: "Schadensersatz oder Mahnkosten, nicht steuerbar",
+    kurz: "Inland: Schadensersatz oder Mahnkosten, nicht steuerbar",
     category: "O",
     reasonCode: "VATEX-EU-O",
     note: "Kein Leistungsaustausch, etwa echter Schadensersatz oder nachgewiesene Mahnkosten (Abschn. 1.3 UStAE).",
@@ -70,7 +82,8 @@ export const TAX_TREATMENTS = {
   // Nur ohne auszuweisende ausländische Umsatzsteuer; EU-B2C ist kein B2B-Reverse-Charge.
   // https://www.gesetze-im-internet.de/ustg_1980/__3a.html
   eu_sonstige: {
-    label: "Leistungsort EU: Dienstleistung oder Nutzungsrecht",
+    label: "Dienstleistung ohne Reverse Charge",
+    kurz: "EU: Dienstleistung ohne Reverse Charge",
     category: "O",
     reasonCode: "VATEX-EU-O",
     note: "Im Inland nicht steuerbare sonstige Leistung (Leistungsort im EU-Ausland).",
@@ -79,7 +92,8 @@ export const TAX_TREATMENTS = {
   // Lieferung eines Gegenstands an einen Unternehmer in einem anderen EU-Mitgliedstaat (§ 4 Nr. 1 Buchst. b, § 6a UStG):
   // Steuerkategorie K „Intra-community supply“ mit Befreiungscode VATEX-EU-IC (EN 16931, Codeliste VATEX)
   ig_lieferung: {
-    label: "Warenlieferung in die EU (innergemeinschaftliche Lieferung)",
+    label: "Ware, steuerfrei (innergemeinschaftliche Lieferung)",
+    kurz: "EU: Ware, steuerfrei (innergemeinschaftliche Lieferung)",
     category: "K",
     reasonCode: "VATEX-EU-IC",
     note: "Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b, § 6a UStG).",
@@ -88,21 +102,35 @@ export const TAX_TREATMENTS = {
   // Lieferung eines Gegenstands ins Drittland (§ 4 Nr. 1 Buchst. a, § 6 UStG): Kategorie G „Free export item, VAT not
   // charged“ mit VATEX-EU-G. Sonstige Leistungen ins Drittland sind nicht steuerbar, siehe „drittland“.
   ausfuhr: {
-    label: "Warenlieferung ins Nicht-EU-Ausland (Ausfuhrlieferung)",
+    label: "Ware, steuerfrei (Ausfuhrlieferung)",
+    kurz: "Nicht-EU-Ausland: Ware, steuerfrei (Ausfuhrlieferung)",
     category: "G",
     reasonCode: "VATEX-EU-G",
     note: "Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a, § 6 UStG).",
     ...WITHOUT_VAT,
   },
+  // § 4 Nr. 2 bis 7 UStG, etwa Lieferungen zur Ausrüstung oder Versorgung von Luftfahrzeugen (§ 8 Abs. 2): steuerfrei, der
+  // Vorsteuerabzug bleibt (§ 15 Abs. 3 Nr. 1 Buchst. a UStG). Kz 43 wie die Ausfuhr, Erlöskonto SKR03 8150 bzw. SKR04 4150,
+  // in der E-Rechnung Kategorie E mit dem Hinweis als Befreiungsgrund (#2883)
+  steuerfrei_vorsteuer: {
+    label: "Steuerfrei mit Vorsteuerabzug, z. B. für die Luftfahrt",
+    kurz: "Inland: Steuerfrei mit Vorsteuerabzug, z. B. für die Luftfahrt",
+    category: "E",
+    reasonCode: null,
+    note: "Steuerfreier Umsatz mit Vorsteuerabzug nach § 4 Nr. 2 bis 7 UStG.",
+    ...WITHOUT_VAT,
+  },
   steuerfrei: {
     label: "Steuerfreie Leistung, z. B. Heilbehandlung oder Unterricht",
+    kurz: "Inland: Steuerfreie Leistung, z. B. Heilbehandlung oder Unterricht",
     category: "E",
     reasonCode: null,
     note: "Steuerfreie Leistung nach § 4 UStG.",
     ...WITHOUT_VAT,
   },
   kleinunternehmer: {
-    label: "Kleinunternehmer: ohne Umsatzsteuer",
+    label: "Kleinunternehmer, ohne Umsatzsteuer",
+    kurz: "Inland: Kleinunternehmer, ohne Umsatzsteuer",
     category: "E",
     reasonCode: null,
     note: "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.",
@@ -111,6 +139,13 @@ export const TAX_TREATMENTS = {
 } as const;
 
 export type TaxTreatment = keyof typeof TAX_TREATMENTS;
+
+/**
+ * Steuerfreie Behandlungen, die die Voranmeldung im Zeitraum der Leistung meldet, auch bei Ist (Kz 48 bzw. 43, #1312;
+ * Anleitung zur UStVA 2026: „Anzahlungen zu steuerfreien Umsätzen …“). Beim Festschreiben bekommen ihre Rechnungen das
+ * Kennzeichen exempt_rule (Trigger invoices_exempt_rule, gleiche Liste in der Migration).
+ */
+export const STEUERFREI_NACH_LEISTUNG: readonly TaxTreatment[] = ["steuerfrei", "ausfuhr", "steuerfrei_vorsteuer"];
 
 /** Der einzige Satz, den eine Position bei dieser Behandlung haben darf; null = Auswahl je Position */
 export function fixedRate(treatment: TaxTreatment): TaxRate | null {
@@ -193,6 +228,8 @@ export function treatmentIssues(
     /** Storno oder Korrektur: übernimmt die USt-IdNr. der festgeschriebenen Rechnung, die sich nicht mehr berichtigen lässt */
     correctsInvoice?: boolean;
   },
+  /** Ländercode des Inlands (`land.inland`) */
+  inland: string,
 ): string[] {
   const issues: string[] = [];
   // Die Auswahl je Position (19, 7, 0 %) begrenzt schon das Schema der Position; hier nur der feste Satz der Behandlung
@@ -214,7 +251,7 @@ export function treatmentIssues(
       const problem = kundenUstIdSperre(treatment, buyerUstId, input.correctsInvoice);
       if (problem) issues.push(problem);
     }
-    if (country === "DE") issues.push("Reverse Charge gilt nur für Kunden im EU-Ausland");
+    if (country === inland) issues.push("Reverse Charge gilt nur für Kunden im EU-Ausland");
   }
   if (treatment === "bauleistung_13b") {
     // EN 16931 BR-AE-02: Kategorie AE braucht beim Käufer die USt-IdNr. (BT-48) oder eine Registernummer (BT-47), die Haben
@@ -241,7 +278,7 @@ export function treatmentIssues(
     }
     // Nordirland gehört für Waren weiter zum Gemeinschaftsgebiet (XI-Nummer bei Ländercode GB)
     const nordirland = country === "GB" && buyerUstId.startsWith("XI");
-    if (country && (country === "DE" || !(inEuVatArea(country) || nordirland))) {
+    if (country && (country === inland || !(inEuVatArea(country) || nordirland))) {
       issues.push("Innergemeinschaftliche Lieferung nur an Kunden in einem anderen EU-Mitgliedstaat");
     }
   }
@@ -256,13 +293,27 @@ export function treatmentIssues(
   const place = input.foreignPlace;
   const actualForeignPlace =
     place?.noForeignVat && /^[A-Z]{2}$/.test(place.country) && (!inEuVatArea(place.country) || vatTerritory(place.country, place.postalCode));
-  if (treatment === "drittland" && country === "DE" && !territory && !actualForeignPlace) {
-    issues.push("Der Kunde sitzt in Deutschland; die Leistung ist im Inland steuerbar");
+  if (treatment === "drittland" && country === inland && !territory && !actualForeignPlace) {
+    issues.push(`Der Kunde sitzt ${sitzImInland(inland)}; die Leistung ist im Inland steuerbar`);
   }
-  if (treatment === "steuerfrei" && !input.exemptionReason?.trim()) {
-    issues.push("Bei steuerfreien Umsätzen bitte die Vorschrift angeben, z. B. „Steuerfrei nach § 4 Nr. 14 UStG“");
+  const beispiel = befreiungBeispiel(treatment);
+  if (beispiel && !input.exemptionReason?.trim()) {
+    issues.push(`Bei steuerfreien Umsätzen bitte die Vorschrift angeben, z. B. „Steuerfrei nach ${beispiel}“`);
   }
   return issues;
+}
+
+/** Beispiel für den Pflichthinweis zur Befreiung; null, wo die Behandlung keinen Hinweis verlangt */
+export function befreiungBeispiel(treatment: string): string | null {
+  if (treatment === "steuerfrei") return "§ 4 Nr. 14 UStG";
+  if (treatment === "steuerfrei_vorsteuer") return "§ 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG";
+  return null;
+}
+
+/** Fehler im Editor, solange der Pflichthinweis zur Befreiung fehlt */
+export function befreiungFehlt(treatment: string, note: string): string | null {
+  const beispiel = befreiungBeispiel(treatment);
+  return beispiel && !note.trim() ? `Trag die Befreiungsvorschrift ein, etwa ${beispiel}.` : null;
 }
 
 /** § 14a UStG: Bei Reverse Charge und innergemeinschaftlicher Lieferung muss die USt-IdNr. des Leistenden auf der Rechnung stehen */

@@ -4,13 +4,14 @@ import type {
   PlanTemplate,
   FinalizedCircleRef,
   Bundesland,
+  KleinunternehmerStand,
   PriceMode,
   SkontoStufe,
   TaxTreatment,
   OutgoingTaxDetails,
   TaxBreakdown,
 } from "@haben/core";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { useAction } from "../lib/use-action.ts";
 import type { EditorLine } from "../lib/editor-lines.ts";
 import type { KIND_TITLE } from "../lib/invoice.ts";
@@ -19,6 +20,7 @@ import type { Lieferanschrift, MandateOption } from "../server/modules/stammdate
 import type { ArticleOption } from "./ArticleCombobox.tsx";
 import type { BankverbindungOption } from "./BankverbindungField.tsx";
 import type { ContactPersonOption } from "./ContactPersonField.tsx";
+import type { Aufklappen } from "./firma/EinklappAbschnitt.tsx";
 import type { TextBlockOption } from "./TextBlockField.tsx";
 
 // Typen des Editors für Rechnung und Angebot (InvoiceEditor.tsx)
@@ -59,6 +61,8 @@ export interface AbschlagOption {
   gross: number;
   rates: { rate: number; base: number; tax: number }[];
   taxTreatment: TaxTreatment;
+  /** Währung der Abschlagsrechnung; abziehen lässt sie sich nur in einer Schlussrechnung derselben Währung (#516) */
+  currency: string;
   taxDetails: OutgoingTaxDetails | null;
   exemptionReason: string;
   priceMode: PriceMode;
@@ -81,67 +85,90 @@ export type EditorInitial = Omit<DraftInput, "lines"> & {
   paymentPlanInConfirmation?: boolean;
 };
 
-/** Props von InvoiceEditor */
-export type InvoiceEditorProps = {
-  /** Vom Aufrufer, wenn er den Editor nach dem Speichern per `key` neu aufsetzt: sonst ginge die Meldung dabei verloren */
-  action?: ReturnType<typeof useAction>;
-  id: string | null;
-  kind: keyof typeof KIND_TITLE;
-  /** Beim Angebot zusätzlich Gültigkeit und Zahlungsplan; Zahlungsziel und Format spielen dort keine Rolle */
-  initial: EditorInitial;
+/**
+ * Stand des Entwurfs, den der Editor zeigt (draft-version.ts), und die laufende Änderung an den Anhängen: Speichern und
+ * Festschreiben warten auf sie, sonst schickten sie den Stand von davor. Sie liefert, ob alles gelang; sonst fehlte dem
+ * festgeschriebenen Beleg eine Datei, ohne dass es jemand merkt
+ */
+export type EntwurfsStand = { version: RefObject<string | null>; anhang: RefObject<Promise<boolean> | null> };
+
+/** Stammdaten aus editorContext, bei Rechnungen ergänzt um Nummernstand, Abschläge und Angebote. */
+type EditorKontext = {
   contacts: ContactOption[];
   /** Gestaltung aus dem Profil und das Logo; die Firmendaten fürs Blatt liest der Server */
-  seller: { logo?: string | null; design?: LetterheadDesign };
+  company: { logo?: string | null; design?: LetterheadDesign };
   sellerIssues: string[];
   /** GmbH und UG: fehlende Pflichtangaben für Geschäftsbriefe (§ 35a GmbHG); nur ein Hinweis, keine Sperre */
-  letterIssues?: string[];
-  issues: string[];
+  letterIssues: string[];
   /** Letzte vergebene Nummer je Kreis: Jahr (0 = durchlaufender Zähler), beim Kundenkreis Jahr:Kontakt (#1426) */
   numberCounters: Record<string, number>;
   /** Nummernformat aus den Einstellungen, z. B. "RE-{JJJJ}-{MM}-{NNN}" */
   numberFormat: string;
   /** Zähler läuft über den Jahreswechsel weiter (#328) */
-  numberRunning?: boolean;
+  numberRunning: boolean;
   /** Zähler kreist je Kunde (#1426): die Vorschau folgt dem Kreis des gewählten Kontakts */
-  numberPerCustomer?: boolean;
+  numberPerCustomer: boolean;
   /** Zuletzt festgeschriebene Rechnung je Kreis (#713), Schlüssel wie bei numberCounters */
   lastFinalized?: Record<string, FinalizedCircleRef>;
-  corrects: { number: string | null; issueDate: string; buyer?: { kundennummer?: string } | null } | null;
-  /** Die frühere Rechnung, deren Leistung dieser Ersatz mit demselben Bezug abrechnet. */
-  replaces?: { id: string; number: string | null } | null;
   /** Für die Fälligkeit: Feiertage im Bundesland */
   bundesland: Bundesland | null;
   kleinunternehmer: boolean;
+  /** Verlauf der Kleinunternehmerregelung, damit eine Rechnung nach dem Wechsel § 19 für frühere Leistungen wählt (#2014) */
+  kleinunternehmerStand?: KleinunternehmerStand;
   /** Artikelkatalog zum Einfügen von Positionen */
-  articles?: ArticleOption[];
+  articles: ArticleOption[];
   /** Kopf- und Fußtexte zum Einfügen */
-  textBlocks?: TextBlockOption[];
+  textBlocks: TextBlockOption[];
   /** Eigene Einheiten (#748) neben den festen */
-  units?: readonly string[];
+  units: readonly string[];
   /** Offene Abschlagsrechnungen für die Schlussrechnung */
   abschlaege?: AbschlagOption[];
   /** Festgeschriebene Angebote, für den Bezug von Abschlags- und Schlussrechnungen */
   quotes?: QuoteOption[];
   /** Tageskurs vom Finanzamt gestattet: dann mit Kursdatum */
-  tageskurs?: boolean;
-  /** Gespeicherter Kurs mit Herkunft, z. B. „1 EUR = 1,0812 USD (USt-Umrechnungskurs 09/2026)“ */
-  rateInfo?: string | null;
+  tageskurs: boolean;
   /** Skonto aus den Firmendaten, wenn der gewählte Kunde kein eigenes hat */
-  companySkonto?: SkontoStufe[];
-  /** Abschnitt für zusätzliche Anhänge (#272); nur bei einem gespeicherten Rechnungsentwurf */
-  attachments?: ReactNode;
+  companySkonto: SkontoStufe[];
   /** Vorlagen für den Zahlungsplan im Angebot, aus den Einstellungen */
-  planTemplates?: PlanTemplate[];
+  planTemplates: PlanTemplate[];
   /** Gültige Lastschriftmandate aller Kunden (#445), für die Zahlungsart der Rechnung */
-  mandates?: MandateOption[];
+  mandates: MandateOption[];
   /** Ansprechpartner aller Kunden (#424), für die Auswahl unter „Kunde“ */
-  contactPersons?: ContactPersonOption[];
+  contactPersons: ContactPersonOption[];
   /** Weitere Zahlungskonten (#1887); ohne keine Auswahl im Editor */
-  bankverbindungen?: BankverbindungOption[];
+  bankverbindungen: BankverbindungOption[];
   /** IBAN der Standard-Bankverbindung aus den Firmendaten, für die Auswahl */
-  standardIban?: string;
-  /** Korrektur einer Schlussrechnung: die übernommenen Abzüge, fest; Haben behält sie beim Speichern */
-  keptDeductions?: { description: string; quantity: number; unit: string; unitPrice: number; taxRate: 1900 | 700 | 0; deductionOf: string }[];
+  standardIban: string;
+};
+
+/** Nur ein bereits gespeicherter Entwurf hat eine Version, Prüfhinweise und gegebenenfalls Korrekturbezüge. */
+type GespeicherterEntwurf = {
+  id: string;
+  /** Stand des geladenen Entwurfs (draft-version.ts); festgeschrieben wird nur er oder der zuletzt hier gespeicherte */
+  version: string | null;
+  issues: string[];
+  corrects?: { number: string | null; issueDate: string; finalInvoiceGross?: number | null; buyer?: { kundennummer?: string } | null } | null;
+  /** Die frühere Rechnung, deren Leistung dieser Ersatz mit demselben Bezug abrechnet. */
+  replaces?: { id: string; number: string | null; leistungstag?: string } | null;
   /** Entwurf einer Korrektur: Gesamtstand je Satz von Rechnung und festgeschriebenen Korrekturen (#2079) */
   correctionBasis?: TaxBreakdown[] | null;
+};
+
+export type InvoiceEditorProps = {
+  kontext: EditorKontext;
+  entwurf?: GespeicherterEntwurf;
+  /** Vom Aufrufer, wenn er den Editor nach dem Speichern per `key` neu aufsetzt: sonst ginge die Meldung dabei verloren */
+  action?: ReturnType<typeof useAction>;
+  kind: keyof typeof KIND_TITLE;
+  /** Beim Angebot zusätzlich Gültigkeit und Zahlungsplan; Zahlungsziel und Format spielen dort keine Rolle */
+  initial: EditorInitial;
+  /** Gespeicherter Kurs mit Herkunft, z. B. „1 EUR = 1,0812 USD (USt-Umrechnungskurs 09/2026)“ */
+  rateInfo?: string | null;
+  /**
+   * Abschnitt für zusätzliche Anhänge (#272), eingeklappt: Der Editor hält den Zustand und gibt ihn mit; nur bei einem
+   * gespeicherten Entwurf. `stand`: Stand, den der Editor zeigt; Anhänge führen ihn mit (draft-version.ts)
+   */
+  attachments?: (aufklappen: Aufklappen, stand: EntwurfsStand) => ReactNode;
+  /** Nur ältere Korrekturentwürfe einer Schlussrechnung behalten ihre übernommenen Abzüge */
+  keptDeductions?: { description: string; quantity: number; unit: string; unitPrice: number; taxRate: 1900 | 700 | 0; deductionOf: string }[];
 };

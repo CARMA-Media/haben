@@ -1,19 +1,23 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { AccountingTypeDecision } from "../../../components/archiv/AccountingTypeDecision.tsx";
+import { ArchivDateivorschau } from "../../../components/archiv/ArchivDateivorschau.tsx";
 import { FileStateCard, MissingFileBanner } from "../../../components/archiv/Dateistand.tsx";
 import { LEGACY_TYPES } from "../../../components/archiv/LegacyVouchers.tsx";
+import { BuchungLinks } from "../../../components/Ledger.tsx";
 import { Optionsfelder } from "../../../components/Optionsfelder.tsx";
 import { legacySource } from "../../../lib/altbestand.ts";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
-import { getLegacyVoucher } from "../../../server/functions/archive.ts";
+import { getLegacyVoucher } from "../../../server/functions/archiv-beleg.ts";
 import styles from "../../../styles/archiv.css?url";
+import { NewTabLink } from "../../../components/NewTabLink.tsx";
 
 export const Route = createFileRoute("/_app/archiv/beleg/$id")({
   loader: ({ params }) => getLegacyVoucher({ data: { id: params.id } }),
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.voucher.number || "Beleg"} · Archiv · Haben` }],
+    meta: [{ title: tabTitel(`${loaderData?.voucher.number || "Beleg"} · Archiv`) }],
     links: [{ rel: "stylesheet", href: styles }],
   }),
   component: LegacyVoucherPage,
@@ -30,7 +34,7 @@ const PAYMENT_STATUS: Record<string, string> = {
 };
 
 function LegacyVoucherPage() {
-  const { voucher, files, dunnings, fileState } = Route.useLoaderData();
+  const { voucher, files, dunnings, fileState, buchungen } = Route.useLoaderData();
   // Die eigene Datei vor der Datei einer Vorlage, auch wenn sie erst später nachgeladen wurde
   const [selected, setSelected] = useState(files.find((f) => f.role === "pdf")?.id ?? files.find((f) => f.role === "anhang")?.id ?? files[0]?.id ?? null);
   const file = files.find((f) => f.id === selected) ?? null;
@@ -49,6 +53,13 @@ function LegacyVoucherPage() {
           </div>
           <h1>{voucher.number || voucher.contactName || "Beleg"}</h1>
         </div>
+        {file && src && (
+          <div className="actions">
+            <a className="btn archive-download" href={`${src}?download`} download>
+              {file.filename} herunterladen
+            </a>
+          </div>
+        )}
       </div>
       <div className="grid-main">
         <section className="card stack" aria-label="Datei">
@@ -88,17 +99,8 @@ function LegacyVoucherPage() {
                 bestaetigbar={fileState.canConfirmWithoutFile}
               />
             )
-          ) : file.mimeType === "application/pdf" ? (
-            <iframe className="doc-preview" src={`${src}#view=Fit`} title={`Datei ${file.filename}`} />
-          ) : file.mimeType.startsWith("image/") ? (
-            <img className="doc-image" src={src} alt={`Beleg ${file.filename}`} />
           ) : (
-            <iframe className="doc-preview" src={src} title={`Datei ${file.filename}`} sandbox="" />
-          )}
-          {file && src && (
-            <a className="btn" href={`${src}?download`} download>
-              {file.filename} herunterladen
-            </a>
+            <ArchivDateivorschau datei={file} src={src} archiv="altbeleg" />
           )}
         </section>
         <div className="stack">
@@ -145,6 +147,15 @@ function LegacyVoucherPage() {
                 {formatEuro(voucher.gross)}
                 {voucher.currency !== "EUR" ? ` (${voucher.currency})` : ""}
               </dd>
+              {/* Übernommene Buchungen, die auf diesen Beleg verweisen (#2651), wie an Rechnung und Beleg (#1855) */}
+              {buchungen.length > 0 && (
+                <>
+                  <dt>Im Journal</dt>
+                  <dd>
+                    <BuchungLinks buchungen={buchungen} />
+                  </dd>
+                </>
+              )}
             </dl>
             {voucher.categories.length > 0 && <div className="small muted">Kategorie: {voucher.categories.map((c) => c.name || c.categoryId).join(", ")}</div>}
             {/* Tags aus sevDesk, nur zum Lesen, bis Haben eigene hat (#2377) */}
@@ -206,9 +217,7 @@ function LegacyVoucherPage() {
                     {d.files[0] && (
                       <>
                         {" · "}
-                        <a href={`/api/archiv/mahnungsdatei/${d.files[0].id}`} target="_blank" rel="noreferrer">
-                          PDF
-                        </a>
+                        <NewTabLink href={`/api/archiv/mahnungsdatei/${d.files[0].id}`}>PDF</NewTabLink>
                       </>
                     )}
                   </span>

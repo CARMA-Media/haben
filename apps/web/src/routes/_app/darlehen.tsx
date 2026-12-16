@@ -1,7 +1,9 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { formatEuro, parseEuro, type DarlehenLaufzeit, type DarlehenZweck, type Darlehensgeber } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
+import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { ScrollTable } from "../../components/ScrollTable.tsx";
 import { formatDate } from "../../lib/format.ts";
@@ -15,7 +17,7 @@ import { menueGruppe } from "../../lib/menue-gruppe.ts";
 
 export const Route = createFileRoute("/_app/darlehen")({
   loader: () => getLoans(),
-  head: () => ({ meta: [{ title: "Darlehen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Darlehen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: DarlehenPage,
 });
 
@@ -187,7 +189,7 @@ function NeuesDarlehen({ data }: { data: Data }) {
             {(control) => <input {...control} className="amount" inputMode="decimal" value={restschuld} onChange={(e) => setRestschuld(e.target.value)} />}
           </Field>
           <Field label="Stichtag der Restschuld" error={pruefung.error("stichtag")}>
-            {(control) => <input {...control} type="date" disabled={restschuld.trim() === ""} value={stichtag} onChange={(e) => setStichtag(e.target.value)} />}
+            {(control) => <DatumFeld {...control} disabled={restschuld.trim() === ""} value={stichtag} onChange={setStichtag} />}
           </Field>
         </div>
         <p className="small muted" style={{ margin: 0 }}>

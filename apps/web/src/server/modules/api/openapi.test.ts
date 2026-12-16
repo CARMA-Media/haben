@@ -67,13 +67,14 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
       patch: {
         security: [{ token: ["artikel:schreiben"] }],
         requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/ArticlePatch" } } } },
-        responses: { 422: { description: "Die Einheit ist in Haben nicht bekannt" } },
+        responses: { 422: { description: "Die Einheit ist in Haben nicht bekannt oder der neue Einzelpreis liegt unter einem festen Kundenrabatt" } },
       },
     });
     expect(doc.components.schemas.ArticleCreate).toMatchObject({
       additionalProperties: false,
       required: ["description", "unit", "unitPrice", "taxRate"],
-      properties: { unitPrice: { type: "integer", maximum: 2_147_483_647 } },
+      // Bis 2^53 wie jede Cent-Spalte, nicht mehr 32 Bit (#2587)
+      properties: { unitPrice: { type: "integer", maximum: Number.MAX_SAFE_INTEGER } },
     });
     expect(doc.components.schemas.ArticlePatch).toMatchObject({ additionalProperties: false });
     expect(doc.components.schemas.ArticlePatch).not.toHaveProperty("required");
@@ -220,7 +221,7 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(get.security).toEqual([{ token: ["belege:lesen"] }]);
     expect(post).toMatchObject({ security: [{ token: ["belege:anlegen"] }] });
     const status = (doc.components.schemas.Document as { properties: Record<string, { enum?: string[]; description?: string }> }).properties.status!;
-    expect(status.enum).toEqual(["neu", "gebucht"]);
+    expect(status.enum).toEqual(["neu", "gebucht", "wartend"]);
     expect(status.description).toMatch(/Zu prüfen/);
   });
 

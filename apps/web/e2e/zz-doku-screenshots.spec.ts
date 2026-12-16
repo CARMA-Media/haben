@@ -1,10 +1,13 @@
+import { pickOption } from "./pick-option.ts";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import postgres from "postgres";
+import { testClient } from "../src/server/test-db-client.ts";
 import { day, fullPageScreenshot, USER, vorschauAnheften, YEAR } from "./daten.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { bestaetigen, dkb, kundeWaehlen, type Rechnung, rechnungFestschreiben } from "./einrichtung.ts";
 import { ericSenden, vermerkKarte } from "./elster-senden.ts";
+import { bezeichnungFeld } from "./positionen.ts";
+import { gehe, mitServerAufrufen, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
  * Die Bilder in README und Doku (docs/screenshot-*.png), aufgenommen mit den Daten, die app.spec.ts
@@ -32,7 +35,7 @@ test.beforeAll(async ({ browser }) => {
   await vorschauAnheften(page);
   await page.goto("/login");
   // Erst nach dem Hydrieren reagiert der Knopf
-  await page.waitForLoadState("networkidle");
+  await warteAufHydrierung(page);
   await page.getByRole("button", { name: "Passwort verwenden" }).click();
   await page.getByLabel("E-Mail").fill(USER.email);
   await page.getByLabel("Passwort").fill(USER.password);
@@ -45,8 +48,7 @@ test.afterAll(async () => {
 });
 
 async function go(path: string) {
-  await page.goto(path);
-  await page.waitForLoadState("networkidle");
+  await gehe(page, path);
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
 }
 
@@ -141,7 +143,6 @@ async function voranmeldungVermerken(href: string) {
 const ERKLAERUNGEN = [
   ["Anlage EÜR", "euer"],
   ["Umsatzsteuererklärung", "ust"],
-  ["Einkommensteuererklärung", "est"],
 ] as const;
 
 /** Die Jahreserklärung `titel` (etwa „Anlage EÜR 2025“) unter `href` als außerhalb von Haben abgegeben vermerken */
@@ -174,11 +175,12 @@ async function ueberfaelligeFristenErledigen() {
     else if (href.startsWith("/jahreserklaerung/")) await erklaerungVermerken(href, titel);
     else if (href.startsWith("/sv-meldeportal")) {
       await go(href);
-      await page
-        .getByRole("form", { name: /^Abgabe vermerken: Beitragsnachweis/ })
-        .getByRole("button", { name: "Im Portal abgegeben" })
-        .click();
-      await page.waitForLoadState("networkidle");
+      await mitServerAufrufen(page, () =>
+        page
+          .getByRole("form", { name: /^Abgabe vermerken: Beitragsnachweis/ })
+          .getByRole("button", { name: "Im Portal abgegeben" })
+          .click(),
+      );
     }
   }
 }
@@ -234,7 +236,7 @@ test("Daten für die Bilder ergänzen", async () => {
       .getByRole("link", { name: new RegExp(`${name}.*${gross.replace(".", "\\.")}`) })
       .first()
       .click();
-    await page.waitForLoadState("networkidle");
+    await warteAufSeite(page);
     // Erst zuordnen, wenn rechts der angeklickte Umsatz steht, nicht mehr der zuerst ausgewählte offene
     const panel = page.getByRole("complementary", { name: "Zuordnung" });
     await expect(panel.getByRole("heading", { name })).toBeVisible();
@@ -244,7 +246,7 @@ test("Daten für die Bilder ergänzen", async () => {
     const gespeichert = page.waitForResponse((response) => response.request().method() === "POST" && response.ok());
     await panel.getByRole("button", { name: "Zuordnen", exact: true }).click();
     await gespeichert;
-    await page.waitForLoadState("networkidle");
+    await warteAufSeite(page);
   }
 
   await go("/pauschalen");
@@ -253,7 +255,7 @@ test("Daten für die Bilder ergänzen", async () => {
   await homeoffice.getByLabel("Tage im Homeoffice", { exact: true }).fill("16");
   await homeoffice.getByRole("button", { name: /buchen$/ }).click();
   await expect(neu.getByRole("status")).toContainText("gebucht");
-  await neu.getByRole("radio", { name: "Fahrt", exact: true }).check();
+  await pickOption(neu.getByRole("combobox", { name: "Art der Pauschale" }), "Fahrt");
   const fahrt = neu.getByRole("form", { name: "Fahrt mit dem Privatfahrzeug" });
   await fahrt.getByLabel("Anlass und Ziel", { exact: true }).fill("Workshop Alpenblick, München");
   await fahrt.getByLabel("Kilometer einfach", { exact: true }).fill("120");
@@ -270,7 +272,7 @@ test("Daten für die Bilder ergänzen", async () => {
   await expect(cert.getByRole("button", { name: "Entfernen" })).toBeVisible();
 
   // Den Stand des Backups schreibt im Betrieb der Backup-Container (deploy/backup); hier ein Lauf von heute Nacht
-  const sql = postgres(databaseUrlFuer(), { max: 1 });
+  const sql = testClient(databaseUrlFuer(), { max: 1 });
   try {
     await sql`insert into backup_status (kind, ok, snapshot, bytes, message) values
       ('backup', true, 'a1b2c3d4', 48234496, 'Backup erfolgreich'),
@@ -283,13 +285,14 @@ test("Daten für die Bilder ergänzen", async () => {
 test("Rechnung schreiben mit Vorschau", async () => {
   await go("/rechnungen/neu");
   await kundeWaehlen(page, "Alpenblick Media AG · München");
-  await page.getByLabel("Beschreibung Position 1").fill("Konzeption und Umsetzung Kundenportal");
+  await bezeichnungFeld(page, 1).fill("Konzeption und Umsetzung Kundenportal");
   await page.getByLabel("Menge Position 1").fill("24");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("95,00");
-  await page.getByRole("button", { name: "Position hinzufügen" }).click();
-  await page.getByLabel("Beschreibung Position 2").fill("Hosting");
+  await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
+  await bezeichnungFeld(page, 2).fill("Hosting");
   await page.getByLabel("Menge Position 2").fill("1");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 2/).fill("49,00");
+  // Der Leistungszeitraum steht oben in den Rechnungsdaten (#355)
   await page.getByLabel("Leistung von").fill(`${day(-30).slice(0, 8)}01`);
   await page.getByLabel("Leistung bis").fill(day(-1));
   await expect(page.getByLabel("Vorschau der Rechnung")).toContainText("2.329,00");
@@ -307,7 +310,7 @@ test("Bankabgleich mit Vorschlag", async () => {
     .getByRole("link", { name: /Rheinpixel GmbH/ })
     .first()
     .click();
-  await page.waitForLoadState("networkidle");
+  await warteAufSeite(page);
   await expect(page.getByRole("heading", { name: "Rheinpixel GmbH" })).toBeVisible();
   await expect(page.getByText("Bester Treffer")).toBeVisible();
   await shotBeide("bank");
@@ -333,7 +336,7 @@ test("Umsatzsteuer, Auswertungen und Archiv", async () => {
   await elster.getByLabel("Zertifikats-PIN").fill("123456");
   await elster.getByRole("button", { name: "Prüfen und testweise senden" }).click();
   await expect(page.getByText(/Testübermittlung erfolgreich/)).toBeVisible();
-  await expect(page.getByRole("region", { name: /^Verlauf / })).toContainText(/Testübermittlung\s*OK/);
+  await expect(page.getByRole("region", { name: /^Verlauf / }).locator(".verlauf-zeile", { hasText: "Testübermittlung" })).toContainText("OK");
   await page.evaluate(() => window.scrollTo(0, 0));
   await shotBeide("umsatzsteuer");
   await go("/auswertungen");

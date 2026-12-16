@@ -32,6 +32,8 @@ import { OptionSheet, useSheet } from "./OptionSheet.tsx";
 export interface SelectOption {
   value: string;
   label: string;
+  /** Was das geschlossene Feld zeigt, wenn der Eintrag gewählt ist; ohne es der Name */
+  closedLabel?: string;
   /** Ein Satz unter der Bezeichnung */
   description?: ReactNode;
   /** Gesperrt mit Grund; der Eintrag bleibt ausgegraut sichtbar */
@@ -60,6 +62,8 @@ export interface SelectGroup {
  */
 export interface SelectProps {
   id?: string;
+  /** Name des Feldes, unter dem ein Fehler vom Server es findet (Editor: `fokussiere`); der Knopf schickt nichts ab */
+  name?: string;
   /** Zugänglicher Name, wenn kein `<label>` aus `Field` zum Knopf gehört */
   label?: string;
   value: string | null;
@@ -105,11 +109,17 @@ export function Select(props: SelectProps) {
     />
   );
   return (
-    <div ref={select.wrapper} className={className ? `select ${className}` : "select"} style={fieldEndStyle(icons)} onMouseMove={select.onMouseMove}>
+    <div
+      ref={select.wrapper}
+      className={className ? `select ${className}` : "select"}
+      style={fieldEndStyle(icons)}
+      onMouseMoveCapture={select.onMouseMoveCapture}
+    >
       <button
         ref={select.button}
         type="button"
         id={id}
+        name={props.name}
         role="combobox"
         aria-label={label}
         // Am Handy öffnet ein Blatt (Dialog), darin hat die Liste den Fokus
@@ -169,12 +179,11 @@ function useSelect({ id, label, value, onChange, options, groups, actions = [], 
     onAction: (key) => actions.find((action) => action.key === key)?.run(),
   });
 
-  useActiveVisible(optionList, listId, sheet);
+  const { keyboard, setKeyboard, onKeys, fromPointer } = useKeyboardMode(useSelectKeys(optionList, rows, selected));
+  useActiveVisible(optionList, listId, sheet, keyboard);
 
   // Das Blatt steht im DOM in der Hülle; einen Tipp daneben fängt es selbst
   useClickOutside(wrapper, optionList.open, () => optionList.step({ type: "cancel" }));
-
-  const { keyboard, setKeyboard, onKeys, fromPointer } = useKeyboardMode(useSelectKeys(optionList, rows, selected));
 
   return {
     listId,
@@ -187,9 +196,10 @@ function useSelect({ id, label, value, onChange, options, groups, actions = [], 
     listGroups,
     items,
     optionList,
-    display: items[selected]?.label ?? value,
+    display: items[selected]?.closedLabel ?? items[selected]?.label ?? value,
     fieldName: useFieldName(id, label, optionList.open),
-    onMouseMove: fromPointer,
+    // Vor dem Hover der Zeile in den Mausmodus wechseln, sonst rollt die erste Bewegung nach einem Tastendruck noch die Liste.
+    onMouseMoveCapture: fromPointer,
     onKeyDown: onKeys,
     onClick: (event: MouseEvent<HTMLButtonElement>) => {
       if (fromLabelClick.current) {
@@ -211,14 +221,16 @@ function useSelect({ id, label, value, onChange, options, groups, actions = [], 
 }
 
 /**
- * Der aktive Eintrag rollt in die offene Liste, wenn Tasten oder Öffnen ihn wechseln, und wenn die Liste zwischen Popover
- * und Blatt wechselt: Sie hängt dann neu und stünde oben, Enter nähme einen Eintrag, den niemand sieht
+ * Beim Öffnen, beim Wechsel zwischen Popover und Blatt und per Tastatur die ganze Zeile zeigen.
+ * Beim Überfahren würde die Bezeichnung am Listenrand unter dem Mauszeiger wegrutschen.
  */
-function useActiveVisible(optionList: { open: boolean; active: number }, listId: string, sheet: boolean) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sheet löst das Rollen neu aus, die Liste hängt nach dem Wechsel neu
+function useActiveVisible({ open, active }: { open: boolean; active: number }, listId: string, sheet: boolean, keyboard: boolean) {
+  const previousSheet = useRef<boolean | null>(null);
   useEffect(() => {
-    if (optionList.open && optionList.active >= 0) scrollRowIntoList(optionId(listId, optionList.active));
-  }, [optionList.open, optionList.active, listId, sheet]);
+    const newlyMounted = previousSheet.current !== sheet;
+    previousSheet.current = open ? sheet : null;
+    if (open && active >= 0 && (newlyMounted || keyboard)) scrollRowIntoList(optionId(listId, active));
+  }, [open, active, listId, sheet, keyboard]);
 }
 
 /** Wer zuletzt bewegt hat: Die Tastatur zeigt am aktiven Eintrag den Fokusring, die Maus nur die Tönung */
@@ -304,6 +316,7 @@ function toGroups(groups: SelectGroup[], value: string | null): OptionGroup[] {
     items: group.options.map((option) => ({
       key: option.value,
       label: option.label,
+      ...(option.closedLabel !== undefined ? { closedLabel: option.closedLabel } : {}),
       description: option.description,
       disabledReason: option.disabledReason,
       selected: option.value === value,

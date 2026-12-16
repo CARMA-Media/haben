@@ -1,8 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import { day } from "./daten.ts";
-import { CUSTOMERS, dkb, durchlaufSeite, einrichten, gehe, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
+import { CUSTOMERS, dkb, durchlaufSeite, einrichten, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
 import { datei, formularOeffnen, fremdesPdf } from "./fremdrechnung-formular.ts";
 import { waehleKategorie } from "./kategorie.ts";
+import { gehe } from "./warten.ts";
 
 /**
  * Eigener Durchlauf zu #660 mit einer Kleinunternehmer-Firma (der Wechsel geht nur ohne Buchungen im Jahr, deshalb nicht
@@ -46,7 +47,7 @@ test("Kleinunternehmer: § 19 oder Auslandsleistung mit Pflicht-Leistungsort; ü
   // Für eine Auslandsleistung sind Land und Bestätigung Pflicht (§ 19 Abs. 2 UStG zählt nur steuerbare Umsätze)
   await behandlung.selectOption("drittland");
   await expect(page.getByLabel("Land des tatsächlichen Leistungsorts")).toHaveJSProperty("required", true);
-  await expect(page.getByLabel("Ausländische Umsatzsteuer")).toHaveJSProperty("required", true);
+  await expect(page.getByLabel("Ausländische Umsatzsteuer")).toHaveAttribute("aria-required", "true");
   await behandlung.selectOption("kleinunternehmer");
   await expect(page.getByLabel("Land des tatsächlichen Leistungsorts")).toHaveCount(0);
 

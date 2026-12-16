@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { currentYear } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -14,6 +15,8 @@ import { Field } from "../../components/Field.tsx";
 import { CsvExistingArticleMode, type ExistingArticleMode } from "../../components/CsvExistingArticleMode.tsx";
 import { type Choice, type Choices, NameChoice } from "../../components/CsvNameChoice.tsx";
 import { Status, type StatusLook } from "../../components/Status.tsx";
+import { DatumFeld } from "../../components/DatumFeld.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type Kind = "kontakte" | "artikel" | "anlagen";
 type Preview = Awaited<ReturnType<typeof previewCsvImportFn>>;
@@ -32,7 +35,7 @@ export const Route = createFileRoute("/_app/csv-import")({
     quelle: z.optional(z.enum(["fastbill"])),
     stichtag: z.optional(z.iso.date()),
   }),
-  head: () => ({ meta: [{ title: "CSV-Import · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("CSV-Import") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: CsvImportPage,
 });
 
@@ -47,7 +50,7 @@ const INTRO: Record<Kind, string> = {
     "Kunden und Lieferanten aus einer Liste übernehmen, etwa aus dem Kontakt-Export von Lexware Office oder aus Excel, auch Debitoren und Kreditoren aus einem DATEV-Export (EXTF_GP_Stamm). Ohne Kundennummer vergibt Haben die nächste, wenn in den Einstellungen ein Format steht.",
   artikel: "Artikel und Leistungen mit Preis, Einheit und Steuersatz übernehmen, etwa aus „Produkte und Services“ von Lexware Office.",
   anlagen:
-    "Anlagen aus der bisherigen Buchhaltung mit dem Restbuchwert zum Stichtag übernehmen, wie unter „Anlage übernehmen“. Der Import bucht nichts; die Eröffnung bucht Haben mit der ersten AfA.",
+    "Anlagen aus der bisherigen Buchhaltung mit dem Restbuchwert zum Vortag übernehmen, wie unter „Anlage übernehmen“. Der Import bucht nichts; die Eröffnung bucht Haben mit der ersten AfA.",
 };
 
 const STATUS: Record<Preview["rows"][number]["status"], StatusLook> = {
@@ -183,7 +186,7 @@ function CsvImport({ kind, fastbill, initialCutoff }: { kind: Kind; fastbill: bo
 
   return (
     <div className="stack">
-      <form className="card stack" onSubmit={onSubmit} aria-labelledby="csv-file-heading">
+      <form noValidate className="card stack" onSubmit={nachPruefung(onSubmit)} aria-labelledby="csv-file-heading">
         <h2 id="csv-file-heading">Datei</h2>
         <div className="form-grid">
           <Field label="CSV-Datei" hint="Bis 5 MB und 5.000 Zeilen, erste Zeile mit den Spaltennamen." style={{ gridColumn: "1 / -1" }}>
@@ -209,10 +212,8 @@ function CsvImport({ kind, fastbill, initialCutoff }: { kind: Kind; fastbill: bo
             )}
           </Field>
           {kind === "anlagen" && (
-            <Field label="Übernahmestichtag" hint="In der Regel der 01.01. des ersten Jahres in Haben; Restbuchwert zum Vortag.">
-              {(control) => (
-                <input {...control} type="date" value={settings.stichtag} required onChange={(e) => changeSettings({ stichtag: e.target.value })} />
-              )}
+            <Field label="Erster Tag in Haben" hint="Ein Monatserster, in der Regel der 01.01. des ersten Jahres in Haben; Restbuchwert zum Vortag.">
+              {(control) => <DatumFeld {...control} value={settings.stichtag} required onChange={(wert) => changeSettings({ stichtag: wert })} />}
             </Field>
           )}
           {kind === "artikel" && (

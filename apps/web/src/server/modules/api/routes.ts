@@ -10,13 +10,15 @@ import { INVOICE_ATTACHMENT_ROUTES } from "./invoice-attachments.ts";
 import { INVOICE_FINALIZE_ROUTES } from "./invoice-finalize.ts";
 import { EXTERNAL_INVOICE_ROUTES } from "./fremdrechnungen.ts";
 import { ORDER_CONFIRMATION_ROUTES } from "./order-confirmations.ts";
+import { CONFIRMATION_INVOICE_ROUTES } from "./confirmation-invoice.ts";
 import { INVOICE_PDF_ROUTES, QUOTE_PDF_ROUTES } from "./pdfs.ts";
-import { createServiceEntryHandler, deleteServiceEntryHandler, getServiceEntryHandler, listServiceEntriesHandler } from "./leistungen.ts";
-import { serviceEntryQuerySchema } from "./leistungen-schemas.ts";
+import { DELIVERY_NOTE_ROUTES } from "./delivery-notes.ts";
+import { SERVICE_ENTRY_ROUTES } from "./leistungen.ts";
 import { createQuoteHandler, deleteQuoteHandler, getQuoteHandler, listQuotesHandler, updateQuoteHandler } from "./quotes.ts";
 import { quoteQuerySchema } from "./quotes-schemas.ts";
 import { QUOTE_INVOICE_ROUTES } from "./quote-invoice.ts";
 import { RECURRING_INVOICE_ROUTES } from "./recurring-invoices.ts";
+import { OVERVIEW_ROUTES } from "./uebersicht.ts";
 import { DOCUMENT_MEDIA_TYPES, documentQuerySchema } from "./belege-schemas.ts";
 import { contactQuerySchema, invoiceQuerySchema } from "./schemas.ts";
 
@@ -42,7 +44,7 @@ export interface ApiRoute {
   scope: TokenScope;
   summary: string;
   description?: string;
-  tag: "Kontakte" | "Rechnungen" | "Angebote" | "Auftragsbestätigungen" | "Belege" | "Artikel" | "Leistungen" | "Bank";
+  tag: "Kontakte" | "Rechnungen" | "Angebote" | "Auftragsbestätigungen" | "Lieferscheine" | "Belege" | "Artikel" | "Leistungen" | "Bank" | "Übersicht";
   query?: z.ZodObject;
   /** Name in requestSchemas */
   requestBody?: string;
@@ -132,6 +134,8 @@ export const API_ROUTES: ApiRoute[] = [
   ...INVOICE_ATTACHMENT_ROUTES,
   ...INVOICE_PDF_ROUTES,
   ...ORDER_CONFIRMATION_ROUTES,
+  ...CONFIRMATION_INVOICE_ROUTES,
+  ...DELIVERY_NOTE_ROUTES,
   {
     method: "GET",
     path: "/rechnungen/{id}",
@@ -316,55 +320,10 @@ export const API_ROUTES: ApiRoute[] = [
     description: "Nur die genannten Felder ändern sich. Ein leeres Objekt gibt den Artikel zurück.",
     requestBody: "ArticlePatch",
     responses: { 200: { schema: "Article", description: "Der Artikel nach der Änderung" } },
-    errors: { 422: "Die Einheit ist in Haben nicht bekannt" },
+    errors: { 422: "Die Einheit ist in Haben nicht bekannt oder der neue Einzelpreis liegt unter einem festen Kundenrabatt" },
     handler: updateArticleHandler,
   },
-  {
-    method: "GET",
-    path: "/leistungen",
-    scope: "leistungen:lesen",
-    tag: "Leistungen",
-    summary: "Leistungseinträge auflisten",
-    description: "Die neuesten Arbeitstage zuerst; mit contactId, from und to eingrenzen.",
-    query: serviceEntryQuerySchema,
-    responses: { 200: { schema: "ServiceEntryList", description: "Eine Seite Einträge" } },
-    handler: listServiceEntriesHandler,
-  },
-  {
-    method: "POST",
-    path: "/leistungen",
-    scope: "leistungen:schreiben",
-    tag: "Leistungen",
-    summary: "Leistungseintrag anlegen",
-    description:
-      "Legt einen Zeiteintrag für einen Kunden an. Der Stundensatz kommt vom Kunden, wenn der Aufruf keinen mitbringt, und bleibt als Kopie am Eintrag. " +
-      "Mit source und externalId (z. B. kimai und die Nummer der Zeile) idempotent: Gibt es die Kennung schon, wird der Eintrag aktualisiert und mit 200 zurückgegeben, statt zu verdoppeln.",
-    requestBody: "ServiceEntryCreate",
-    responses: {
-      201: { schema: "ServiceEntry", description: "Angelegt; Location zeigt auf den Eintrag" },
-      200: { schema: "ServiceEntry", description: "Diese Kennung gab es schon; der Eintrag ist aktualisiert" },
-    },
-    errors: { 422: "Den Kontakt gibt es nicht, er ist kein Kunde oder er ist archiviert" },
-    handler: createServiceEntryHandler,
-  },
-  {
-    method: "GET",
-    path: "/leistungen/{id}",
-    scope: "leistungen:lesen",
-    tag: "Leistungen",
-    summary: "Leistungseintrag lesen",
-    responses: { 200: { schema: "ServiceEntry", description: "Der Eintrag" } },
-    handler: getServiceEntryHandler,
-  },
-  {
-    method: "DELETE",
-    path: "/leistungen/{id}",
-    scope: "leistungen:schreiben",
-    tag: "Leistungen",
-    summary: "Leistungseintrag löschen",
-    responses: { 204: { schema: null, description: "Gelöscht" } },
-    handler: deleteServiceEntryHandler,
-  },
+  ...SERVICE_ENTRY_ROUTES,
   {
     method: "GET",
     path: "/bankquellen",
@@ -395,4 +354,5 @@ export const API_ROUTES: ApiRoute[] = [
     },
     handler: createBankImportHandler,
   },
+  ...OVERVIEW_ROUTES,
 ];

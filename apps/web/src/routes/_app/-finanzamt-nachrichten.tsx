@@ -1,18 +1,21 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type ReactNode } from "react";
-import { ElsterSubmit } from "../../components/ElsterSubmit.tsx";
-import { elsterNotice, finanzamtFakten, type ElsterKind } from "../../lib/elster.ts";
+import { Fragment, useState, type ReactNode } from "react";
 import type { ConfirmFact } from "../../components/ConfirmDialog.tsx";
+import { ElsterSubmit, type SendeBestaetigung } from "../../components/ElsterSubmit.tsx";
+import { elsterNotice, finanzamtFakten, type ElsterKind } from "../../lib/elster.ts";
 import { PURPOSE_SHORT } from "../../lib/kontozweck.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { sendFinanzamtBankChange, sendFinanzamtMessage } from "../../server/functions/finanzamt.ts";
 import { Field } from "../../components/Field.tsx";
+import { Icon } from "../../components/Icon.tsx";
 import { type Data, type SendResult, TOPIC_LABEL } from "./-finanzamt-daten.ts";
+import { useElsterAuftrag } from "../../lib/use-elster-auftrag.ts";
 
 /** Freie Nachricht mit Betreff (SonstigeNachrichten) */
 export function MessageForm({ data }: { data: Data }) {
   const send = useServerFn(sendFinanzamtMessage);
+  const abwarten = useElsterAuftrag();
   const [betreff, setBetreff] = useState("");
   const [text, setText] = useState("");
   const ready = data.issues.length === 0 && betreff.trim() !== "" && text.trim() !== "";
@@ -21,11 +24,13 @@ export function MessageForm({ data }: { data: Data }) {
     <SendPanel
       data={data}
       ready={ready}
-      confirmTitle="Nachricht an das Finanzamt senden?"
-      confirmText="Die Nachricht geht an das Finanzamt."
-      confirmFacts={[...finanzamtFakten(data.company.finanzamt, data.company.steuernummer), { label: "Betreff", value: betreff }]}
+      bestaetigung={{
+        titel: "Nachricht an das Finanzamt senden?",
+        text: "Die Nachricht geht an das Finanzamt.",
+        fakten: [...finanzamtFakten(data.company.finanzamt, data.company.steuernummer), { label: "Betreff", value: betreff }],
+      }}
       footer="Die Antwort des Finanzamts kommt als Brief oder in dein ELSTER-Postfach. Die PIN wird nicht gespeichert."
-      send={(kind, pin) => send({ data: { topic: "nachricht", betreff, text, figures: null, kind, pin } })}
+      send={(kind, pin) => abwarten(send({ data: { topic: "nachricht", betreff, text, figures: null, kind, pin } }))}
     >
       <section className="card" aria-label={TOPIC_LABEL.nachricht}>
         <h2>Nachricht an das Finanzamt</h2>
@@ -55,6 +60,7 @@ export function AnFinanzamt({ data }: { data: Data }) {
 
 export function BankChangeForm({ data }: { data: Data }) {
   const send = useServerFn(sendFinanzamtBankChange);
+  const abwarten = useElsterAuftrag();
   // Vorbelegung: das Konto mit dem Zweck "steuer", sonst die IBAN aus den Firmendaten.
   const vorbelegt = data.taxAccount?.iban ?? data.company.iban ?? "";
   // Welches gepflegte Konto ist vorbelegt? Vergleich ohne Leerzeichen und Gross-/Kleinschreibung,
@@ -73,23 +79,25 @@ export function BankChangeForm({ data }: { data: Data }) {
     <SendPanel
       data={data}
       ready={ready}
-      confirmTitle="Bankverbindung an das Finanzamt senden?"
-      confirmText="Das Finanzamt nutzt danach dieses Konto für alle Steuerarten."
-      confirmFacts={[
-        ...finanzamtFakten(data.company.finanzamt, data.company.steuernummer),
-        ...(data.person ? [{ label: "Kontoinhaber", value: `${data.person.vorname} ${data.person.name}` }] : []),
-        ...(gewaehltesKonto
-          ? [
-              {
-                label: "Konto",
-                value: `${gewaehltesKonto.name} (${PURPOSE_SHORT[gewaehltesKonto.zweck]})`,
-              },
-            ]
-          : []),
-        { label: "IBAN", value: compact, strong: true },
-      ]}
+      bestaetigung={{
+        titel: "Bankverbindung an das Finanzamt senden?",
+        text: "Das Finanzamt nutzt danach dieses Konto für alle Steuerarten.",
+        fakten: [
+          ...finanzamtFakten(data.company.finanzamt, data.company.steuernummer),
+          ...(data.person ? [{ label: "Kontoinhaber", value: `${data.person.vorname} ${data.person.name}` }] : []),
+          ...(gewaehltesKonto
+            ? [
+                {
+                  label: "Konto",
+                  value: `${gewaehltesKonto.name} (${PURPOSE_SHORT[gewaehltesKonto.zweck]})`,
+                },
+              ]
+            : []),
+          { label: "IBAN", value: compact, strong: true },
+        ],
+      }}
       footer="Gilt für Erstattungen und, falls du eine Lastschrift erteilt hast, für den Einzug. Die PIN wird nicht gespeichert."
-      send={(kind, pin) => send({ data: { iban: compact, kind, pin } })}
+      send={(kind, pin) => abwarten(send({ data: { iban: compact, kind, pin } }))}
     >
       <section className="card" aria-label={TOPIC_LABEL.bankverbindung}>
         <h2>Bankverbindung beim Finanzamt ändern</h2>
@@ -99,7 +107,18 @@ export function BankChangeForm({ data }: { data: Data }) {
         </p>
         {data.bankIssues.length > 0 && (
           <div className="banner" role="status">
-            Es fehlt noch: {data.bankIssues.join(", ")}. <Link to="/einstellungen">In den Einstellungen ergänzen</Link>
+            <Icon name="alert" />
+            <span>
+              {data.bankIssues.map((issue, i) => (
+                <Fragment key={issue.text}>
+                  {i > 0 && " "}
+                  {issue.text}{" "}
+                  <Link to="/einstellungen" search={{ bereich: issue.bereich }}>
+                    {issue.bereich === "firma" ? "Zu den Firmendaten" : "Zu den persönlichen Angaben"}
+                  </Link>
+                </Fragment>
+              ))}
+            </span>
           </div>
         )}
         {data.konten.length > 0 && (
@@ -158,7 +177,6 @@ export function BankChangeForm({ data }: { data: Data }) {
                 spellCheck={false}
                 autoCapitalize="off"
                 placeholder="DE.."
-                aria-invalid={frei.trim() !== "" && !plausible}
               />
             )}
           </Field>
@@ -172,18 +190,14 @@ export function BankChangeForm({ data }: { data: Data }) {
 export function SendPanel({
   data,
   ready,
-  confirmTitle,
-  confirmText,
-  confirmFacts,
+  bestaetigung,
   footer,
   send,
   children,
 }: {
   data: Data;
   ready: boolean;
-  confirmTitle: string;
-  confirmText: string;
-  confirmFacts: readonly ConfirmFact[];
+  bestaetigung: SendeBestaetigung & { fakten: readonly ConfirmFact[] };
   footer: string;
   send: (kind: ElsterKind, pin?: string) => Promise<SendResult>;
   children: ReactNode;
@@ -199,9 +213,7 @@ export function SendPanel({
         ready={ready}
         busy={busy}
         notice={notice}
-        confirmTitle={confirmTitle}
-        confirmText={confirmText}
-        confirmFacts={confirmFacts}
+        bestaetigung={bestaetigung}
         footer={footer}
         onSubmit={(kind, pin) =>
           run(async () => {

@@ -2,7 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
 import { enterFreeText, kundeWaehlen } from "./einrichtung.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { ziehen } from "./kopfzeile.ts";
+import { bezeichnungFeld } from "./positionen.ts";
+import { gehe } from "./warten.ts";
 
 /**
  * Der einheitliche Bestätigungsdialog (ConfirmDialog, #404), am Festschreiben im Rechnungsentwurf: Geschrieben wird
@@ -12,9 +15,9 @@ import { ziehen } from "./kopfzeile.ts";
 test.use({ storageState: SESSION });
 
 async function neuerEntwurf(page: Page) {
-  await page.goto("/rechnungen/neu", { waitUntil: "networkidle" });
+  await gehe(page, "/rechnungen/neu");
   await kundeWaehlen(page);
-  await enterFreeText(page.getByLabel("Beschreibung Position 1", { exact: true }), "Beratung");
+  await enterFreeText(bezeichnungFeld(page, 1), "Beratung");
   await page.getByLabel("Menge Position 1").fill("1");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("100");
   const bereich = (page.viewportSize()?.width ?? 1280) <= 860 ? ".main > .action-bar" : ".main > .page-head";
@@ -49,7 +52,8 @@ test("Festschreiben nennt Nummer, Kunde und Betrag über den Folgen", async ({ p
 
 test("Eine Rechnung in Fremdwährung nennt den Betrag in dieser Währung, nicht in Euro", async ({ page }) => {
   const ausloeser = await neuerEntwurf(page);
-  await page.getByLabel("Währung").fill("USD");
+  await editorAbschnittOeffnen(page, "Steuer und Währung");
+  await page.getByLabel("Währung", { exact: true }).fill("USD");
   await page.getByLabel(/^Kurs: 1 EUR/).fill("1,1");
   await ausloeser.click();
   await expect(rueckfrage(page).locator("dd").last()).toHaveText(/^119,00 USD$/);

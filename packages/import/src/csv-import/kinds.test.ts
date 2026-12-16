@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ARTICLE_FIELDS, articleCandidates } from "./articles.ts";
 import { ASSET_FIELDS, assetCandidates } from "./assets.ts";
-import { CONTACT_FIELDS, contactCandidates } from "./contacts.ts";
+import { CONTACT_FIELDS, contactCandidates, ustIdImportProblem } from "./contacts.ts";
 import { type ImportField, suggestMapping } from "./mapping.ts";
 import { planCounts, planRows } from "./plan.ts";
 import { readCsvTable } from "./read.ts";
@@ -157,6 +157,11 @@ describe("Kontakte", () => {
     expect(rows[2]!.errors).toEqual(["Name fehlt (Firma oder Vor- und Nachname)"]);
     expect(rows[3]!.errors).toEqual([expect.stringMatching(/^Firma: beginnt mit „=“/)]);
     expect(rows[4]!.errors).toEqual([expect.stringMatching(/^Ort: beginnt mit „=“/)]);
+  });
+
+  it("nennt bei einer deutschen USt-IdNr. mit 0 nach DE den Grund statt der Prüfziffer", () => {
+    // DE012345679 hätte nach MOD 11,10 eine passende Prüfziffer, die 0 vergibt das BZSt aber nicht
+    expect(ustIdImportProblem("DE012345679")).toBe("USt-IdNr.: „DE012345679“ hat nach DE eine 0, die vergibt das BZSt nicht");
   });
 
   it("lehnt eine Zeile mit mehr Werten als Spalten ab: ein Trennzeichen ohne Anführungszeichen verschiebt die Werte", () => {
@@ -351,7 +356,7 @@ describe("Anlagen", () => {
   };
   const HEAD = "Bezeichnung;Art;Abschreibung;Anschaffungsdatum;Anschaffungskosten;Nutzungsdauer;Restbuchwert;bisherige AfA";
 
-  it("übernimmt eine Anlage mit Restbuchwert zum Stichtag, wie „Anlage übernehmen“", () => {
+  it("übernimmt eine Anlage mit Restbuchwert zum Vortag, wie „Anlage übernehmen“", () => {
     const [row] = assets(`${HEAD}\nPkw;Fahrzeug;linear;15.03.2024;36.000,00;6;25.000,00;\n`);
     expect(row!.errors).toEqual([]);
     expect(row!.value).toEqual({
@@ -436,9 +441,9 @@ describe("Anlagen", () => {
       ].join("\n"),
     );
     expect(rows.map((r) => r.errors)).toEqual([
-      ["Angeschafft am oder nach dem Stichtag: keine Übernahme, sondern als Beleg mit der Kategorie Anlagegut buchen"],
+      ["Angeschafft am oder nach dem ersten Tag in Haben: keine Übernahme, sondern als Beleg mit der Kategorie Anlagegut buchen"],
       ["Im Anschaffungsjahr voll abgeschrieben; der Restbuchwert muss 0 sein"],
-      ["Nutzungsdauer am Stichtag abgelaufen; der Restbuchwert muss 0 sein"],
+      ["Nutzungsdauer am ersten Tag in Haben abgelaufen; der Restbuchwert muss 0 sein"],
       ["Im Anschaffungsjahr voll abgeschrieben; der Restbuchwert muss 0 sein"],
       ["Sammelposten nach fünf Jahren aufgelöst; der Restbuchwert muss 0 sein"],
       ["Restbuchwert muss zwischen 0 und den Anschaffungskosten liegen"],

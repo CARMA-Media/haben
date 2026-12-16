@@ -1,12 +1,13 @@
-import { isKapitalgesellschaft, rechtsformBuchungsgleich } from "@haben/core";
-import { and, count, eq, gte, lt, sql } from "drizzle-orm";
-import { listAssets } from "../buchhaltung/index.ts";
+import { compactIban, ibanProblem, gewinnermittlungImJahr, rechtsformBuchungsgleich, regelbesteuerungAbNach } from "@haben/core";
+import { and, count, eq, gte, lt, ne, sql } from "drizzle-orm";
+import { offeneAfa } from "../buchhaltung/index.ts";
 import { listInvoices } from "../rechnungen/index.ts";
 import { bankverbindungNachIban, loadBankverbindung, loadCompany, offeneFragenErledigt, type Company, type CompanyInput } from "../stammdaten/index.ts";
 import { wartendeVorsteuer } from "../umsatzsteuer/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
+import { regelbesteuerungAbProblem } from "./regelbesteuerung-ab.ts";
 
 /** Warum sich Kontenrahmen, Versteuerung, Kleinunternehmer oder Rechtsform gerade nicht ändern lassen; null = frei */
 export interface SettingsLocks {
@@ -23,18 +24,19 @@ async function openInvoiceCount(today: string, q: Db | Tx): Promise<number> {
   return (await listInvoices(today, undefined, q)).filter((i) => i.status === "final" && i.open !== 0).length;
 }
 
-/** Was im Vorjahr noch zu buchen ist: AfA bzw. Privatnutzung der Anlagen und Belege mit Datum im Vorjahr */
+/** Was im Vorjahr noch zu buchen ist: AfA bzw. Privatnutzung der Anlagen und Fahrzeuge und Belege mit Datum im Vorjahr */
 async function previousYearOpen(year: number, q: Db | Tx): Promise<string[]> {
-  const pendingAssets = (await listAssets(year - 1, q)).filter((a) => a.pending).length;
+  const { anlagen: pendingAssets, fahrzeuge } = await offeneAfa(year - 1, q);
   const [documents] = await q
     .select({ n: count() })
     .from(schema.documents)
     .where(
-      and(eq(schema.documents.status, "neu"), gte(schema.documents.documentDate, `${year - 1}-01-01`), lt(schema.documents.documentDate, `${year}-01-01`)),
+      and(ne(schema.documents.status, "gebucht"), gte(schema.documents.documentDate, `${year - 1}-01-01`), lt(schema.documents.documentDate, `${year}-01-01`)),
     );
   const unbooked = documents?.n ?? 0;
   return [
     pendingAssets > 0 && `AfA für ${pendingAssets === 1 ? "eine Anlage" : `${pendingAssets} Anlagen`}`,
+    fahrzeuge > 0 && `Privatnutzung für ${fahrzeuge === 1 ? "ein Fahrzeug" : `${fahrzeuge} Fahrzeuge`}`,
     unbooked > 0 && `${unbooked === 1 ? "ein Beleg" : `${unbooked} Belege`}`,
   ].filter((text): text is string => Boolean(text));
 }
@@ -61,7 +63,10 @@ export async function settingsLocks(today: string, q: Db | Tx = db): Promise<Set
     .from(schema.invoices)
     .where(and(eq(schema.invoices.status, "final"), eq(schema.invoices.advanceAccounting, "deferred")))
     .limit(1);
-  const [firma] = await q.select({ rechtsform: schema.company.rechtsform }).from(schema.company).where(eq(schema.company.id, 1));
+  const [firma] = await q
+    .select({ rechtsform: schema.company.rechtsform, bilanzAbJahr: schema.company.bilanzAbJahr, bilanzEinstieg: schema.company.bilanzEinstieg })
+    .from(schema.company)
+    .where(eq(schema.company.id, 1));
   const previousOpen = booked ? [] : await previousYearOpen(year, q);
   const openInvoices = await openInvoiceCount(today, q);
   const yearLock = booked
@@ -71,8 +76,8 @@ export async function settingsLocks(today: string, q: Db | Tx = db): Promise<Set
       : null;
   // GmbH und UG tragen Bestandskonten vor; im neuen Kontenrahmen kämen die Vorträge nicht an (drizzle/0101)
   const kapgLock =
-    anyEntry && firma && isKapitalgesellschaft(firma.rechtsform)
-      ? "Bei GmbH und UG ist der Kontenrahmen ab der ersten Buchung fest: Die Vorträge der Bestandskonten stehen im bisherigen Kontenrahmen. Einen Wechsel stellt die Steuerberatung mit neuer Eröffnungsbilanz um."
+    anyEntry && firma && gewinnermittlungImJahr(firma, year) === "bilanz"
+      ? "Bei Bilanzierung ist der Kontenrahmen ab der ersten Buchung fest: Die Vorträge der Bestandskonten stehen im bisherigen Kontenrahmen. Einen Wechsel stellt die Steuerberatung mit neuer Eröffnungsbilanz um."
       : null;
   return {
     kontenrahmen: kapgLock ?? yearLock,
@@ -142,7 +147,12 @@ export async function saveCompany(actor: string, input: CompanyInput, today: str
  * `bewusst: false` nur dort, wo die Firmendaten in der alten Instanz nie bewusst gespeichert waren: Dann bleiben
  * Zeitpunkt und offene Fragen, wie sie sind, und Haben trägt keine Bestätigung ein, die niemand gegeben hat.
  */
-export async function saveCompanyIn(tx: Tx, input: CompanyInput, today: string, { bewusst = true }: { bewusst?: boolean } = {}): Promise<void> {
+export async function saveCompanyIn(
+  tx: Tx,
+  input: CompanyInput,
+  today: string,
+  { bewusst = true, altbestand = false }: { bewusst?: boolean; altbestand?: boolean } = {},
+): Promise<void> {
   if (input.foundedOn && input.foundedOn > today) {
     throw new UserError("Das Gründungsdatum darf nicht in der Zukunft liegen.");
   }
@@ -153,12 +163,24 @@ export async function saveCompanyIn(tx: Tx, input: CompanyInput, today: string, 
     throw new UserError(`Diese IBAN steht schon als weiteres Zahlungskonto „${weiteres.bezeichnung}“; lösche es dort zuerst.`, { felder: ["iban"] });
   }
   const [current] = await tx.select().from(schema.company).where(eq(schema.company.id, 1)).for("update");
+  // IBAN wie beim Zahlungskonto prüfen (ISO 13616, Prüfziffer): Eine alte ungültige blockt nur, wenn jemand sie neu
+  // eintippt (wie die PLZ am Kontakt, #914). `altbestand` steht bei der Übernahme (#488): Alte Instanzen haben die
+  // Prüfziffer nie geprüft, und gegen den Stand der neuen Instanz ist der Wert immer „neu“ — dort prüft companySchema
+  // nur die Form, so wie es alte Instanzen immer schon getan hat.
+  if (!altbestand && compactIban(current!.iban) !== compactIban(input.iban)) {
+    const problem = ibanProblem(input.iban);
+    if (problem) throw new UserError(problem, { felder: ["iban"] });
+  }
   const locked = lockedChange(current!, input, await settingsLocks(today, tx));
   if (locked) throw new UserError(locked);
+  const regelbesteuerungAb = regelbesteuerungAbNach(current!, input);
+  const problem = await regelbesteuerungAbProblem(tx, current!, regelbesteuerungAb, today);
+  if (problem) throw new UserError(problem, { felder: ["regelbesteuerungAb"] });
   await tx
     .update(schema.company)
     .set({
       ...input,
+      regelbesteuerungAb,
       dunning: keptBaseRateState(current!, input),
       ...(bewusst ? { companySavedAt: sql`clock_timestamp()` } : {}),
       updatedAt: new Date(),

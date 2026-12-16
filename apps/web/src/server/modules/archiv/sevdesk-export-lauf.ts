@@ -1,6 +1,7 @@
 import { archiveVoucherOf, type SevExportStack, type SevExportVoucher } from "@haben/import";
 import { eq, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "../../db/index.ts";
+import { progressSaver } from "./umzug-lauf.ts";
 import { UserError } from "../../errors.ts";
 import type { LexofficeImportProgress, SevdeskExportProgress } from "../../db/schema.ts";
 import { sha256Of, sniff, storeFile } from "../../storage.ts";
@@ -36,12 +37,7 @@ export async function runSevdeskExportImport(
   progress: LexofficeImportProgress,
   cancelled: () => boolean,
 ) {
-  let lastSave = 0;
-  const save = async (force = false) => {
-    if (!force && Date.now() - lastSave < 1000) return;
-    lastSave = Date.now();
-    await tx.update(schema.lexofficeImports).set({ progress, updatedAt: new Date() }).where(eq(schema.lexofficeImports.id, importId));
-  };
+  const save = progressSaver(tx, importId, progress);
   const result = progress.sevdeskExport!;
   const year = result.years[0] ?? (Number(upload.export.stacks[0]?.stack.header.dateFrom?.slice(0, 4)) || null);
 
@@ -112,7 +108,7 @@ async function ergaenzeApiDateien(
   Object.assign(result, sevdeskExportHinweise(exp.hints, hinweise), { ergaenzteApiDateien: 0 });
   for (const { voucherId, verweis, file } of bilder) {
     if (cancelled()) throw new Error("Abgebrochen.");
-    const sha256 = await storeFile(file.bytes);
+    const sha256 = await storeFile(file.bytes, tx);
     if (!(await appendBelegbild(tx, voucherId, file, sha256, "datev-export"))) continue;
     await recordFileState(
       tx,
@@ -150,7 +146,7 @@ async function storeZip(tx: Tx, importId: string, upload: StagedSevdeskExport, y
   const sha256 = sha256Of(upload.bytes);
   const known = await existingFile(sha256);
   if (known) return known;
-  await storeFile(upload.bytes);
+  await storeFile(upload.bytes, tx);
   const [row] = await tx
     .insert(schema.archiveFiles)
     .values({
@@ -190,7 +186,7 @@ async function storeStack(
     .where(datevStackOverlap(from, to, nebenstapelVon))
     .limit(1);
   if (overlap) return { id: null, neu: false };
-  await storeFile(bytes);
+  await storeFile(bytes, tx);
   const [row] = await tx
     .insert(schema.archiveFiles)
     .values({
@@ -259,7 +255,7 @@ async function storeVoucher(
   file: { fileName: string; bytes: Uint8Array } | null,
   zipFileId: string,
 ): Promise<{ created: boolean; fileAdded: boolean }> {
-  const sha256 = file ? await storeFile(file.bytes) : null;
+  const sha256 = file ? await storeFile(file.bytes, tx) : null;
   let [row] = await tx
     .select({ id: schema.lexofficeVouchers.id })
     .from(schema.lexofficeVouchers)

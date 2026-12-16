@@ -19,7 +19,7 @@ const SCHRIFT = testschrift();
 const PNG = new Uint8Array(readFileSync(new URL("../../../../public/icon-192.png", import.meta.url)));
 const PDF = new TextEncoder().encode("%PDF-1.7\nAllgemeine Geschäftsbedingungen\n%%EOF\n");
 const HEUTE = "2026-12-20";
-const ERIKA = { idnr: "65929970489", anrede: "Frau", vorname: "Erika", name: "Mustermann", geburtsdatum: "1980-05-17", religion: "11", beruf: "Designerin" };
+const ERIKA = { idnr: "65929970489", anrede: "Frau", vorname: "Erika", name: "Mustermann", geburtsdatum: "1980-05-17" };
 const actor = "inhaber-neu";
 
 /** Die JSON aus dem ZIP, wie der Import sie liest */
@@ -106,7 +106,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       sql,
     )`truncate company, einrichtung, bankverbindungen, contacts, contact_persons, text_blocks, articles, units, own_accounts, beleg_layouts, letterhead_profiles,
       company_logo, letterhead_background, custom_fonts, quote_default_attachments, custom_pages, procedure_details, invoice_number_counters, quote_number_counters,
-      mail_settings cascade`;
+      mail_settings, audit_log, audit_chain cascade`;
 
   beforeEach(async () => {
     await neuBeginnen();
@@ -124,7 +124,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     // Weitere Zahlungskonten (#1887): eins als bevorzugtes des Kunden, eins ohne Kontakt
     await sql`insert into bankverbindungen(id, bezeichnung, iban, bank) values (${NORD}, 'Objekt Nord', 'DE02120300000000202051', 'Deutsche Kreditbank')`;
     await sql`insert into bankverbindungen(bezeichnung, iban) values ('Rücklage', 'DE75512108001245126199')`;
-    await sql`insert into contacts(id, kundennummer, name, adresszusatz, ort, email, debitor_nr, lexoffice_id, bankverbindung_id, lieferanschriften) values (${KUNDE}, 'K-0041', 'Nordwerk GmbH', 'Abteilung Einkauf', 'Hamburg', 'einkauf@nordwerk.example', 10041, 'lx-41', ${NORD}, ${JSON.stringify([LAGER])}::jsonb)`;
+    await sql`insert into contacts(id, kundennummer, name, adresszusatz, ort, email, kommunikation, debitor_nr, lexoffice_id, bankverbindung_id, lieferanschriften) values (${KUNDE}, 'K-0041', 'Nordwerk GmbH', 'Abteilung Einkauf', 'Hamburg', 'einkauf@nordwerk.example', '[{"art":"email","zweck":"allgemein","wert":"einkauf@nordwerk.example"}]'::jsonb, 10041, 'lx-41', ${NORD}, ${JSON.stringify([LAGER])}::jsonb)`;
     await sql`insert into contacts(id, is_customer, is_supplier, name, archived_at) values (${LIEFERANT}, false, true, 'Altlieferant KG', now())`;
     await sql`insert into contact_persons(contact_id, name, funktion, created_by) values (${KUNDE}, 'Jana Peters', 'Einkauf', 'test-user')`;
     await sql`insert into text_blocks(name, kind, text, contact_id) values ('Rahmenvertrag', 'kopf', 'Gemäß Rahmenvertrag RV-17 berechnen wir:', ${KUNDE})`;
@@ -141,7 +141,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       values ('Testschrift A', 'Regular', 'Haus schrift.ttf', ${Buffer.from(SCHRIFT)}, 'x', false)`;
     const sha256 = await storage.storeFile(PDF);
     await sql`insert into quote_default_attachments(filename, mime_type, sha256, size) values ('AGB.pdf', 'application/pdf', ${sha256}, ${PDF.length})`;
-    await sql`insert into custom_pages(name, url) values ('Wiki', 'https://wiki.example.org/')`;
+    await sql`insert into custom_pages(name, url, position, open_mode) values ('Wiki', 'https://wiki.example.org/', 'before', 'same_tab')`;
     await sql`insert into procedure_details(id, verantwortlich) values (1, 'Erika Mustermann')`;
     await mailEinrichten();
     await sql`update mail_settings set from_name = 'Muster Design', reply_to = 'antworten@muster.example', templates = ${JSON.stringify({ "rechnung:de": { subject: "Rechnung {nummer}", body: "Hallo" } })}::jsonb`;
@@ -186,8 +186,8 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       nav_color: "#1D4ED8",
       archive_search: false,
       mcp_enabled: false,
-      // bigint liest der rohe Client als Text
-      mindestbestand: "500000",
+      // bigint liest die Testverbindung als Zahl, wie Drizzle in der App (#2587)
+      mindestbestand: 500_000,
       liquiditaet_lohn: false,
     });
     expect(firma!.firmendaten_gespeichert_at).not.toBeNull();
@@ -198,7 +198,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       "Leipzig",
     ]);
     expect([firma!.zahlungssatz, firma!.schlusssatz_angebot]).toEqual(["Bitte zahle bis {faellig}.", "Gilt bis {gueltig}."]);
-    expect((await sql`select ausgeblendete_bereiche from einrichtung`)[0]!.ausgeblendete_bereiche).toEqual(["personal"]);
+    expect((await sql`select ausgeblendete_bereiche from einrichtung`)[0]!.ausgeblendete_bereiche).toEqual(["/lohn", "/sv-meldeportal"]);
 
     const kontakte = await sql`select id, kundennummer, name, debitor_nr, lexoffice_id, archived_at from contacts order by name`;
     expect(kontakte.map((k) => [k.id, k.kundennummer, k.name, k.debitor_nr, k.lexoffice_id, k.archived_at !== null])).toEqual([
@@ -227,7 +227,9 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     expect(await sql`select kontenrahmen, account, name, created_by from own_accounts`).toEqual([
       { kontenrahmen: "SKR04", account: "6999", name: "Software-Abos", created_by: actor },
     ]);
-    expect(await sql`select name, url from custom_pages`).toEqual([{ name: "Wiki", url: "https://wiki.example.org/" }]);
+    expect(await sql`select name, url, position, open_mode from custom_pages`).toEqual([
+      { name: "Wiki", url: "https://wiki.example.org/", position: "before", open_mode: "same_tab" },
+    ]);
     expect((await sql`select verantwortlich from procedure_details`)[0]!.verantwortlich).toBe("Erika Mustermann");
   });
 
@@ -249,27 +251,48 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       kontenrahmen: "SKR03",
       versteuerung: "ist",
       kleinunternehmer: true,
+      regelbesteuerungAb: null,
       rechtsform: "einzelunternehmen",
       konto: "4999",
     },
-    { fall: "SKR04, Soll, GmbH", kontenrahmen: "SKR04", versteuerung: "soll", kleinunternehmer: false, rechtsform: "gmbh", konto: "6999" },
-  ])("ergibt auch mit $fall nach dem Übernehmen wieder dieselbe Datei", async ({ kontenrahmen, versteuerung, kleinunternehmer, rechtsform, konto }) => {
-    await testinstanz();
-    const gmbh = rechtsform === "gmbh";
-    await sql`update company set kontenrahmen = ${kontenrahmen}, versteuerung = ${versteuerung}, kleinunternehmer = ${kleinunternehmer}, rechtsform = ${rechtsform},
-      registergericht = ${gmbh ? "Amtsgericht Leipzig" : ""}, registernummer = ${gmbh ? "HRB 12345" : ""}, geschaeftsfuehrer = ${gmbh ? "Erika Mustermann" : ""}`;
-    // Nummer und Kontenrahmen eines eigenen Kontos ändern sich nie (Trigger 0211): neu anlegen
-    await sql`delete from own_accounts`;
-    await sql`insert into own_accounts(kontenrahmen, account, name, parent_category, created_by) values (${kontenrahmen}, ${konto}, 'Software-Abos', 'software', 'test-user')`;
-    const zip = await exportierenUndNeu();
-    await mailEinrichten();
+    {
+      fall: "SKR04, Soll, GmbH, Regelbesteuerung ab März 2025",
+      kontenrahmen: "SKR04",
+      versteuerung: "soll",
+      kleinunternehmer: false,
+      regelbesteuerungAb: "2025-03-01",
+      rechtsform: "gmbh",
+      konto: "6999",
+    },
+  ])(
+    "ergibt auch mit $fall nach dem Übernehmen wieder dieselbe Datei",
+    async ({ kontenrahmen, versteuerung, kleinunternehmer, regelbesteuerungAb, rechtsform, konto }) => {
+      await testinstanz();
+      const gmbh = rechtsform === "gmbh";
+      await sql`update company set kontenrahmen = ${kontenrahmen}, versteuerung = ${versteuerung}, kleinunternehmer = ${kleinunternehmer}, rechtsform = ${rechtsform},
+      regelbesteuerung_ab = ${regelbesteuerungAb}, registergericht = ${gmbh ? "Amtsgericht Leipzig" : ""}, registernummer = ${gmbh ? "HRB 12345" : ""}, geschaeftsfuehrer = ${gmbh ? "Erika Mustermann" : ""}`;
+      // Nummer und Kontenrahmen eines eigenen Kontos ändern sich nie (Trigger 0211): neu anlegen
+      await sql`delete from own_accounts`;
+      await sql`insert into own_accounts(kontenrahmen, account, name, parent_category, created_by) values (${kontenrahmen}, ${konto}, 'Software-Abos', 'software', 'test-user')`;
+      const zip = await exportierenUndNeu();
+      await mailEinrichten();
 
-    await instanzwechsel.importSettings(actor, zip, HEUTE);
+      await instanzwechsel.importSettings(actor, zip, HEUTE);
 
-    const nachher = einstellungen(await instanzwechsel.exportSettingsZip(new Date("2026-12-20T10:00:00Z")));
-    expect(vergleichbar(nachher)).toEqual(vergleichbar(einstellungen(zip)));
-    expect(nachher.company).toMatchObject({ kontenrahmen, versteuerung, kleinunternehmer, rechtsform });
-    expect(nachher.ownAccounts).toEqual([expect.objectContaining({ kontenrahmen, account: konto })]);
+      const nachher = einstellungen(await instanzwechsel.exportSettingsZip(new Date("2026-12-20T10:00:00Z")));
+      expect(vergleichbar(nachher)).toEqual(vergleichbar(einstellungen(zip)));
+      expect(nachher.company).toMatchObject({ kontenrahmen, versteuerung, kleinunternehmer, regelbesteuerungAb, rechtsform });
+      expect(nachher.ownAccounts).toEqual([expect.objectContaining({ kontenrahmen, account: konto })]);
+    },
+  );
+
+  it("übersetzt die Fragen einer Datei älterer Versionen in ihre Menüpunkte, feste und unbekannte fallen weg", async () => {
+    const { einrichtungUebernehmen } = await import("../stammdaten/uebernahme.ts");
+    const { withActor } = await import("../../db/actor.ts");
+    await withActor(actor, (tx) =>
+      einrichtungUebernehmen(tx, { ausgeblendeteBereiche: ["anlagen", "mahnwesen", "/rechnungen", "gibtsnicht"], fragenAt: null, offen: [] }),
+    );
+    expect((await sql`select ausgeblendete_bereiche from einrichtung`)[0]!.ausgeblendete_bereiche).toEqual(["/anlagen", "/darlehen", "mahnwesen"]);
   });
 
   it("wartet auf eine gleichzeitige Änderung der Fußzeile, damit zusammengeführt keine fünfte Spalte entsteht (#1651)", async () => {
@@ -575,6 +598,37 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     ]);
   });
 
+  it.each([
+    [20, "Sehr geehrte Damen und Herren,\nunsere Rechnung ist noch offen."],
+    [21, "unsere Rechnung ist noch offen."],
+  ])("liest eine Datei der Version %i: die Anrede der Mahnung steht danach in der Standard-Einleitung (#355)", async (version, erinnerung) => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const baustein = (name: string, kind: string, text: string, standardFuer: string | null) => ({
+      name,
+      kind,
+      text,
+      contactId: null,
+      standardFuer,
+      archivedAt: null,
+    });
+    const textBlocks = [
+      baustein("Erinnerung", "kopf", "unsere Rechnung ist noch offen.", "mahnstufe_1"),
+      baustein("Mahnung", "kopf", "Guten Tag {ansprechpartner}, bitte zahlen.", "mahnstufe_2"),
+      baustein("Schluss", "fuss", "Rufen Sie mich gern an.", "mahnstufe_1"),
+      baustein("Rechnung", "kopf", "Ich berechne Ihnen:", "rechnung"),
+    ];
+    const datei = withChecksum({ ...inhalt, version, textBlocks });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(datei)) }), HEUTE);
+    expect(Object.fromEntries((await sql`select name, text from text_blocks`).map((r) => [r.name, r.text]))).toEqual({
+      Erinnerung: erinnerung,
+      Mahnung: "Guten Tag {ansprechpartner}, bitte zahlen.",
+      Schluss: "Rufen Sie mich gern an.",
+      Rechnung: "Ich berechne Ihnen:",
+    });
+  });
+
   it("liest eine Datei der Version 2: Artikel ohne Kennzeichen für § 35a EStG bekommen „Material und Sonstiges“ (#712)", async () => {
     await testinstanz();
     await sql`update articles set arbeitskosten = true`;
@@ -596,6 +650,24 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     const alt = withChecksum({ ...inhalt, version: 5, contacts: kontakte });
     await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
     expect(await sql`select adresszusatz from contacts where id = ${KUNDE}`).toEqual([{ adresszusatz: "" }]);
+  });
+
+  it("übernimmt eigene Seiten der Version 21 hinter der Navigation und behält das Öffnen bei (#3242)", async () => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const customPages = [
+      { name: "Lager", url: "https://lager.example/" },
+      { name: "Portal", url: "https://portal.example/", openInNewTab: true },
+      { name: "Wiki", url: "https://wiki.example/", openInNewTab: false },
+    ];
+    const alt = withChecksum({ ...inhalt, version: 21, customPages });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+    expect(await sql`select name, position, open_mode from custom_pages order by name`).toEqual([
+      { name: "Lager", position: "after", open_mode: "frame" },
+      { name: "Portal", position: "after", open_mode: "new_tab" },
+      { name: "Wiki", position: "after", open_mode: "frame" },
+    ]);
   });
 
   it("liest eine Datei der Version 6: E-Mail-Einstellungen ohne Antwortadresse bekommen eine leere (#2045)", async () => {
@@ -688,7 +760,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     const alt = withChecksum({ ...inhalt, version: 10, company });
     await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
     expect(await sql`select name, mindestbestand, liquiditaet_lohn from company`).toEqual([
-      { name: "Muster Design", mindestbestand: "500000", liquiditaet_lohn: null },
+      { name: "Muster Design", mindestbestand: 500_000, liquiditaet_lohn: null },
     ]);
   });
 

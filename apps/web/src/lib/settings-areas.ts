@@ -5,12 +5,12 @@
     Die IDs bleiben, alte Links und Mails führen mit ?bereich=… weiter dorthin. */
 export const SETTINGS_AREAS = [
   { id: "firma", gruppe: "haeufig", label: "Firma", hint: "Anschrift, Steuern, Bank, Mahnwesen", keywords: "Handelsregister Privatanteile Basiszinssatz" },
-  { id: "persoenlich", gruppe: "haeufig", label: "Persönliche Angaben", hint: "Steuer-ID, Veranlagung, Ehegatte" },
+  { id: "persoenlich", gruppe: "haeufig", label: "Persönliche Angaben", hint: "Steuer-ID, Name, Geburtsdatum" },
   { id: "rechnungen", gruppe: "haeufig", label: "Rechnungen", hint: "Nummern, Zahlungspläne, Anhänge" },
   { id: "gestaltung", gruppe: "haeufig", label: "Beleggestaltung", hint: "Logo, Briefpapier, Farbe, Fußzeile" },
   { id: "elster", gruppe: "haeufig", label: "ELSTER", hint: "Zertifikat und Übermittlung", keywords: "ERiC" },
   { id: "email", gruppe: "haeufig", label: "E-Mail", hint: "Versand, Vorlagen, Postfach für Belege" },
-  { id: "bank", gruppe: "haeufig", label: "Bank", hint: "Zugang für den Kontoabruf über Enable Banking und FinTS" },
+  { id: "bank", gruppe: "haeufig", label: "Bank", hint: "Verbindungen der Konten, Abruf über Enable Banking und FinTS" },
   { id: "sicherheit", gruppe: "haeufig", label: "Sicherheit", hint: "Passkeys, Authenticator, Passwort, Zugänge" },
   {
     id: "bereiche",
@@ -19,7 +19,13 @@ export const SETTINGS_AREAS = [
     hint: "Menüpunkte, Einrichtung, Suche",
     keywords: "ausblenden einblenden Schnellsuche Archiv durchsuchen Umzugsarchiv",
   },
-  { id: "konten", gruppe: "erweitert", label: "Eigene Konten", hint: "Eigene Sachkonten und Kostenstellen" },
+  {
+    id: "konten",
+    gruppe: "erweitert",
+    label: "Eigene Konten",
+    hint: "Eigene Sachkonten, Kostenstellen und Betriebe",
+    keywords: "Betrieb",
+  },
   { id: "waehrung", gruppe: "erweitert", label: "Fremdwährung", hint: "Umrechnungskurse zur Umsatzsteuer", keywords: "USt-Umrechnungskurse BMF Tageskurs" },
   {
     id: "ki",

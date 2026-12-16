@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { reverseWriteOffFn, writeOffRest } from "../../../server/functions/bank.ts";
 import { formatDate } from "../../../lib/format.ts";
+import { useHeute } from "../../../lib/heute.ts";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../lib/use-action.ts";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
@@ -13,13 +14,29 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
 import { Field } from "../../../components/Field.tsx";
 import { KeineZahlung, ZahlungZeilen } from "../../../components/Zahlungen.tsx";
+import { DatumFeld } from "../../../components/DatumFeld.tsx";
 
 const appRoute = getRouteApi("/_app");
 
 export type PaymentRow = Awaited<ReturnType<typeof getInvoiceDetail>>["payments"][number];
 
-/** Zahlungen auf die Rechnung: über die Bank zugeordnet oder bar im Kassenbuch, dazu der Weg zur Bareinnahme */
-export function Payments({ invoiceId, payments, open, cashable }: { invoiceId: string; payments: PaymentRow[]; open: number; cashable: boolean }) {
+/**
+ * Zahlungen auf die Rechnung: über die Bank zugeordnet oder bar im Kassenbuch, dazu der Weg zur Bareinnahme und, mit einem
+ * Konto für Umsätze von Hand, zur Zahlung von Hand (#1867)
+ */
+export function Payments({
+  invoiceId,
+  payments,
+  open,
+  cashable,
+  zahlungVonHand,
+}: {
+  invoiceId: string;
+  payments: PaymentRow[];
+  open: number;
+  cashable: boolean;
+  zahlungVonHand: boolean;
+}) {
   // Die Steuerberatung sieht die Rechnung, aber nicht die Bank
   const rolle = appRoute.useRouteContext().user.role;
   return (
@@ -27,11 +44,18 @@ export function Payments({ invoiceId, payments, open, cashable }: { invoiceId: s
       <h2 id="payments-heading">Zahlungen</h2>
       {payments.length === 0 && <KeineZahlung rolle={rolle} />}
       <ZahlungZeilen zahlungen={payments} rolle={rolle} />
-      {open > 0 && cashable && (
+      {open > 0 && (cashable || zahlungVonHand) && (
         <div className="actions">
-          <Link className="btn" to="/kasse" search={{ rechnung: invoiceId }}>
-            Barzahlung in der Kasse erfassen
-          </Link>
+          {cashable && (
+            <Link className="btn" to="/kasse" search={{ rechnung: invoiceId }}>
+              Barzahlung in der Kasse erfassen
+            </Link>
+          )}
+          {zahlungVonHand && (
+            <Link className="btn" to="/bank" search={{ rechnung: invoiceId }}>
+              Zahlung von Hand eintragen
+            </Link>
+          )}
         </div>
       )}
     </section>
@@ -50,14 +74,12 @@ export function WriteOffs({
   open,
   ausbuchbar,
   writeOffs,
-  today,
 }: {
   invoiceId: string;
   open: number;
   /** Offen, gemindert um offene Korrekturen (#2136): so viel lässt sich höchstens ausbuchen */
   ausbuchbar: number;
   writeOffs: WriteOffRow[];
-  today: string;
 }) {
   // Getrennt: Eine Meldung zum Aufheben gehört in die Karte, die zum Ausbuchen ins Formular, solange es noch steht
   const zeilen = useAction();
@@ -81,7 +103,7 @@ export function WriteOffs({
           {ausbuchbar <= 0 && <NoticeBanner notice={formular.notice} />}
         </section>
       )}
-      {ausbuchbar > 0 && <RestAusbuchen invoiceId={invoiceId} open={ausbuchbar} gemindert={ausbuchbar < open} today={today} action={formular} />}
+      {ausbuchbar > 0 && <RestAusbuchen invoiceId={invoiceId} open={ausbuchbar} gemindert={ausbuchbar < open} action={formular} />}
     </>
   );
 }
@@ -150,14 +172,12 @@ function RestAusbuchen({
   invoiceId,
   open,
   gemindert,
-  today,
   action,
 }: {
   invoiceId: string;
   /** Höchstens ausbuchbar; mit offener Korrektur weniger als offen (`gemindert`) */
   open: number;
   gemindert: boolean;
-  today: string;
   action: ReturnType<typeof useAction>;
 }) {
   const router = useRouter();
@@ -165,6 +185,7 @@ function RestAusbuchen({
   const [offen, setOffen] = useState(false);
   const [kind, setKind] = useState<"skonto" | "forderungsausfall">("forderungsausfall");
   const [amount, setAmount] = useState(formatDecimal(open));
+  const today = useHeute();
   const [date, setDate] = useState(today);
   const parsed = parseEuro(amount);
   const pruefung = useSubmitCheck(ausbuchenFehler({ betrag: amount, offen: open, datum: date, nachKorrekturen: gemindert }));
@@ -206,7 +227,7 @@ function RestAusbuchen({
             )}
           </Field>
           <Field label="Datum" error={pruefung.error("datum")}>
-            {(control) => <input {...control} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />}
+            {(control) => <DatumFeld {...control} value={date} onChange={(wert) => setDate(wert)} required />}
           </Field>
           <Field label="Betrag" error={pruefung.error("betrag")}>
             {(control) => <input {...control} className="amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />}

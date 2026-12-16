@@ -63,6 +63,46 @@ describe("neu", () => {
     expect(neu.slice(vorlage.length - 1)).toEqual(["COMPOSE_PROJECT_NAME=haben-firma1", "BACKUP_HOST=haben-firma1", ""]);
   });
 
+  describe("--backup-zeit (#2603)", () => {
+    // Form nach deploy/helm/templates/_helpers.tpl (backup.env.BACKUP_TIME): zwei Ziffern Stunde 00 bis 23, zwei Minute 00 bis 59
+    const HELM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+    it.each(["02:40", "00:00", "23:59", "19:05"])("schreibt %s als BACKUP_TIME in die .env, alle anderen Werte wie sonst", async (zeit) => {
+      expect(HELM.test(zeit)).toBe(true);
+      expect((await t.lauf("neu", "firma1", "firma1.example.de", "--nicht-starten", "--backup-zeit", zeit)).status).toBe(0);
+      expect(env("firma1").get("BACKUP_TIME")).toBe(zeit);
+      expect(roh("firma1")).toContain(`\nBACKUP_TIME=${zeit}\n`);
+      expect(roh("firma1").match(/^BACKUP_TIME=/gm)).toHaveLength(1);
+      expect(env("firma1").get("BACKUP_HOST")).toBe("haben-firma1");
+    });
+
+    it("lässt ohne die Option die Zeile BACKUP_TIME= der Vorlage unverändert stehen (Compose nimmt dann 03:15)", async () => {
+      await t.lauf("neu", "firma1", "firma1.example.de", "--nicht-starten");
+      expect(readFileSync(join(VORLAGEN, "compose.env.example"), "utf8").split("\n")).toContain("BACKUP_TIME=");
+      expect(roh("firma1").split("\n")).toContain("BACKUP_TIME=");
+      expect(env("firma1").get("BACKUP_TIME")).toBe("");
+    });
+
+    it.each(["24:00", "3:15", "02:60", "02:40:00", "", "2:4", "0240", " 02:40", "02:40 ", "02:40\n", "ab:cd", "02.40", "12:5"])(
+      "lehnt %j ab, bevor ein Verzeichnis oder ein docker-Aufruf entsteht",
+      async (zeit) => {
+        expect(HELM.test(zeit)).toBe(false);
+        const r = await t.lauf("neu", "firma1", "firma1.example.de", "--backup-zeit", zeit);
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain("--backup-zeit");
+        expect(r.stderr).toContain("HH:MM");
+        expect(t.docker.aufrufe).toEqual([]);
+        expect(existsSync(t.basis)).toBe(false);
+      },
+    );
+
+    it("braucht einen Wert", async () => {
+      const r = await t.lauf("neu", "firma1", "firma1.example.de", "--backup-zeit");
+      expect(r.stderr).toContain("--backup-zeit braucht einen Wert");
+      expect(t.docker.aufrufe).toEqual([]);
+    });
+  });
+
   it("startet den Proxy vor der Instanz, hängt ihn für die nächste ohne Neuaufbau ein und nennt den Einrichtungscode", async () => {
     const erste = await t.lauf("neu", "firma1", "firma1.example.de");
     expect(erste.stdout).toContain("Einrichtungscode für https://x/setup: abcd-efgh");
@@ -267,11 +307,12 @@ describe("neu", () => {
     await t.lauf("neu", "firma1", "firma1.example.de", "--eric-home", "/opt/eric", "--nicht-starten");
     expect(env("firma1").get("ERIC_HOME")).toBe("/opt/eric");
     expect(readFileSync(join(t.basis, "firma1", "compose.override.yml"), "utf8")).toContain("- /opt/eric:/opt/eric:ro");
-    // Nur nachgesehen, welche Projekte es gibt; nichts gestartet
+    // Nur nachgesehen, welche Projekte es gibt und ob der Checkout auf einem Release-Tag steht; nichts gestartet
     expect(t.docker.aufrufe).toEqual([
       "- compose ls -a -q",
       "- volume ls -q --filter label=com.docker.compose.project=haben-firma1",
       "- network ls --format {{.Name}}",
+      "deploy describe --tags --exact-match HEAD",
     ]);
   });
 
@@ -294,6 +335,7 @@ describe("neu", () => {
       ausfuehren: docker.ausfuehren,
       shell: { PATH: "/usr/bin" },
       abrufen: async () => 200,
+      abrufenJson: async () => ({ tag_name: "v1.2.3" }),
       schlafen: async () => {},
       warten: 3,
       takt: 0,

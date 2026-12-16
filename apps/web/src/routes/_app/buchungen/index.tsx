@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { currentMonth, periodLabel, previousPeriod, type VatPeriod } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -10,7 +11,7 @@ import { getJournal } from "../../../server/functions/journal.ts";
 import styles from "../../../styles/auswertungen.css?url";
 import { ERSTES_JAHR, LETZTES_JAHR, naheJahre } from "../../../lib/jahre.ts";
 import { Field } from "../../../components/Field.tsx";
-import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { FilterLeiste, FilterSuche, textfilterWechsel, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { type Entry, JournalTabelle } from "./-journal-tabelle.tsx";
 
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/_app/buchungen/")({
     const period = { year: deps.jahr ?? now.year, month: deps.monat ?? now.month };
     return getJournal({ data: period }).then((entries) => ({ period, entries }));
   },
-  head: () => ({ meta: [{ title: "Buchungen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({ meta: [{ title: tabTitel("Buchungen") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: JournalPage,
 });
 
@@ -122,8 +123,10 @@ type JournalFilterStand = ReturnType<typeof useJournalFilter>;
 function useJournalFilter(entries: Entry[]) {
   const { herkunft, konto, suche } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const [query, setQuery] = useTextInAdresse(suche, (wert) => void navigate({ search: (s) => ({ ...s, suche: wert }), replace: true }));
-  const [account, setAccount] = useTextInAdresse(konto, (wert) => void navigate({ search: (s) => ({ ...s, konto: wert }), replace: true }));
+  const setzeText = (feld: "suche" | "konto", wert: string | undefined) =>
+    void navigate({ search: (s) => ({ ...s, [feld]: wert }), replace: true, resetScroll: false, state: textfilterWechsel });
+  const [query, setQuery] = useTextInAdresse(suche, (wert) => setzeText("suche", wert));
+  const [account, setAccount] = useTextInAdresse(konto, (wert) => setzeText("konto", wert), "konto");
   const setHerkunft = (wert: JournalSource | undefined) => void navigate({ search: (s) => ({ ...s, herkunft: wert }) });
   const gefiltert = useMemo(() => {
     const q = query.trim().toLowerCase();

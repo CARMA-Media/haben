@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { compileMockEric } from "../test-fixtures/mock-eric.ts";
 import { buildNachrichtXml } from "./nachricht.ts";
 import { buildPostfachAnfrageXml, buildPostfachBestaetigungXml } from "./postfach.ts";
 import { EricProcessClient, workerEnvironment } from "./process-client.ts";
@@ -56,6 +57,11 @@ describe("workerEnvironment", () => {
       ENABLE_BANKING_KEY: "g",
       ENABLE_BANKING_KEY_FILE: "/run/secrets/enablebanking.pem",
       RESTIC_PASSWORD: "h",
+      // Pfade der Secrets als Dateien (<NAME>_FILE)
+      DATABASE_URL_FILE: "/run/secrets/database-url",
+      BETTER_AUTH_SECRET_FILE: "/run/secrets/auth-secret",
+      HABEN_ENCRYPTION_KEY_FILE: "/run/secrets/encryption-key",
+      HABEN_SETUP_CODE_FILE: "/run/secrets/setup-code",
     });
     expect(env).toEqual({ PATH: "/usr/bin", LANG: "de_DE.UTF-8", ERIC_HOME: "/opt/eric", ERIC_WORKER_COMMAND: "qemu-x86_64" });
   });
@@ -212,25 +218,8 @@ describe("EricProcessClient mit Stub-Worker", () => {
 });
 
 const bestaetigung = () => buildPostfachBestaetigungXml(["b-1"], { datenlieferant: "Test", herstellerId: "74931", produktVersion: "0.1.0", test: true });
-const belegabruf = { idnr: "02293417683", veranlagungsjahr: 2025, datenlieferant: "Test", herstellerId: "74931", test: true };
 
-/** Der echte Worker gegen eine nachgebaute libericapi.so der Hauptversion major (nur mit C-Compiler). */
-function compileMockEric(major: number): string | undefined {
-  const home = mkdtempSync(join(tmpdir(), "haben-mock-eric-"));
-  mkdirSync(join(home, "lib"));
-  try {
-    execFileSync("cc", ["-shared", "-fPIC", `-DERIC_MAJOR=${major}`, "-o", join(home, "lib/libericapi.so"), join(fixtures, "mock-eric.c")], {
-      stdio: "ignore",
-    });
-    execFileSync("cc", ["-shared", "-fPIC", "-o", join(home, "lib/libotto.so"), join(fixtures, "mock-otto.c")], {
-      stdio: "ignore",
-    });
-    return home;
-  } catch {
-    rmSync(home, { recursive: true, force: true });
-    return undefined;
-  }
-}
+// Der echte Worker gegen eine nachgebaute libericapi.so (nur mit C-Compiler)
 
 const mockHome = compileMockEric(45);
 const mockHome43 = compileMockEric(43);
@@ -296,25 +285,6 @@ describe.skipIf(!mockHome)("EricProcessClient mit Mock-ERiC 45 über koffi", () 
     expect(result.responseXml).toContain("<TH>keins</TH>");
   });
 
-  it("holt Belege: Liste, Abholung, Entschlüsselung je Beleg", async () => {
-    const result = await client().fetchBelege(belegabruf, new Uint8Array([1]), "geheim");
-    expect(result.ok).toBe(true);
-    expect(result.responseXml).toMatch(/<V>ElsterVaStDaten_32<\/V><F>6<\/F><D>0:-<\/D><C>3:42:geheim<\/C>/);
-    expect(result.responseXml).toContain("<TH>keins</TH>");
-    expect(result.requestXml).toContain("<Anfrage ");
-    expect(result.liste.map((b) => [b.id, b.belegart])).toEqual([
-      ["a-1", "VaSt_RBM"],
-      ["a-2", "VaSt_KRV"],
-      ["a-3", "VaSt_LStB"],
-    ]);
-    expect(result.abholung!.requestXml).toContain('<Abholung id="a-3"');
-    expect(result.abholung!.serverResponseXml).toContain("<TH>keins</TH><N>1</N>");
-    const [a1, a2, a3] = result.belege;
-    expect(a1!.xml).toContain("<Info>42:geheim:QUJDREVG</Info>");
-    expect(a2).toEqual({ id: "a-2", fehler: "Text zu 610301200 äö" });
-    expect(a3).toEqual({ id: "a-3", fehler: "Beleg nicht in der Antwort enthalten." });
-  });
-
   it("überlebt einen Segfault in der Bibliothek", async () => {
     const result = await client().validate(xml().replace("<Kz83>", "<Kz83>CRASH"));
     expect(result.ok).toBe(false);
@@ -332,11 +302,8 @@ describe.skipIf(!mockHome43)("EricProcessClient mit Mock-ERiC 43 über koffi", (
     expect(result.responseXml).toContain("<TH>(nil)</TH>");
   });
 
-  it("übergibt bei Postfach und Belegabruf ein Transferhandle", async () => {
+  it("übergibt beim Postfach ein Transferhandle", async () => {
     const postfach = await client().send(bestaetigung(), new Uint8Array([1]), "geheim", { test: true, print: false });
     expect(postfach.responseXml).toContain("<TH>handle</TH>");
-    const belege = await client().fetchBelege(belegabruf, new Uint8Array([1]), "geheim");
-    expect(belege.responseXml).toContain("<TH>handle</TH>");
-    expect(belege.abholung!.serverResponseXml).toContain("<TH>handle</TH><N>1</N>");
   });
 });

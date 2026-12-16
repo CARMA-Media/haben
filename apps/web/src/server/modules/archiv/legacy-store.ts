@@ -69,7 +69,7 @@ export async function attachVoucherFiles(tx: Tx, voucherId: string, files: Legac
     const sha256 = sha256Of(file.bytes);
     if (seen.has(sha256)) continue;
     seen.add(sha256);
-    await storeFile(file.bytes);
+    await storeFile(file.bytes, tx);
     const added = await tx
       .insert(schema.lexofficeVoucherFiles)
       .values({
@@ -105,10 +105,16 @@ export async function storeLegacyOrder(
     const sha256 = sha256Of(file.bytes);
     if (seen.has(sha256)) continue;
     seen.add(sha256);
-    await storeFile(file.bytes);
+    await storeFile(file.bytes, tx);
     await tx.insert(schema.legacyOrderFiles).values({
       orderId: row.id,
-      origin: document.source === "import" ? "import" : document.source === "fastbill" || document.source === "moco" ? document.source : "sevdesk",
+      // papierkram-export und andere ZIP-Quellen: origin-Enum kennt kein papierkram-export → import
+      origin:
+        document.source === "import" || document.source === "papierkram-export"
+          ? "import"
+          : document.source === "fastbill" || document.source === "moco"
+            ? document.source
+            : "sevdesk",
       filename: file.filename.slice(0, 200),
       mimeType: file.mimeType,
       sha256,

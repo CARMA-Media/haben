@@ -1,3 +1,4 @@
+import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -7,11 +8,13 @@ import { type DuplikatZiel, useBelegDuplizieren } from "../../../components/Bele
 import { BelegVerrechnung } from "../../../components/BelegVerrechnung.tsx";
 import { BelegVorschau } from "../../../components/BelegVorschau.tsx";
 import { PreviewLayout, useDocumentPreview } from "../../../components/DocumentPreview.tsx";
+import { FundFormular, FundstellenAnbieter } from "../../../components/Fundstellen.tsx";
 import { IbanCheck } from "../../../components/IbanCheck.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { rolltWaagrecht } from "../../../lib/rollbereich.ts";
 import { FILE_PREVIEW } from "../../../lib/vorschau.ts";
+import { getBelegFundstellen } from "../../../server/functions/belegseiten.ts";
 import { getDocumentDetail } from "../../../server/functions/documents.ts";
 import { ConfirmDialog, INPUT_SELECTOR, isDialogOpen } from "../../../components/ConfirmDialog.tsx";
 import { BELEG_WECHSEL_GRUPPE } from "../../../lib/tastenkuerzel.ts";
@@ -22,13 +25,16 @@ import { BelegActionBar, BelegHead, type BelegHeadState } from "./-beleg-head.ts
 import { BelegGirocode } from "./-beleg-girocode.tsx";
 import { BelegZahlungen } from "./-beleg-zahlungen.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
+import { BelegWortVorschau } from "./-beleg-wort-vorschau.tsx";
+
+const ladeFundstellen = (id: string) => getBelegFundstellen({ data: id });
 
 export const Route = createFileRoute("/_app/belege/$id")({
   /** geprueft: nach dem Buchen war kein Beleg mehr „Zu prüfen“; dupliziert und vorhanden: nach „Beleg duplizieren“ */
   validateSearch: z.object({ geprueft: z.optional(z.boolean()), dupliziert: z.optional(z.string()), vorhanden: z.optional(z.boolean()) }),
   loader: ({ params }) => getDocumentDetail({ data: params.id }),
   head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.document.supplierName || "Beleg"} · Haben` }],
+    meta: [{ title: tabTitel(loaderData?.document.supplierName || "Beleg") }],
   }),
   component: DocumentPage,
 });
@@ -41,6 +47,8 @@ function DocumentPage() {
   const rolle = Route.useRouteContext().user.role;
   const inhaber = rolle === "inhaber";
   const { document: doc, navigation } = data;
+  // Wie im Formular: Die Steuerberatung und gebuchte Belege sehen die Vorschau nur, ohne Wort-Eintragen (#2289)
+  const editierbar = inhaber && doc.status !== "gebucht";
   const running = doc.extractionStatus === "laeuft" || doc.extractionStatus === "wartet";
   // Das Formular meldet ungespeicherte Änderungen
   const [dirty, setDirty] = useState(false);
@@ -48,6 +56,9 @@ function DocumentPage() {
   const [pendingId, setPendingId] = useState<string | null>(null);
   // Speichert, bucht oder liest das Formular gerade: die Knöpfe im Kopf warten
   const [busy, setBusy] = useState(false);
+  // „So wird gebucht“ bleibt offen, solange derselbe Beleg offen ist, auch wenn das Formular nach dem Speichern neu aufsetzt
+  const [buchungOffenBei, setBuchungOffenBei] = useState<string | null>(null);
+  const soWirdGebucht = { offen: buchungOffenBei === doc.id, setOffen: (offen: boolean) => setBuchungOffenBei(offen ? doc.id : null) };
 
   useEffect(() => {
     if (!running || dirty) return;
@@ -69,6 +80,8 @@ function DocumentPage() {
   // Der Beleg steht links neben dem Formular wie die Vorschau im Rechnungseditor, mit eigener Wahl je Gerät (#1975)
   const preview = useDocumentPreview(FILE_PREVIEW);
   const api = useRef<BelegFormApi>(null);
+  // Die Steuersätze des Formulars, für die Feldwahl der Vorschau (#2289)
+  const [saetze, setSaetze] = useState<number[]>([]);
   const headState: BelegHeadState = { inhaber, dirty, busy, api, duplizieren };
 
   return (
@@ -86,19 +99,43 @@ function DocumentPage() {
         <p>Der Beleg hat ungespeicherte Änderungen. Beim Wechsel gehen sie verloren.</p>
       </ConfirmDialog>
       <BelegMeldungen data={data} inhaber={inhaber} geprueft={Boolean(geprueft)} />
-      <PreviewLayout preview={preview} file label="Beleg" caption={doc.filename} sheet={<BelegVorschau beleg={doc} />}>
-        <div className="stack">
-          {/* Offener Beleg über die Bank: GiroCode zum Überweisen, oben, damit er auf dem Handy ohne Scrollen erreichbar ist (#1967) */}
-          {data.girocode && <BelegGirocode code={data.girocode} contactId={doc.supplierContactId} />}
-          {/* key: nach dem Auslesen oder Speichern mit den neuen Werten aufsetzen, mit Millisekunden auch in derselben Sekunde (#1824).
+      {/* Fundstellen der gespeicherten Werte im PDF (#2028); nach dem Speichern oder Auslesen neu gesucht */}
+      <FundstellenAnbieter
+        key={doc.id}
+        laden={ladeFundstellen}
+        belegId={doc.id}
+        pdf={doc.mimeType === "application/pdf" && !running}
+        stand={doc.updatedAt.toISOString()}
+      >
+        <PreviewLayout
+          preview={preview}
+          file
+          label="Beleg"
+          caption={doc.filename}
+          sheet={editierbar ? <BelegWortVorschau key={doc.id} beleg={doc} saetze={saetze} api={api} /> : <BelegVorschau beleg={doc} />}
+        >
+          <FundFormular className="stack">
+            {/* Offener Beleg über die Bank: GiroCode zum Überweisen, oben, damit er auf dem Handy ohne Scrollen erreichbar ist (#1967) */}
+            {data.girocode && <BelegGirocode code={data.girocode} contactId={doc.supplierContactId} />}
+            {/* key: nach dem Auslesen oder Speichern mit den neuen Werten aufsetzen, mit Millisekunden auch in derselben Sekunde (#1824).
               Kopf und Beleg bleiben stehen, sonst lüde das PDF bei jedem Speichern neu */}
-          <DocumentForm key={doc.updatedAt.toISOString()} data={data} inhaber={inhaber} api={api} onDirtyChange={setDirty} onBusyChange={setBusy} />
-          <BelegZahlungen payments={data.payments} rolle={rolle} />
-          {/* Außerhalb des Formulars: Enter im Feld „Grund“ speichert nicht */}
-          {inhaber && <DocumentCancellation data={data} />}
-          <BelegVerrechnung documentId={doc.id} supplier={doc.supplierName} readOnly={!inhaber} />
-        </div>
-      </PreviewLayout>
+            <DocumentForm
+              key={doc.updatedAt.toISOString()}
+              data={data}
+              inhaber={inhaber}
+              api={api}
+              onDirtyChange={setDirty}
+              onBusyChange={setBusy}
+              onSaetzeChange={setSaetze}
+              soWirdGebucht={soWirdGebucht}
+            />
+            <BelegZahlungen documentId={data.document.id} payments={data.payments} rolle={rolle} zahlungVonHand={data.zahlungVonHand} />
+            {/* Außerhalb des Formulars: Enter im Feld „Grund“ speichert nicht */}
+            {inhaber && <DocumentCancellation data={data} />}
+            <BelegVerrechnung documentId={doc.id} supplier={doc.supplierName} readOnly={!inhaber} />
+          </FundFormular>
+        </PreviewLayout>
+      </FundstellenAnbieter>
       <BelegActionBar data={data} headState={headState} preview={preview} />
     </>
   );
@@ -115,8 +152,11 @@ function BelegMeldungen({ data, inhaber, geprueft }: { data: Detail; inhaber: bo
           <Icon name="bank" />
           <span>
             Überweisung erzeugt am {formatDateTime(t.createdAt)}: {formatEuro(t.amount)}
-            {t.skonto > 0 ? ` nach ${formatEuro(t.skonto)} Skonto` : ""}, Ausführung {formatDate(t.executionDate)}, Referenz {t.endToEndId}. Bezahlt ist der
-            Beleg, sobald der <Link to="/bank">Bankabgleich</Link> die Abbuchung zuordnet.
+            {t.skonto > 0 ? ` nach ${formatEuro(t.skonto)} Skonto` : ""}, Ausführung {formatDate(t.executionDate)}, Referenz{" "}
+            <span className="mono nowrap" translate="no">
+              {t.endToEndId}
+            </span>
+            . Bezahlt ist der Beleg, sobald der <Link to="/bank">Bankabgleich</Link> die Abbuchung zuordnet.
           </span>
         </div>
       ))}

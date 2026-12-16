@@ -1,3 +1,4 @@
+import { tabTitel } from "../../lib/tab-titel.ts";
 import { formatEuro } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -8,10 +9,11 @@ import { useAction } from "../../lib/use-action.ts";
 import { createDirectDebitFileFn, getDirectDebitPage } from "../../server/functions/sepa.ts";
 import { Field } from "../../components/Field.tsx";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 export const Route = createFileRoute("/_app/lastschriften")({
   loader: () => getDirectDebitPage(),
-  head: () => ({ meta: [{ title: "Lastschriften · Haben" }] }),
+  head: () => ({ meta: [{ title: tabTitel("Lastschriften") }] }),
   component: DirectDebitPage,
 });
 
@@ -101,7 +103,7 @@ function DirectDebitForm({ data }: { data: Data }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-label="SEPA-Lastschrift erzeugen">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label="SEPA-Lastschrift erzeugen">
       <h2 style={{ margin: 0, fontSize: 16 }}>Fällige Rechnungen</h2>
       <div className="form-grid">
         <Field label="Konto, auf das das Geld kommt (Gläubigerkonto)">

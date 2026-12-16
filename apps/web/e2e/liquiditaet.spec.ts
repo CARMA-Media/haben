@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { currentDay, SESSION, UEBERSICHT_TITEL } from "./daten.ts";
 import { axeVerstoesse } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
+import { gehe } from "./warten.ts";
 
 /*
  * Liquiditätsvorschau (#1381) mit den Daten aus app.spec.ts (offene Rechnungen, Dauerbeleg Miete): über den Link der Auswertungen
@@ -13,7 +14,7 @@ import { HANDY } from "./kopfzeile.ts";
 test.use({ storageState: SESSION });
 
 test("Liquidität: Horizont umschalten, Zeitraum aufklappen, Posten bis zur Quelle", async ({ page }) => {
-  await page.goto("/auswertungen");
+  await gehe(page, "/auswertungen");
   await page.locator(".page-head").getByRole("link", { name: "Liquidität" }).click();
   await expect(page).toHaveURL(/\/auswertungen\/liquiditaet$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Liquiditätsvorschau");
@@ -37,7 +38,7 @@ test("Liquidität: Horizont umschalten, Zeitraum aufklappen, Posten bis zur Quel
 });
 
 test("Liquidität: Überfälliges steht heute mit Status „Überfällig“ und dem eigentlichen Termin", async ({ page }) => {
-  await page.goto("/auswertungen/liquiditaet?horizont=12m");
+  await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
   // Überfälliges steht heute, also im ersten Zeitraum
   await page.getByRole("table", { name: "Liquiditätsvorschau 12 Monate" }).locator("a[aria-expanded]").first().click();
   const posten = page.locator(".liq-posten tbody tr");
@@ -53,7 +54,7 @@ test("Liquidität: Überfälliges steht heute mit Status „Überfällig“ und 
 });
 
 test("Liquidität: überfällige Forderungen ausblenden und 4 Wochen je Woche", async ({ page }) => {
-  await page.goto("/auswertungen/liquiditaet?horizont=4w");
+  await gehe(page, "/auswertungen/liquiditaet?horizont=4w");
   const tabelle = page.getByRole("table", { name: "Liquiditätsvorschau 4 Wochen" });
   await expect(tabelle.getByRole("columnheader", { name: "Woche" })).toBeVisible();
   await page.getByLabel("Überfällige Forderungen einrechnen").uncheck();
@@ -64,7 +65,7 @@ test("Liquidität: überfällige Forderungen ausblenden und 4 Wochen je Woche", 
 
 test("Liquidität am Handy: Horizont und Schalter stehen ganz im Bild", async ({ page }) => {
   await page.setViewportSize(HANDY);
-  await page.goto("/auswertungen/liquiditaet");
+  await gehe(page, "/auswertungen/liquiditaet");
   for (const element of [page.getByLabel("Horizont"), page.locator(".liq-wahl label.checkbox")]) {
     const box = await element.boundingBox();
     expect(box).not.toBeNull();
@@ -80,7 +81,7 @@ test.describe("Mindestbestand", () => {
   test.describe.configure({ mode: "serial" });
   test.afterAll(async ({ browser }) => {
     const page = await browser.newPage({ storageState: SESSION });
-    await page.goto("/auswertungen/liquiditaet", { waitUntil: "networkidle" });
+    await gehe(page, "/auswertungen/liquiditaet");
     const feld = page.getByRole("textbox", { name: "Mindestbestand" });
     if ((await feld.inputValue()) !== "") {
       await feld.fill("");
@@ -91,7 +92,7 @@ test.describe("Mindestbestand", () => {
   });
 
   test("einstellen, Hinweis und Linie auf der Seite, Aufgabe in der Übersicht, wieder entfernen", async ({ page }) => {
-    await page.goto("/auswertungen/liquiditaet");
+    await gehe(page, "/auswertungen/liquiditaet");
     const karte = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Mindestbestand", exact: true }) });
     const feld = karte.getByLabel("Mindestbestand");
     await expect(feld).toHaveValue("");
@@ -116,10 +117,10 @@ test.describe("Mindestbestand", () => {
     // barrierefreiheit.spec.ts sieht die Seite ohne Mindestbestand; Hinweis und Linie nur hier
     expect(await axeVerstoesse(page)).toEqual([]);
 
-    await page.goto("/");
-    // Nahe Fristen stehen vorn, die früheste zuerst; überfällige können die Aufgabe unter „Weitere“ schieben
-    const weitere = page.locator("details.todo-weitere");
-    if ((await weitere.count()) > 0) await weitere.locator("summary").click();
+    await gehe(page, "/");
+    // Nahe Fristen stehen vorn, die früheste zuerst; überfällige können die Aufgabe hinter „n weitere“ schieben (TrimmedList)
+    const weitere = page.getByRole("region", { name: "Zu erledigen" }).getByRole("button", { name: /^\d+ weitere$/ });
+    if ((await weitere.count()) > 0) await weitere.click();
     const aufgabe = page.getByRole("link", { name: /Kontostand unterschreitet Mindestbestand am \d\d\.\d\d\.\d{4}/ });
     await expect(aufgabe).toContainText("unter dem Mindestbestand von 10.000.000,00");
     expect(await axeVerstoesse(page)).toEqual([]);
@@ -131,7 +132,7 @@ test.describe("Mindestbestand", () => {
     await karte.getByRole("button", { name: "Speichern" }).click();
     await expect(karte.getByText("Mindestbestand entfernt.")).toBeVisible();
     await expect(page.locator(".chart .grenze")).toHaveCount(0);
-    await page.goto("/");
+    await gehe(page, "/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(UEBERSICHT_TITEL);
     await expect(page.getByText(/Kontostand unterschreitet Mindestbestand/)).toHaveCount(0);
   });
@@ -139,7 +140,7 @@ test.describe("Mindestbestand", () => {
   test("die Meldung nach dem Speichern widerspricht dem Hinweis nicht, wenn danach der Horizont wechselt", async ({ page }) => {
     // Tiefpunkt in 4 Wochen als Mindestbestand: darüber, in 12 Monaten (Miete jeden Monat) darunter
     const tiefpunkt = async (horizont: string) => {
-      await page.goto(`/auswertungen/liquiditaet?horizont=${horizont}`);
+      await gehe(page, `/auswertungen/liquiditaet?horizont=${horizont}`);
       const text = await page.locator(".liq-kennzahlen .card").filter({ hasText: "Tiefpunkt" }).locator(".kpi-value").textContent();
       return (text ?? "").trim().replace(/\s*€$/, "");
     };
@@ -148,7 +149,7 @@ test.describe("Mindestbestand", () => {
     expect(euro(imMonat)).toBeGreaterThanOrEqual(0);
     expect(euro(await tiefpunkt("12m"))).toBeLessThan(euro(imMonat));
 
-    await page.goto("/auswertungen/liquiditaet?horizont=4w");
+    await gehe(page, "/auswertungen/liquiditaet?horizont=4w");
     const karte = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Mindestbestand", exact: true }) });
     await karte.getByLabel("Mindestbestand").fill(imMonat);
     await karte.getByRole("button", { name: "Speichern" }).click();
@@ -177,7 +178,7 @@ test.describe("Lohn in der Vorschau", () => {
   };
   test.afterAll(async ({ browser }) => {
     const page = await browser.newPage({ storageState: SESSION });
-    await page.goto("/auswertungen/liquiditaet", { waitUntil: "networkidle" });
+    await gehe(page, "/auswertungen/liquiditaet");
     await automatisch(page);
     await page.close();
   });
@@ -186,7 +187,7 @@ test.describe("Lohn in der Vorschau", () => {
     // Der laufende Monat in Deutschland wie auf dem Server; die Uhr des Testprozesses steht in der CI auf UTC
     const [year, month] = currentDay().split("-").map(Number) as [number, number];
     const monat = `${new Date(Date.UTC(year, month - 1, 1)).toLocaleString("de-DE", { month: "long", timeZone: "UTC" })} ${year}`;
-    await page.goto("/auswertungen/liquiditaet?horizont=12m");
+    await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
     const karte = page.getByRole("region", { name: "Lohn in der Vorschau" });
     const wahl = karte.getByLabel("Lohn in der Vorschau");
     await expect(wahl).toHaveValue("auto");
@@ -213,7 +214,7 @@ test.describe("Lohn in der Vorschau", () => {
     // Die Beiträge des nächsten Monats gehen an die Minijob-Zentrale; der Posten führt in den Monat im SV-Meldeportal
     const [jahr2, monat2] = month === 12 ? [year + 1, 1] : [year, month + 1];
     const naechster = `${new Date(Date.UTC(jahr2, monat2 - 1, 1)).toLocaleString("de-DE", { month: "long", timeZone: "UTC" })} ${jahr2}`;
-    await page.goto("/auswertungen/liquiditaet?horizont=12m");
+    await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
     await page
       .getByRole("table", { name: "Liquiditätsvorschau 12 Monate" })
       .getByRole("link", { name: new RegExp(`^${naechster}`) })
@@ -224,7 +225,7 @@ test.describe("Lohn in der Vorschau", () => {
     await page.locator(".liq-posten").locator(beitraegeLink).click();
     await expect(page).toHaveURL(new RegExp(`/sv-meldeportal\\?jahr=${jahr2}&monat=${monat2}$`));
 
-    await page.goto("/auswertungen/liquiditaet?horizont=12m");
+    await gehe(page, "/auswertungen/liquiditaet?horizont=12m");
     await automatisch(page);
     await expect(page.locator(".liq-posten a[href^='/lohn']")).toHaveCount(0);
   });
