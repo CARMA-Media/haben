@@ -142,6 +142,8 @@ function mapGroup(
   if ("reason" in tax) return fail(tax.reason);
 
   const hints: string[] = [];
+  // Wie im Abgleich (moco.md, Steuerarten): 0 % ohne Schalter sagt nicht, ob steuerfrei oder nicht steuerbar
+  if (tax.rate === 0) hints.push("MOCO gibt für den Kunden 0 % vor, ohne zu sagen, ob steuerfrei oder nicht steuerbar. Steuerart prüfen.");
   const lines: MocoRecurringLine[] = [];
   for (const [i, e] of expenses.entries()) {
     const line = lineOf(e, i + 1, tax.rate, units, hints);

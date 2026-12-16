@@ -136,6 +136,8 @@ describe("mapMocoRecurring", () => {
     expect(seven?.ok && seven.template.lines[0]?.taxRate).toBe(700);
     const [zero] = map([leistung()], { company: firma({ tax: 0, reverse_charge: false, intra_eu: false }) });
     expect(zero?.ok && zero.template.lines[0]?.taxRate).toBe(0);
+    expect(zero?.ok && zero.hints).toContainEqual(expect.stringContaining("steuerfrei oder nicht steuerbar"));
+    expect(seven?.ok && seven.hints.some((h) => h.includes("nicht steuerbar"))).toBe(false);
   });
 
   it.each([
