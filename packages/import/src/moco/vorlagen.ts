@@ -1,4 +1,4 @@
-import { type Cents, type Millis, nthRecurrenceDate, type Recurrence, type ServicePeriodMode, TAX_RATES } from "@haben/core";
+import { type Cents, type Millis, type Recurrence, type ServicePeriodMode, TAX_RATES, terminAbStichtag } from "@haben/core";
 import { parseImportUnit } from "../csv-import/values.ts";
 import { lexToBasisPoints } from "../lexoffice/map.ts";
 import { sevPlainText } from "../sevdesk/vorlagen.ts";
@@ -151,9 +151,8 @@ function mapGroup(
   // Wie im Editor: der Tag des Starts ist der Ankertag, nur der 31. heißt Monatsende
   const start = date(first.start_date) || date(first.recur_next_date);
   const anchorDay = Number(start.slice(8, 10));
-  let nextDate = date(first.recur_next_date);
   // Ein Termin in der Vergangenheit erzeugte beim Aktivieren alle Termine seit dann; deshalb der erste ab heute
-  for (let n = 1; nextDate < today && n < 1200; n++) nextDate = nthRecurrenceDate(date(first.recur_next_date), recurrence, anchorDay, n);
+  const nextDate = terminAbStichtag({ nextDate: date(first.recur_next_date), recurrence, anchorDay }, today);
   const ends = expenses.map((e) => date(e.finish_date));
   const endDate = ends.every((d) => d) ? ends.sort().at(-1)! : null;
   if (new Set(ends).size > 1)
