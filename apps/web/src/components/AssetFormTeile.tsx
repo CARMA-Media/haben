@@ -9,6 +9,7 @@ import {
   electricPriceLimit,
   formatEuro,
   PRIVATE_USE_RATE_LABELS,
+  parseEuro,
   type PrivateUseRate,
   type privateUseMonth,
 } from "@haben/core";
@@ -18,7 +19,7 @@ import { AssetPrivateUsePreview } from "./AssetPrivateUsePreview.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { KostenstelleWahl, type KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
-import type { AssetErrorKey, AssetState } from "./asset-form-lesen.ts";
+import { type AssetErrorKey, type AssetState, rateHint } from "./asset-form-lesen.ts";
 import { FieldGroup } from "./FieldGroup.tsx";
 import { Select, type SelectOption } from "./Select.tsx";
 
@@ -37,11 +38,17 @@ export const DRIVE_OPTIONS: SelectOption[] = Object.entries(CAR_DRIVES).map(([va
  */
 export function rateOptions(suggestion: PrivateUseRate | null, acquisitionDate: string, leasing = false): SelectOption[] {
   const limit = acquisitionDate ? `${euro(electricPriceLimit(acquisitionDate))} Listenpreis` : null;
-  const ab = leasing ? "Leasing ab 2019" : "Ab 2019 angeschafft";
+  const spaeter = acquisitionDate >= "2031-01-01";
+  const ab = spaeter ? (leasing ? "Leasing 2019 bis 2030" : "2019 bis 2030 angeschafft") : leasing ? "Leasing ab 2019" : "Ab 2019 angeschafft";
+  const in2019 = acquisitionDate >= "2019-01-01" && acquisitionDate < "2020-01-01";
   const descriptions: Record<100 | 50 | 25, string> = {
-    100: `Verbrenner, Hybride ohne Begünstigung und jedes Auto, ${leasing ? "dessen Leasing vor 2019 begann" : "das vor 2019 angeschafft wurde"}`,
-    50: `${ab}: begünstigter Plug-in-Hybrid oder Elektroauto über ${limit ?? "der Preisgrenze"}`,
-    25: `${ab}: Elektroauto bis ${limit ?? "zur Preisgrenze"}`,
+    100: spaeter
+      ? "Ab 2031 endet die Begünstigung für neu angeschaffte oder geleaste Fahrzeuge"
+      : `Verbrenner, Hybride ohne Begünstigung und jedes Auto, ${leasing ? "dessen Leasing vor 2019 begann" : "das vor 2019 angeschafft wurde"}`,
+    50: in2019
+      ? `Begünstigter Plug-in-Hybrid oder Elektroauto (2019 alle, ab 2020 über ${limit})`
+      : `${ab}: begünstigter Plug-in-Hybrid oder Elektroauto über ${limit ?? "der Preisgrenze"}`,
+    25: `${in2019 ? "Ab 2020" : ab}: Elektroauto bis ${limit ?? "zur Preisgrenze"}`,
   };
   return ([100, 50, 25] as const).map((r) => ({
     value: String(r),
@@ -184,16 +191,6 @@ export function AssetDisposal({ v, set, error, locked, withdrawalAvailable }: Te
   );
 }
 
-/**
- * Hinweis am Satz, wo Haben 0,5 % für einen Plug-in-Hybrid vorschlägt (ab 2019): Ob er begünstigt ist, weiß Haben nicht
- * (§ 6 Abs. 1 Nr. 4 Satz 2 Nr. 2, 4 und 5 EStG). Vor 2019 gibt es kein 0,5 %, bei einer Anlage dort 1 % mit
- * Batterieabschlag. Auch im Formular gemieteter und geleaster Fahrzeuge (`LeasedVehicleForm`), dort ohne Vorschlag
- * (`null`), solange Listenpreis oder Beginn fehlen.
- */
-export function rateHint(drive: CarDrive, suggestion: PrivateUseRate | null): string | undefined {
-  return drive === "hybrid" && suggestion === 50 ? "0,5 % nur bei höchstens 50 g CO₂/km oder genug elektrischer Reichweite, sonst gilt 1 %." : undefined;
-}
-
 /** Privatnutzung eines Fahrzeugs nach der Listenpreismethode, bis zur ersten AfA-Buchung; danach `AssetPrivateUseBooked` */
 export function AssetPrivateUse({
   v,
@@ -233,7 +230,7 @@ export function AssetPrivateUse({
             <Field label="Antrieb">
               {(control) => <Select {...control} value={v.drive} options={DRIVE_OPTIONS} onChange={(drive) => set({ drive: drive as CarDrive })} />}
             </Field>
-            <Field label="Satz je Monat" hint={rateHint(v.drive, suggestion)} announceHint>
+            <Field label="Satz je Monat" hint={rateHint(v.drive, parseEuro(v.listPrice), v, effectiveRate)} announceHint>
               {(control) => (
                 <Select
                   {...control}
