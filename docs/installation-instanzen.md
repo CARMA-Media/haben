@@ -191,7 +191,7 @@ Starten, aktualisieren und sichern machst du im Verzeichnis der jeweiligen Insta
 
 ## Firma wechseln
 
-Mit `HABEN_FIRMEN` kennt jede Instanz die übrigen: In der Navigation steht unter „Haben“ die Zeile **Firma wechseln**. Ein Klick öffnet die andere Instanz unter ihrer eigenen Adresse; Daten wandern dabei nicht, jede Instanz hat ihre eigene Anmeldung (mit [SSO](installation-sso.md) meist ohne erneute Eingabe). Die Zeile sieht nur der Inhaber, die Steuerberatung erfährt nicht, welche anderen Firmen es gibt.
+Mit `HABEN_FIRMEN` kennt jede Instanz die übrigen: In der Navigation steht unter der Marke die Zeile **Firma wechseln**. Ein Klick öffnet die andere Instanz unter ihrer eigenen Adresse; Daten wandern dabei nicht, jede Instanz hat ihre eigene Anmeldung (mit [SSO](installation-sso.md) meist ohne erneute Eingabe). Die Zeile sieht nur der Inhaber, die Steuerberatung erfährt nicht, welche anderen Firmen es gibt.
 
 ```dotenv
 HABEN_FIRMEN='Studio Nord|https://nord.example.de;Werkstatt Süd|https://werkstatt.example.de'
@@ -228,6 +228,38 @@ PORTAL_FIRMEN='Studio Nord|https://nord.example.de|haben-nord-inhaber|#1D4ED8|no
 Farbe und Logo sind das [Zeichen in der Navigation](einrichtung.md#zeichen-in-der-navigation) der Instanz; `portal` holt beide selbst. Ohne Werkzeug nennt `docker compose exec -T app haben status --json` unter `zeichen` die Farbe und das Format des Logos, und `haben kennzeichen` schreibt das Logo nach stdout, erst in eine Zwischendatei: `docker compose exec -T app haben kennzeichen > logo.neu && mv logo.neu ../firmenportal/logos/nord.png` (Endung wie das Format).
 
 Nach einer Änderung an `PORTAL_FIRMEN` startest du das Firmenportal mit `docker compose up -d` neu (`restart` liest die `.env` nicht neu), nach neuen Logos genügt `docker compose restart`.
+
+## Eigene Marke
+
+Für eine gehostete Instanz kannst du den Produktnamen in Tab, Navigation, Zugangsseiten und installierter App ersetzen. Das [Zeichen der Firma](einrichtung.md#zeichen-in-der-navigation), die Betreiberangaben, die Version und „Quellcode (AGPL)“ bleiben erhalten.
+
+Lege neben `compose.yml` das Verzeichnis `betreiber` an. Trage `HABEN_BETREIBER_DIR=/etc/haben/betreiber` in die `.env` ein und ergänze in `compose.override.yml` den Lesezugriff für die App.
+
+```yaml
+services:
+  app:
+    volumes:
+      - ./betreiber:/etc/haben/betreiber:ro
+```
+
+Für den Namen genügt `betreiber/betreiber.toml` mit bis zu 80 Zeichen im Feld `produktname`.
+
+```toml
+[marke]
+produktname = "Studio Nord"
+```
+
+| Datei | Verwendung |
+| --- | --- |
+| `zeichen-auf-dunkel.svg` | Schriftzug auf der dunklen Navigation und den dunklen Zugangsseiten |
+| `zeichen-auf-hell.svg` | Schriftzug auf hellen Zugangsseiten |
+| `symbol.svg` | Quadratisches Symbol für Browser-Tab, installierte App, eingeklappte Navigation und Kopfzeile am Handy |
+| `icon-512.png`, `icon-maskable-512.png` | Installierte App und Apple-Symbol, je 512 × 512 Pixel. Beim maskierbaren Symbol bleibt das Motiv in der Mitte. Ohne eigene PNG-Datei bleibt das Apple-Symbol von Haben |
+| `schrift.woff2` | Schrift für Fließtext und Beträge. Wähle eine mit gleich breiten Tabellenziffern (`tnum`) |
+
+Alle Felder und Dateien sind optional. Fehlt ein Schriftzug, erscheint der Produktname. Sobald du ein App-Symbol als SVG oder PNG hinterlegst, enthält das Manifest nur die eigenen Symbole. Lege jede Datei direkt ins Verzeichnis, höchstens 1 MiB je Datei. Die Dateien für die Darstellung sind öffentlich, auch vor der Anmeldung. Trage keine Geheimnisse in die TOML-Datei ein.
+
+Starte mit `docker compose up -d`. Bei Fehlern in der TOML-Datei und unbekannten Feldern startet die App nicht. Sie prüft bei SVG das XML und den Namensraum, bei PNG den Dateikopf, die Größe in Pixeln und die Endmarke, bei WOFF2 den Dateikopf. Nach Änderungen an den Dateien genügt `docker compose restart app`. Geänderte Dateien bekommen eine neue Adresse, unveränderte bleiben im Browser-Cache.
 
 ## Für andere betreiben
 
