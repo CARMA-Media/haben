@@ -8,6 +8,9 @@ import {
   QUOTE_VALID_DAYS,
   type UnitLabel,
   quoteInvoiceProblem,
+  quoteBaseNumber,
+  quoteRevisionNumber,
+  quoteRevisionProblem,
   finalAbschlaege,
   outgoingTaxIssues,
   treatmentIssues,
@@ -18,6 +21,7 @@ import { land } from "../../../lib/land.ts";
 import { ansprechpartnerSnapshot, contactPersonProblem, loadCompany, sellerIssues } from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
+import type { Company } from "../stammdaten/index.ts";
 import { melden } from "../webhooks/index.ts";
 import { loadLetterhead, withCustomLayout } from "../stammdaten/index.ts";
 import { assertNumberingCurrent, circleContact, circleFor, customerNumberConflict, documentNumber, peekNumber, takeNumber } from "./number-counter.ts";
@@ -88,6 +92,9 @@ export async function quoteIssues(id: string): Promise<string[]> {
     ),
   );
   if (quote.taxTreatment === "steuerfrei" && !quote.exemptionReason) issues.push("Befreiungsvorschrift fehlt");
+  if (data.revisions.previous && data.revisions.previous.contactId !== quote.contactId) {
+    issues.push("Eine Revision geht an denselben Kunden wie die ersetzte Fassung");
+  }
   issues.push(...buyerIssues(company.quoteNumberFormat, contact));
   if (lines.length === 0) issues.push("Keine Positionen");
   if (quote.gross <= 0) issues.push("Angebotssumme muss positiv sein");
@@ -98,6 +105,45 @@ export async function quoteIssues(id: string): Promise<string[]> {
   const planIssue = planProblem(quote.paymentPlan, quote.priceMode === "brutto" ? quote.gross : quote.net);
   if (planIssue) issues.push(planIssue);
   return issues;
+}
+
+type Contact = typeof schema.contacts.$inferSelect;
+
+/**
+ * Wie bei Rechnungen: Nummer lesen, PDF erzeugen, erst dann mit `take` schreiben (number-counter.ts); {KUNDENNR} wird zur
+ * Kundennummer des Käufers, der Kreis beim Zähler je Kunde der des Kunden (#1426)
+ */
+async function counterNumbering(tx: Tx, company: Company, quote: Quote, contact: Contact, kundennummer: string | undefined) {
+  const circle = await circleFor(tx, "angebot", quote.issueDate);
+  const numberContactId = circleContact(company.quoteCounterPerCustomer, quote.contactId!);
+  if (numberContactId !== null) {
+    const conflict = await customerNumberConflict(tx, contact);
+    if (conflict) {
+      throw new QuoteError(`Die Kundennummer ${contact.kundennummer} hat auch „${conflict}“; mit Zähler je Kunde muss sie eindeutig sein.`);
+    }
+  }
+  const counter = await peekNumber(tx, "angebot", circle, numberContactId);
+  const number = await documentNumber(tx, "angebot", company.quoteNumberFormat, quote.issueDate, counter, kundennummer);
+  return {
+    number,
+    columns: { numberYear: circle, numberCounter: counter, numberContactId },
+    take: async () => {
+      await takeNumber(tx, "angebot", circle, counter, numberContactId);
+      const used = { format: company.quoteNumberFormat, date: quote.issueDate, year: circle, contactId: numberContactId };
+      await assertNumberingCurrent(tx, "angebot", used, quote.contactId!);
+    },
+  };
+}
+
+/**
+ * Nummer einer Revision (#1570): die der ersten Fassung mit Zusatz, ohne Zähler, also ohne Lücke im Nummernkreis. Die
+ * ersetzte Fassung bleibt bis zum Ende gesperrt, damit sie nicht gleichzeitig angenommen oder abgerechnet wird.
+ */
+async function revisionNumbering(tx: Tx, quote: Quote) {
+  const previous = await lockQuote(tx, quote.replacesQuoteId!);
+  const problem = quoteRevisionProblem(previous);
+  if (problem) throw new QuoteError(problem);
+  return { number: quoteRevisionNumber(quoteBaseNumber(previous.number!, previous.revision), quote.revision), columns: {}, take: async () => {} };
 }
 
 /**
@@ -117,34 +163,20 @@ export async function finalizeQuote(actor: string, id: string, version?: string)
     const [contact] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, quote.contactId!));
     const seller = await draftSeller(tx, company, quote);
     const buyer = buyerFrom(contact!, await ansprechpartnerSnapshot(tx, quote.contactPersonId));
-    // Wie bei Rechnungen: Nummer lesen, PDF erzeugen, erst dann schreiben (number-counter.ts); {KUNDENNR} wird zur
-    // Kundennummer des Käufers, der Kreis beim Zähler je Kunde der des Kunden (#1426)
-    const circle = await circleFor(tx, "angebot", quote.issueDate);
-    const numberContactId = circleContact(company.quoteCounterPerCustomer, quote.contactId!);
-    if (numberContactId !== null) {
-      const conflict = await customerNumberConflict(tx, contact!);
-      if (conflict) {
-        throw new QuoteError(`Die Kundennummer ${contact!.kundennummer} hat auch „${conflict}“; mit Zähler je Kunde muss sie eindeutig sein.`);
-      }
-    }
-    const counter = await peekNumber(tx, "angebot", circle, numberContactId);
-    const number = await documentNumber(tx, "angebot", company.quoteNumberFormat, quote.issueDate, counter, buyer.kundennummer);
+    const numbering = quote.replacesQuoteId ? await revisionNumbering(tx, quote) : await counterNumbering(tx, company, quote, contact!, buyer.kundennummer);
+    const { number } = numbering;
     // Platzhalter in Einleitung und Hinweis (#1334) auflösen; so stehen sie auch im Angebot
     const doc = angebotMitPlatzhaltern(quoteDocumentFor(quote, lines, seller, buyer, number), company);
     const pdf = await withCustomLayout("angebot", await loadLetterhead(), (letterhead) => buildQuotePdf({ ...doc, ...letterhead }));
     const pdfSha256 = await storeGeneratedPdf(tx, pdf);
     const now = new Date();
-    await takeNumber(tx, "angebot", circle, counter, numberContactId);
-    const used = { format: company.quoteNumberFormat, date: quote.issueDate, year: circle, contactId: numberContactId };
-    await assertNumberingCurrent(tx, "angebot", used, quote.contactId!);
+    await numbering.take();
     const [finalized] = await tx
       .update(schema.quotes)
       .set({
         status: "final",
         number,
-        numberYear: circle,
-        numberCounter: counter,
-        numberContactId,
+        ...numbering.columns,
         contactVersion: contact!.version,
         seller,
         // Ab hier gilt die Kopie des Zahlungskontos im Verkäufer; ohne Verweis lässt sich das Konto löschen (#1887)
@@ -303,8 +335,11 @@ export async function quoteToInvoice(
   });
 }
 
-/** Neuer Entwurf mit Kunde, Positionen und Anhängen eines vorhandenen Angebots, Datum und Gültigkeit neu */
-export async function copyQuote(actor: string, id: string, today: string): Promise<Quote> {
+/**
+ * Neuer Entwurf mit Kunde, Positionen und Anhängen eines vorhandenen Angebots, Datum und Gültigkeit neu. Mit `revision` die
+ * nächste Fassung desselben Angebots (#1570): Sie behält den Leistungszeitraum und ersetzt das Angebot beim Festschreiben.
+ */
+export async function copyQuote(actor: string, id: string, today: string, revision = false): Promise<Quote> {
   const data = await getQuote(id);
   if (!data) throw new QuoteError("Angebot nicht gefunden.");
   const { quote, lines } = data;
@@ -316,8 +351,8 @@ export async function copyQuote(actor: string, id: string, today: string): Promi
     contactPersonId: quote.contactPersonId && (await contactPersonProblem(db, quote.contactId, quote.contactPersonId)) === null ? quote.contactPersonId : null,
     issueDate: today,
     validUntil: addDays(today, validDays || QUOTE_VALID_DAYS),
-    serviceFrom: null,
-    serviceTo: null,
+    serviceFrom: revision ? quote.serviceFrom : null,
+    serviceTo: revision ? quote.serviceTo : null,
     // Mit Platzhaltern, wie im Entwurf des Originals, nicht mit dessen Werten (#1334)
     ...mitVorlage(quote),
     ...referenceColumns(quote),
@@ -348,10 +383,20 @@ export async function copyQuote(actor: string, id: string, today: string): Promi
   };
   const parsed = quoteDraftSchema.parse(input);
   return withActor(actor, async (tx) => {
-    const copy = await insertQuoteDraft(tx, parsed);
+    const copy = await insertQuoteDraft(tx, parsed, undefined, revision ? await nextRevision(tx, id) : undefined);
     await copyQuoteAttachments(tx, id, copy.id);
     return copy;
   });
+}
+
+/** Spalten der nächsten Revision; die bisherige Fassung bleibt dafür gesperrt, bis der Entwurf steht */
+async function nextRevision(tx: Tx, id: string) {
+  const previous = await lockQuote(tx, id);
+  const problem = quoteRevisionProblem(previous);
+  if (problem) throw new QuoteError(problem);
+  const [draft] = await tx.select({ id: schema.quotes.id }).from(schema.quotes).where(eq(schema.quotes.replacesQuoteId, id));
+  if (draft) throw new QuoteError(`Zu ${previous.number} gibt es schon den Entwurf der Revision ${(previous.revision ?? 1) + 1}.`);
+  return { replacesQuoteId: id, revision: (previous.revision ?? 1) + 1 };
 }
 
 export async function loadQuotePdf(id: string) {

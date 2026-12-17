@@ -88,7 +88,19 @@ PDF-Dateien wie AGB, Widerrufsbelehrung oder eine Leistungsbeschreibung hängst 
 - Das PDF hat dasselbe Layout wie die Rechnung, mit dem Satz „Dieses Angebot gilt bis zum …“ oder deinem eigenen aus den [Firmendaten](einrichtung.md#firmendaten). Eine E-Rechnung gibt es für Angebote nicht.
 - Gebucht wird nichts: Ein Angebot ist kein Geschäftsvorfall.
 
-Ein festgeschriebenes Angebot ändert sich nicht mehr. Für eine geänderte Fassung legt **Kopieren** einen neuen Entwurf an; er übernimmt alles außer Datum, Gültigkeitsbeginn und Leistungszeitraum.
+Ein festgeschriebenes Angebot ändert sich nicht mehr. Für eine geänderte Fassung desselben Angebots gibt es [Revisionen](#neue-revision). **Kopieren** legt dagegen einen neuen Entwurf ohne Bezug zum Original an, der beim Festschreiben eine neue Nummer bekommt. Er übernimmt alles außer Datum, Gültigkeitsbeginn und Leistungszeitraum.
+
+### Neue Revision
+
+Ändert sich nach dem Versand etwas, etwa ein Preis oder die Gültigkeit, legt **Neue Revision** am festgeschriebenen Angebot einen Entwurf mit dessen Inhalt an. Datum und Gültigkeit sind neu wie beim Kopieren, der Leistungszeitraum bleibt.
+
+- Beim Festschreiben trägt die Revision die Nummer des Angebots mit Zusatz: `AN-2026-004 Rev. 2`, danach `Rev. 3`. Der Nummernkreis zählt dafür nicht weiter.
+- Die bisherige Fassung bekommt den Status **Ersetzt**. Sie bleibt unverändert samt PDF abrufbar, lässt sich aber weder annehmen noch abrechnen. Beide Seiten verweisen aufeinander.
+- Eine Revision geht an denselben Kunden.
+- Auch nach Ablauf oder Ablehnung gibt es eine neue Revision. Ist das Angebot angenommen oder abgerechnet, nicht mehr: Auftrag und Rechnung beziehen sich dann auf genau diese Fassung.
+- Je Fassung gibt es eine Revision. Liegt ihr Entwurf schon vor, öffnet ihn der Knopf **Revision 2 bearbeiten**; gelöscht, lässt sich die Revision neu anlegen.
+
+Rechnung und Auftragsbestätigung aus einer Revision nennen deren Nummer mit Zusatz.
 
 ## Per E-Mail senden
 
@@ -106,6 +118,7 @@ Auf der Seite des Angebots hältst du die Antwort des Kunden fest:
 | Angenommen | als angenommen markiert; die Rechnung steht an | noch nicht abgerechnet |
 | Abgelehnt | als abgelehnt markiert | – |
 | Abgerechnet | aus dem Angebot ist eine Rechnung entstanden | Nummer der Rechnung, sobald sie festgeschrieben ist |
+| Ersetzt | eine [neue Revision](#neue-revision) ist festgeschrieben | Nummer der Revision |
 
 Bei eingeschaltetem **Rechnungen schreiben** unter [Einstellungen › Bereiche](einrichtung.md#bereiche-ausblenden) legt **Rechnung erstellen** einen Rechnungsentwurf an und markiert das Angebot als angenommen. Der Entwurf übernimmt:
 

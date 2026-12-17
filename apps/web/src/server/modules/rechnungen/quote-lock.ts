@@ -1,8 +1,9 @@
 import { quoteEditProblem } from "@haben/core";
-import { eq } from "drizzle-orm";
+import { eq, getTableColumns } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import type { Quote } from "./quote-draft-schema.ts";
 import { QuoteError } from "./quote-error.ts";
+import { replacedBySql } from "./quotes-read.ts";
 
 /*
  * Sperren eines Angebots für die Transaktion: der Entwurf zum Ändern, jedes Angebot für Antwort und Rechnung. Mehrere Angebote
@@ -18,8 +19,16 @@ export async function lockDraft(tx: Tx, id: string): Promise<Quote> {
   return quote;
 }
 
-export async function lockQuote(tx: Tx, id: string): Promise<Quote> {
-  const [quote] = await tx.select().from(schema.quotes).where(eq(schema.quotes.id, id)).for("update");
+/**
+ * Sperrt ein Angebot, mit der Nummer der Revision, die es ersetzt (#1570). Die Revision sperrt beim Festschreiben die
+ * ersetzte Fassung (quotes.ts); wer diese gesperrt hat, sieht danach den festen Stand.
+ */
+export async function lockQuote(tx: Tx, id: string): Promise<Quote & { replacedBy: string | null }> {
+  const [quote] = await tx
+    .select({ ...getTableColumns(schema.quotes), replacedBy: replacedBySql })
+    .from(schema.quotes)
+    .where(eq(schema.quotes.id, id))
+    .for("update", { of: schema.quotes });
   if (!quote) throw new QuoteError("Angebot nicht gefunden.");
   return quote;
 }
