@@ -43,7 +43,7 @@ export async function importMocoRecurring(
     for await (const p of client.projects(unique(expenses.map((e) => (e.project?.id == null ? null : String(e.project.id)))))) projects.set(String(p.id), p);
     const companies = new Map<string, MocoCompany>();
     const customerIds = unique([...projects.values()].map((p) => (p.customer?.id == null ? null : String(p.customer.id))));
-    if (customerIds.length > 0) for await (const c of client.companies(customerIds)) companies.set(String(c.id), c);
+    for await (const c of client.companies(customerIds)) companies.set(String(c.id), c);
 
     const paymentTermDays = (await loadCompany())?.paymentTermDays ?? 14;
     // Eigene Einheiten (#748) bleiben erhalten, wie beim CSV-Import

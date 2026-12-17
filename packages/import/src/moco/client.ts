@@ -36,6 +36,7 @@ import {
 
 /** Schutz gegen eine Endlosschleife, falls die API immer ein rel="next" liefert */
 const MAX_PAGES = 10_000;
+const IDS_PER_REQUEST = 100;
 
 export class MocoApiError extends Error {
   /** HTTP-Status; 0 bei Netzwerkfehler oder Abbruch */
@@ -188,6 +189,12 @@ export function createMocoClient(options: MocoClientOptions): MocoClient {
     if (next) throw new MocoApiError(`Zu viele Seiten bei ${path}, Abbruch`, 0, path);
   }
 
+  // Höchstens 100 Kennungen je Anfrage, damit die Adresse kurz bleibt; ohne Kennung keine Anfrage (leeres ids= hieße alle)
+  async function* byIds<S extends z.ZodType>(path: string, ids: readonly string[], item: S): AsyncGenerator<z.infer<S>> {
+    for (const start of Array.from({ length: Math.ceil(ids.length / IDS_PER_REQUEST) }, (_, i) => i * IDS_PER_REQUEST))
+      yield* pages(`${path}&ids=${ids.slice(start, start + IDS_PER_REQUEST).map(encodeURIComponent).join(",")}`, item);
+  }
+
   const pdf = async (path: string) => pdfFile(await request(path, "application/pdf"));
 
   return {
@@ -197,13 +204,13 @@ export function createMocoClient(options: MocoClientOptions): MocoClient {
       if (!parsed.success) throw new MocoApiError("Unerwartete Antwort von GET /session", res.status, "/session");
       return parsed.data;
     },
-    companies: (ids) => pages(`/companies?include_archived=true${ids ? `&ids=${ids.map(encodeURIComponent).join(",")}` : ""}`, mocoCompanySchema),
+    companies: (ids) => (ids ? byIds("/companies?include_archived=true", ids, mocoCompanySchema) : pages("/companies?include_archived=true", mocoCompanySchema)),
     people: () => pages("/contacts/people", mocoPersonSchema),
     invoices: () => pages("/invoices", mocoInvoiceSchema),
     invoicePayments: () => pages("/invoices/payments", mocoInvoicePaymentSchema),
     offers: () => pages("/offers", mocoOfferSchema),
     openActivities: () => pages("/activities?billable=true&billed=false", mocoActivitySchema),
-    projects: (ids) => pages(`/projects?include_archived=true&ids=${ids.map(encodeURIComponent).join(",")}`, mocoProjectSchema),
+    projects: (ids) => byIds("/projects?include_archived=true", ids, mocoProjectSchema),
     recurringExpenses: () => pages("/recurring_expenses", mocoRecurringExpenseSchema),
     invoicePdf: (id) => pdf(`/invoices/${encodeURIComponent(id)}.pdf`),
     offerPdf: (id) => pdf(`/offers/${encodeURIComponent(id)}.pdf`),

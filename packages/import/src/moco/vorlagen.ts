@@ -68,10 +68,22 @@ const projectLabel = (project: MocoProject | undefined, fallback: string) => {
   return text(project?.identifier) ? `${name} (${text(project?.identifier)})` : name;
 };
 
-/** Beendet: Enddatum vorbei, kein nächster Termin mehr oder der nächste nach dem Ende; solche übernimmt Haben nicht */
+const recurrenceOf = (e: MocoRecurringExpense) => (Object.hasOwn(PERIODS, text(e.period)) ? PERIODS[text(e.period)] : undefined);
+// Wie im Editor: der Tag des Starts ist der Ankertag, nur der 31. heißt Monatsende
+const anchorDayOf = (e: MocoRecurringExpense) => Number((date(e.start_date) || date(e.recur_next_date)).slice(8, 10));
+
+/** Ein Termin in der Vergangenheit erzeugte beim Aktivieren alle Termine seit dann; deshalb zählt der erste ab heute */
+const firstDateFrom = (e: MocoRecurringExpense, today: string) => {
+  const next = date(e.recur_next_date);
+  const recurrence = recurrenceOf(e);
+  return next && recurrence ? terminAbStichtag({ nextDate: next, recurrence, anchorDay: anchorDayOf(e) }, today) : next;
+};
+
+/** Beendet: Enddatum vorbei, kein Termin mehr oder der erste ab heute nach dem Ende; solche übernimmt Haben nicht */
 export const isMocoRecurringEnded = (e: MocoRecurringExpense, today: string) => {
   const finish = date(e.finish_date);
-  return !date(e.recur_next_date) || (finish !== "" && (finish < today || date(e.recur_next_date) > finish));
+  const next = firstDateFrom(e, today);
+  return !next || (finish !== "" && (finish < today || next > finish));
 };
 
 /**
@@ -136,7 +148,7 @@ function mapGroup(
   if (!customerId) return fail("Das Projekt hat in MOCO keinen Kunden.");
   const currency = text(first.currency || project.currency).toUpperCase() || "EUR";
   if (currency !== "EUR") return fail(`Währung ${currency}: Haben erzeugt wiederkehrende Rechnungen nur in Euro.`);
-  const recurrence = PERIODS[text(first.period)];
+  const recurrence = recurrenceOf(first);
   if (!recurrence) return fail(`Intervall „${text(first.period)}“ ist unbekannt. Bitte von Hand anlegen.`);
   const tax = taxRateOf(company);
   if ("reason" in tax) return fail(tax.reason);
@@ -150,11 +162,8 @@ function mapGroup(
     if (typeof line === "string") return fail(line);
     lines.push(line);
   }
-  // Wie im Editor: der Tag des Starts ist der Ankertag, nur der 31. heißt Monatsende
-  const start = date(first.start_date) || date(first.recur_next_date);
-  const anchorDay = Number(start.slice(8, 10));
-  // Ein Termin in der Vergangenheit erzeugte beim Aktivieren alle Termine seit dann; deshalb der erste ab heute
-  const nextDate = terminAbStichtag({ nextDate: date(first.recur_next_date), recurrence, anchorDay }, today);
+  const anchorDay = anchorDayOf(first);
+  const nextDate = firstDateFrom(first, today);
   const ends = expenses.map((e) => date(e.finish_date));
   const endDate = ends.every((d) => d) ? ends.sort().at(-1)! : null;
   if (new Set(ends).size > 1)

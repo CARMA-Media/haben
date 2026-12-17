@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MocoCompany, MocoProject, MocoRecurringExpense } from "./types.ts";
-import { mapMocoRecurring } from "./vorlagen.ts";
+import { isMocoRecurringEnded, mapMocoRecurring } from "./vorlagen.ts";
 
 // Felder wie in der API-Doku von MOCO (project_recurring_expenses, projects, companies); Namen und Beträge erfunden
 const leistung = (fields: Partial<MocoRecurringExpense> = {}): MocoRecurringExpense => ({
@@ -121,6 +121,13 @@ describe("mapMocoRecurring", () => {
 
   it("lässt beendete Zusatzleistungen weg", () => {
     expect(map([leistung({ finish_date: "2026-11-30" }), leistung({ id: 2, recur_next_date: null })])).toEqual([]);
+  });
+
+  it("lässt eine Zusatzleistung weg, deren erster Termin ab heute nach ihrem Ende liegt", () => {
+    // Nächster Termin in MOCO 01.12., heute der 15.: der erste ab heute wäre der 01.01., MOCO endet am 20.12.
+    const ended = leistung({ recur_next_date: "2026-12-01", finish_date: "2026-12-20" });
+    expect(isMocoRecurringEnded(ended, "2026-12-15")).toBe(true);
+    expect(map([ended])).toEqual([]);
   });
 
   it("nennt nicht abrechenbare Zusatzleistungen einzeln und bündelt die übrigen", () => {
