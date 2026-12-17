@@ -3690,6 +3690,20 @@
       "when": 1797505857114,
       "tag": "0526_archiv_angebot_entscheidung_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 527,
+      "version": "7",
+      "when": 1797507030763,
+      "tag": "0527_papierkram_api",
+      "breakpoints": true
+    },
+    {
+      "idx": 528,
+      "version": "7",
+      "when": 1797507048993,
+      "tag": "0528_papierkram_api_trigger",
+      "breakpoints": true
     }
   ]
 }
