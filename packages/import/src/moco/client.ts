@@ -192,7 +192,13 @@ export function createMocoClient(options: MocoClientOptions): MocoClient {
   // Höchstens 100 Kennungen je Anfrage, damit die Adresse kurz bleibt; ohne Kennung keine Anfrage (leeres ids= hieße alle)
   async function* byIds<S extends z.ZodType>(path: string, ids: readonly string[], item: S): AsyncGenerator<z.infer<S>> {
     for (const start of Array.from({ length: Math.ceil(ids.length / IDS_PER_REQUEST) }, (_, i) => i * IDS_PER_REQUEST))
-      yield* pages(`${path}&ids=${ids.slice(start, start + IDS_PER_REQUEST).map(encodeURIComponent).join(",")}`, item);
+      yield* pages(
+        `${path}&ids=${ids
+          .slice(start, start + IDS_PER_REQUEST)
+          .map(encodeURIComponent)
+          .join(",")}`,
+        item,
+      );
   }
 
   const pdf = async (path: string) => pdfFile(await request(path, "application/pdf"));
@@ -204,7 +210,8 @@ export function createMocoClient(options: MocoClientOptions): MocoClient {
       if (!parsed.success) throw new MocoApiError("Unerwartete Antwort von GET /session", res.status, "/session");
       return parsed.data;
     },
-    companies: (ids) => (ids ? byIds("/companies?include_archived=true", ids, mocoCompanySchema) : pages("/companies?include_archived=true", mocoCompanySchema)),
+    companies: (ids) =>
+      ids ? byIds("/companies?include_archived=true", ids, mocoCompanySchema) : pages("/companies?include_archived=true", mocoCompanySchema),
     people: () => pages("/contacts/people", mocoPersonSchema),
     invoices: () => pages("/invoices", mocoInvoiceSchema),
     invoicePayments: () => pages("/invoices/payments", mocoInvoicePaymentSchema),
