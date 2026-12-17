@@ -3676,6 +3676,20 @@
       "when": 1797504651502,
       "tag": "0524_bank_kostenstellen_vorgabe",
       "breakpoints": true
+    },
+    {
+      "idx": 525,
+      "version": "7",
+      "when": 1797505553903,
+      "tag": "0525_archiv_angebot_entscheidung",
+      "breakpoints": true
+    },
+    {
+      "idx": 526,
+      "version": "7",
+      "when": 1797505857114,
+      "tag": "0526_archiv_angebot_entscheidung_trigger",
+      "breakpoints": true
     }
   ]
 }
