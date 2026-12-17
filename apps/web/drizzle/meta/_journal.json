@@ -3634,6 +3634,13 @@
       "when": 1797499815151,
       "tag": "0518_manuelles_umsatzsteuer_sondergebiet",
       "breakpoints": true
+    },
+    {
+      "idx": 519,
+      "version": "7",
+      "when": 1797500818608,
+      "tag": "0519_beleg_abgelegt",
+      "breakpoints": true
     }
   ]
 }
