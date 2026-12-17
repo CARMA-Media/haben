@@ -19,7 +19,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type { openBooks } from "../buchhaltung/index.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
-import { invoicePaymentPostingMode, invoiceTotalsById, lockInvoice, paperCancellationIds, paymentProcedure } from "../rechnungen/index.ts";
+import { invoicePaymentPostingMode, invoiceTotalsById, lockInvoice, lockInvoices, paperCancellationIds, paymentProcedure } from "../rechnungen/index.ts";
 import { belegTotals } from "../umsatzsteuer/index.ts";
 import { vorsteuerAusgleich } from "./vorsteuer-ausgleich.ts";
 import { invoiceTaxShares, settledOn } from "./settled-amounts.ts";
@@ -36,7 +36,8 @@ export async function assertNotCancelled(tx: Tx, documentId: string): Promise<vo
 /**
  * Sperrt Umsätze gemeinsam und nach ID, wie Abrufe, Verrechnung und Dublettenprüfung. Vor dem ersten Schreiben aufrufen:
  * Ab da hält die Transaktion das Änderungsprotokoll, und ein später gesperrter Umsatz ergäbe einen Deadlock mit einem
- * Abruf, der ihn hält und auf das Protokoll wartet.
+ * Abruf, der ihn hält und auf das Protokoll wartet. Nach dem Warten sehen Unterabfragen erst in der nächsten
+ * Anweisung den neuen Stand (PostgreSQL 19, § 13.2.1 Read Committed).
  */
 export async function lockTransactions(tx: Tx, ids: readonly string[]): Promise<void> {
   const t = schema.bankTransactions;
@@ -46,6 +47,31 @@ export async function lockTransactions(tx: Tx, ids: readonly string[]): Promise<
     .where(inArray(t.id, [...ids]))
     .orderBy(asc(t.id))
     .for("update");
+}
+
+type PaymentTarget = { kind: string; invoiceId?: string | null; documentId?: string | null; counterpartyIban?: string | null };
+
+/**
+ * Nach den Umsätzen, vor dem ersten Schreiben: Auch die letzte Teilzahlung darf mit gesperrtem Protokoll
+ * auf kein neues Ziel mehr warten. Die Sperrfolge hängt nicht von der Reihenfolge der Buchungen ab.
+ */
+export async function lockPaymentTargets(tx: Tx, targets: readonly PaymentTarget[]): Promise<void> {
+  const documents = targets.flatMap((t) => (t.documentId ? [t.documentId] : []));
+  if (documents.length) {
+    const d = schema.documents;
+    await tx.select({ id: d.id }).from(d).where(inArray(d.id, documents)).orderBy(asc(d.id)).for("update");
+  }
+  const invoices = targets.flatMap((t) => (t.invoiceId ? [t.invoiceId] : []));
+  await lockInvoices(tx, invoices);
+  // invoiceBooking ergänzt am Kontakt eine fehlende IBAN. Ob sie fehlt, kann sich bis zum UPDATE ändern.
+  // Deshalb bei Umsätzen mit IBAN die Kontakte der Rechnungen in fester Reihenfolge vor dem Protokoll sperren.
+  const mitIban = targets.flatMap((t) => (t.kind === "invoice" && t.invoiceId && t.counterpartyIban ? [t.invoiceId] : []));
+  if (mitIban.length) {
+    const i = schema.invoices;
+    const c = schema.contacts;
+    const contacts = tx.select({ id: i.contactId }).from(i).where(inArray(i.id, mitIban));
+    await tx.select({ id: c.id }).from(c).where(inArray(c.id, contacts)).orderBy(asc(c.id)).for("no key update");
+  }
 }
 
 /**
