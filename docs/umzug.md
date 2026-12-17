@@ -14,7 +14,7 @@ Haben übernimmt deinen Bestand aus der bisherigen Buchhaltung, damit du das Abo
 | Lexware Office (Lexoffice) | Public API, Skript über die Web-Oberfläche oder nur Exporte | [Umzug aus Lexoffice](lexoffice.md) |
 | sevDesk | REST-API oder Export „Buchungsdaten & Belegbilder“ | [Umzug aus sevDesk](sevdesk.md) |
 | FastBill | API, dazu zwei Skripte im Browser | [Umzug aus FastBill](fastbill.md) |
-| MOCO | API, nur Rechnungen, Angebote, Kontakte und Zeiten | [Umzug aus MOCO](moco.md) |
+| MOCO | API, nur Rechnungen, Angebote, Kontakte, Zeiten und wiederkehrende Zusatzleistungen | [Umzug aus MOCO](moco.md) |
 | BuchhaltungsButler | Exportdateien mit Testlauf | [Umzug aus BuchhaltungsButler](buchhaltungsbutler.md) |
 | Accountable | DATEV-Export mit Originaldokumenten | [Umzug aus Accountable](accountable.md) |
 | WISO EÜR & Kasse | Buchungs-CSV, Listen per CSV-Import | [Umzug aus WISO](wiso.md) |

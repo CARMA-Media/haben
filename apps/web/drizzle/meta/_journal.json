@@ -3648,6 +3648,20 @@
       "when": 1797501846980,
       "tag": "0520_korrektur_vor_start",
       "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1797502720958,
+      "tag": "0521_moco_vorlagen",
+      "breakpoints": true
+    },
+    {
+      "idx": 522,
+      "version": "7",
+      "when": 1797502726224,
+      "tag": "0522_moco_vorlagen_trigger",
+      "breakpoints": true
     }
   ]
 }
