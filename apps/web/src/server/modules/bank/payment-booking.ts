@@ -30,6 +30,7 @@ import {
   paymentProcedure,
   zeilenZurRechnung,
 } from "../rechnungen/index.ts";
+import { setContactIbanIfEmpty } from "../stammdaten/index.ts";
 import { belegTotals } from "../umsatzsteuer/index.ts";
 import { vorsteuerAusgleich } from "./vorsteuer-ausgleich.ts";
 import { invoiceTaxShares, settledOn } from "./settled-amounts.ts";
@@ -219,12 +220,7 @@ export async function invoiceBooking(
   }
   const { lines, taxShares } = await zahlungAufRechnung(tx, invoice, company.kontenrahmen, part.amount);
   // IBAN des Kunden für künftige Vorschläge merken
-  if (invoice.contactId && bank.counterpartyIban) {
-    await tx
-      .update(schema.contacts)
-      .set({ iban: bank.counterpartyIban })
-      .where(and(eq(schema.contacts.id, invoice.contactId), eq(schema.contacts.iban, "")));
-  }
+  if (invoice.contactId && bank.counterpartyIban) await setContactIbanIfEmpty(tx, invoice.contactId, bank.counterpartyIban);
   return {
     lines,
     description: `Zahlung ${invoice.number} · ${bank.counterpartyName}`,
