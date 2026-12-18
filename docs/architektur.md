@@ -93,7 +93,7 @@ Das Firmenportal über den Instanzen der eigenen Firmen (#504), ein eigener Cont
 | `src/components/` | React-Komponenten, die mehrere Seiten nutzen |
 | `src/server/functions/` | Server Functions je Bereich: `authMiddleware`, Eingaben mit Zod prüfen, Modul aufrufen. Keine Fachlogik |
 | `src/server/modules/<name>/` | Dienste je Fachbereich, jeweils mit öffentlicher `index.ts` (siehe [Module im Server](#module-im-server)) |
-| `src/server/*.ts` | Gemeinsame Infrastruktur ohne Fachlogik (Anmeldung, Rollen, Middleware, Verschlüsselung, Dateiablage, Umgebung, Fehler, Log); dazu `scheduler.ts`, der die Hintergrundarbeit der Module zusammensetzt |
+| `src/server/*.ts` | Gemeinsame Infrastruktur ohne Fachlogik (Anmeldung, Rollen, Middleware, Verschlüsselung, Dateiablage, PDF-Leser, Umgebung, Fehler, Log); dazu `scheduler.ts`, der die Hintergrundarbeit der Module zusammensetzt |
 | `src/server/db/` | Drizzle-Schema (`schema.ts`, `auth-schema.ts`), Verbindung, `withActor` für das Audit-Log, Migrationsskript |
 | `apps/web/drizzle/` | SQL-Migrationen; Trigger und Funktionen stehen in eigenen Dateien (`0001_festschreibung.sql`, `*_trigger.sql`) |
 | `src/styles/`, `styles.css` | Globales und seitenbezogenes Stylesheet; Farben als CSS-Variablen, Themes per `[data-theme]` und `[data-mode]`. Klassen, die mehr als eine Seite nutzt, gehören ins globale |
@@ -481,6 +481,10 @@ Für Originaljournale und Zahlungsbezüge siehe [Belegimport](belegimport.md#zah
 ## Schnellsuche
 
 Die Schnellsuche (`server/functions/search-query.ts`) fragt die Module über ihre `index.ts` ab und prüft die Rolle bei jeder Anfrage: Die Steuerberatung findet nur festgeschriebene Rechnungen sowie alle Belege, Buchungen und Konten. Die zuletzt geöffneten Einträge speichert der Browser nur als Typ und ID; der Server löst sie mit den aktuellen Berechtigungen auf.
+
+Für die Suche liest der lokale MuPDF-Prozess der Belegvorschau beim Upload und im Job `document_texts` höchstens 50 Seiten und 1.000.000 Bytes Text je PDF. Der Suchtext enthält auch schräg gesetzte Zeilen. Entfällt Text wegen dieser Grenzen oder der Wortgrenze einer Seite, markiert Haben den Suchtext als gekürzt. Das gilt auch, wenn die Frist von 60 Sekunden je Datei abläuft, nachdem der Leser schon Seiten gelesen hat: Haben speichert diese Seiten. Scans ohne brauchbaren Text, dauerhaft unlesbare Dateien und PDFs, deren Seite die Speicher- oder Zeitgrenze des Lesers reißt, erhalten einen Eintrag ohne Text.
+
+Bei vorübergehenden Lesefehlern bleibt die Datei für den nächsten Lauf offen. Läuft die Frist samt Warten auf den Leser vor der ersten Seite ab, zählt die Datei zum Stapel und der Job liest die nächste. Ist der Leser ausgelastet oder geschlossen, endet der Lauf.
 
 Gesucht wird in PostgreSQL mit GIN-Indizes über `pg_trgm` und `haben_unaccent` („Muller“ findet „Müller“), die Textebene der PDFs über einen `tsvector`-Index ([Entscheidung](adr/suche-pdf-text.md)). Je Eingabe fragt die Suche nur die Gruppen, die Rolle und Eingabe zulassen (`search-plan.ts`), je Modul in einer Abfrage, deren Teile ihren Index behalten (`server/db/search-parts.ts`). Warum es keinen eigenen Suchdienst gibt und wie gemessen wird: [Entscheidung](adr/suche-postgres.md); wie eine neue Gruppe dazukommt: Skill [`schnellsuche-erweitern`](https://github.com/Speicherstadt/haben/blob/main/.agents/skills/schnellsuche-erweitern/SKILL.md).
 
