@@ -13,6 +13,7 @@ import { nachKost1, steuerzeilen } from "./steuer-kost1.ts";
 
 export * from "./kontenplan.ts";
 export type { TaxCode } from "./posting-tax-code.ts";
+export { nullsatzOhneKennzahl } from "./posting-tax-code.ts";
 export {
   invoiceRevenueShares,
   schlussErloesPositionen,
@@ -64,7 +65,8 @@ export function revenueTaxCode(rate: BasisPoints, treatment: TaxTreatment = "reg
   }
   if (rate === 1900) return "USt19";
   if (rate === 700) return "USt7";
-  if (rate === 0) return "frei";
+  // Regulär zu 0 % ist der Nullsatz für Photovoltaik nach § 12 Abs. 3 UStG, Kz 87 (#3407)
+  if (rate === 0) return "USt0";
   throw new RangeError(`Steuersatz ${rate} wird nicht unterstützt`);
 }
 
@@ -104,7 +106,8 @@ function revenueAccount(kontenrahmen: Kontenrahmen, treatment: TaxTreatment, rat
   if (verkauf) return verkauf;
   const accounts = ACCOUNTS[kontenrahmen];
   if (treatment === "nicht_steuerbar") return accounts.schadenersatz;
-  return treatment === "regulaer" ? accounts.erloese[rate === 0 ? 0 : vatRate(rate)] : accounts.erloeseSonder[treatment];
+  if (treatment !== "regulaer") return accounts.erloeseSonder[treatment];
+  return rate === 0 ? accounts.erloeseNullsatz : accounts.erloese[vatRate(rate)];
 }
 
 /**
