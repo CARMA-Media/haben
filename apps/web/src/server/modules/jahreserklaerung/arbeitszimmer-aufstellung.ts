@@ -1,6 +1,6 @@
 import {
   arbeitszimmerAufstellung,
-  bwaZeitraum,
+  kalenderjahrZeitraum,
   EXPENSE_CATEGORIES,
   formatEuro,
   type ArbeitszimmerAufstellung,
@@ -56,7 +56,7 @@ const satzAusSchluessel = (schluessel: string | null): number | null => (schlues
 /** Die gebuchte Jahrespauschale des Jahres nach Storno: Betrag und Monate, oder null ohne Buchung */
 async function pauschaleImJahr(year: number, q: Db | Tx): Promise<AufstellungPauschale | null> {
   const p = schema.pauschalen;
-  const zeitraum = bwaZeitraum("jahr", year);
+  const zeitraum = kalenderjahrZeitraum(year); // Kalenderjahr: Arbeitszimmer nur mit EÜR (Einzelunternehmen, GbR)
   const rows = await q
     .select({ id: p.id, amount: p.amount, details: p.details, reversesId: p.reversesId })
     .from(p)
@@ -128,7 +128,7 @@ async function kostenzeilen(
 ): Promise<{ kosten: AufstellungKostenzeile[]; offen: AufstellungKostenzeile[]; ohnePosition: AufstellungKostenzeile[] }> {
   const e = schema.journalEntries;
   const l = schema.journalLines;
-  const zeitraum = bwaZeitraum("jahr", year);
+  const zeitraum = kalenderjahrZeitraum(year); // Kalenderjahr: Arbeitszimmer nur mit EÜR (Einzelunternehmen, GbR)
   const rows = await q
     .select({
       entryId: e.id,
