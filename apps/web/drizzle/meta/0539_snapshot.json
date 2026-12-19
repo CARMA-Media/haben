@@ -1,5 +1,5 @@
 {
-  "id": "05da3713-803a-4c12-afcb-06c1a6df153c",
+  "id": "b5d00763-8481-4d89-b38d-70750b2a8b2a",
   "prevId": "cc0ad8dc-b4d4-48db-9f51-8e1f4b280690",
   "version": "7",
   "dialect": "postgresql",
@@ -6116,6 +6116,18 @@
         },
         "skonto": {
           "name": "skonto",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_treatment": {
+          "name": "tax_treatment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_exemption": {
+          "name": "tax_exemption",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -21462,18 +21474,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "revision": {
-          "name": "revision",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "replaces_quote_id": {
-          "name": "replaces_quote_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "number_year": {
           "name": "number_year",
           "type": "smallint",
@@ -21880,19 +21880,6 @@
         }
       },
       "foreignKeys": {
-        "quotes_replaces_quote_id_quotes_id_fk": {
-          "name": "quotes_replaces_quote_id_quotes_id_fk",
-          "tableFrom": "quotes",
-          "tableTo": "quotes",
-          "columnsFrom": [
-            "replaces_quote_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
         "quotes_number_contact_id_contacts_id_fk": {
           "name": "quotes_number_contact_id_contacts_id_fk",
           "tableFrom": "quotes",
@@ -21967,13 +21954,6 @@
           "columns": [
             "number"
           ]
-        },
-        "quotes_replaces_quote_id_unique": {
-          "name": "quotes_replaces_quote_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "replaces_quote_id"
-          ]
         }
       },
       "policies": {},
@@ -22001,10 +21981,6 @@
         "quotes_discount_percent": {
           "name": "quotes_discount_percent",
           "value": "\"quotes\".\"discount_percent\" is null or \"quotes\".\"discount_percent\" between 1 and 10000"
-        },
-        "quotes_revision": {
-          "name": "quotes_revision",
-          "value": "(\"quotes\".\"revision\" is null) = (\"quotes\".\"replaces_quote_id\" is null) and coalesce(\"quotes\".\"revision\" >= 2, true)"
         }
       },
       "isRLSEnabled": false

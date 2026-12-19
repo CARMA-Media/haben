@@ -3778,8 +3778,29 @@
     {
       "idx": 539,
       "version": "7",
-      "when": 1797690439947,
-      "tag": "0539_angebot_revision",
+      "when": 1797690308802,
+      "tag": "0539_kontakt_umsatzsteuer_vorgabe",
+      "breakpoints": true
+    },
+    {
+      "idx": 540,
+      "version": "7",
+      "when": 1797696555233,
+      "tag": "0540_kontakte_sammelkontakt",
+      "breakpoints": true
+    },
+    {
+      "idx": 541,
+      "version": "7",
+      "when": 1797699543850,
+      "tag": "0541_betriebe_vorsteuer",
+      "breakpoints": true
+    },
+    {
+      "idx": 542,
+      "version": "7",
+      "when": 1797717493047,
+      "tag": "0542_angebot_revision",
       "breakpoints": true
     }
   ]
