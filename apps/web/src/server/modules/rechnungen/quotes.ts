@@ -15,12 +15,18 @@ import {
 import { buildQuotePdf, texts } from "@haben/dokumente";
 import { asc, eq } from "drizzle-orm";
 import { land } from "../../../lib/land.ts";
-import { ansprechpartnerSnapshot, contactPersonProblem, loadCompany, sellerIssues } from "../stammdaten/index.ts";
+import {
+  ansprechpartnerSnapshot,
+  contactPersonProblem,
+  loadCompany,
+  loadLetterhead,
+  sellerIssues,
+  withCustomLayout,
+  type Company,
+} from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
-import type { Company } from "../stammdaten/index.ts";
 import { melden } from "../webhooks/index.ts";
-import { loadLetterhead, withCustomLayout } from "../stammdaten/index.ts";
 import { assertNumberingCurrent, circleContact, circleFor, customerNumberConflict, documentNumber, peekNumber, takeNumber } from "./number-counter.ts";
 import { lineLayout } from "./draft-line.ts";
 import { openAbschlaege } from "./advance-deductions.ts";

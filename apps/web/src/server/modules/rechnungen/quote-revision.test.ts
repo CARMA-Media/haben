@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { pdfOf } from "../../test-erzeugtes-pdf.ts";
+import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 /* Neue Revision eines festgeschriebenen Angebots (#1570): gleiche Nummer mit Zusatz, die bisherige Fassung bleibt und ist ersetzt */
 describe.skipIf(!testDatabaseUrl)("Revisionen von Angeboten (Postgres)", () => {
@@ -134,6 +135,49 @@ describe.skipIf(!testDatabaseUrl)("Revisionen von Angeboten (Postgres)", () => {
     await confirmations.createOrderConfirmation(actor, { quoteId: mitAb.id }, today(), { id: crypto.randomUUID() });
     await invoices.setQuoteDecision(actor, mitAb.id, null);
     await expect(quotes.copyQuote(actor, mitAb.id, "2026-10-06", true)).rejects.toThrow(/Auftragsbestätigung/);
+  });
+
+  it("eine ersetzte Fassung lässt sich auch über den Rechnungseditor nicht abrechnen", async () => {
+    await sql`update company set telefon = '+49 941 123456'`;
+    const first = await finalQuote();
+    await quotes.finalizeQuote(actor, (await quotes.copyQuote(actor, first.id, "2026-10-03", true)).id);
+    const editor = await invoices.invoiceEditorQuotes();
+    expect(editor.map((q) => q.id)).not.toContain(first.id);
+    const rechnung = await invoices.createDraft(actor, {
+      contactId,
+      issueDate: "2026-12-01",
+      serviceFrom: null,
+      serviceTo: null,
+      paymentTermDays: 14,
+      format: "zugferd" as const,
+      note: "",
+      variant: "abschlag",
+      quoteId: first.id,
+      lines: [{ description: "Abschlag", quantity: 1000, unit: "Psch." as const, unitPrice: 100_000, taxRate: 1900 as const }],
+    });
+    await expect(invoices.finalizeInvoice(actor, rechnung.id, kleinunternehmerStand)).rejects.toThrow(/ersetzt durch AN-2026-001 Rev. 2/);
+  });
+
+  it("wird die Revision gerade festgeschrieben, sieht eine gleichzeitige Annahme der bisherigen Fassung sie danach als ersetzt", async () => {
+    const first = await finalQuote();
+    const revision = await quotes.copyQuote(actor, first.id, "2026-10-03", true);
+    // Zweite Verbindung wie finalizeQuote der Revision: sperrt die bisherige Fassung und schreibt die Revision fest
+    const other = await sql.reserve();
+    try {
+      await other`begin`;
+      await other`select set_config('haben.actor', ${actor}, true)`;
+      await other`select id from quotes where id = ${first.id} for update`;
+      await other`update quotes set status = 'final', number = 'AN-2026-001 Rev. 2', locked_at = now() where id = ${revision.id}`;
+      const annahme = invoices.setQuoteDecision(actor, first.id, "angenommen").then(
+        () => "angenommen",
+        (e: Error) => e.message,
+      );
+      await new Promise((r) => setTimeout(r, 500));
+      await other`commit`;
+      expect(await annahme).toMatch(/ersetzt/);
+    } finally {
+      other.release();
+    }
   });
 
   it("eine Revision geht an denselben Kunden; eine Kopie ist keine Revision", async () => {

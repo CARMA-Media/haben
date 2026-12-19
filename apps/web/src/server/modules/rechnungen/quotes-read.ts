@@ -127,3 +127,12 @@ export async function listQuotes(today: string, id?: string) {
     .orderBy(sql`${schema.quotes.number} desc nulls first`, desc(schema.quotes.createdAt));
   return rows.map((row) => ({ ...row, customer: row.buyerName ?? row.contactName ?? "–", listStatus: quoteStatus(row, today) }));
 }
+
+/** Angebote, auf die sich eine Rechnung im Editor beziehen kann: festgeschrieben und nicht durch eine Revision ersetzt */
+export async function invoiceEditorQuotes() {
+  return db
+    .select({ id: schema.quotes.id, contactId: schema.quotes.contactId, number: schema.quotes.number, issueDate: schema.quotes.issueDate })
+    .from(schema.quotes)
+    .where(and(eq(schema.quotes.status, "final"), sql`${replacedBySql} is null`))
+    .orderBy(asc(schema.quotes.issueDate));
+}
