@@ -1406,6 +1406,10 @@ test("Neue Revision: gleiche Nummer mit Zusatz, die bisherige Fassung ist ersetz
   await bestaetigen(page, "Festschreiben");
   await expect(titel).toHaveText(`Angebot ${nummer} Rev. 2`, { timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Neue Revision" })).toBeVisible();
+  // Nach der Annahme fehlt der Knopf, und der Grund steht unter dem Kopf
+  await page.getByRole("button", { name: "Angenommen", exact: true }).click();
+  await expect(page.getByText("Das Angebot ist angenommen; eine neue Revision ist nicht mehr möglich.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Neue Revision" })).toHaveCount(0);
 
   await page.getByRole("link", { name: nummer, exact: true }).click();
   await page.waitForURL(ersteUrl);

@@ -5,13 +5,16 @@ import type { Detail } from "./-finales-angebot.tsx";
 
 /**
  * Kopf der Seite: Überschrift mit Status, darunter der Bezug zur vorigen und nächsten Fassung (#1570), rechts PDF-Download,
- * Kopieren und „Neue Revision“. Gibt es den Entwurf der nächsten Revision schon, führt der Knopf dorthin.
+ * Kopieren und „Neue Revision“. Gibt es den Entwurf der nächsten Revision schon, führt der Knopf dorthin. Geht keine Revision
+ * mehr, fehlt der Knopf und der Grund steht unter dem Kopf (DESIGN.md, Gesperrte Knöpfe); bei einer ersetzten Fassung nennt
+ * ihn schon der Link auf die Nachfolgerin.
  */
 export function QuoteHead({ data, busy, onCopy }: { data: Detail; busy: boolean; onCopy: (revision: boolean) => void }) {
   const { quote, invoice, listStatus, revisions, billing, orderConfirmations } = data;
   const nextDraft = revisions.next?.status === "draft" ? revisions.next : null;
   const followUps = { invoice: billing.some((b) => !b.cancelled), orderConfirmation: orderConfirmations.length > 0 };
-  const canRevise = !nextDraft && quoteRevisionProblem(quote, followUps) === null;
+  const revisionProblem = nextDraft ? null : quoteRevisionProblem(quote, followUps);
+  const canRevise = !nextDraft && revisionProblem === null;
   return (
     <div className="page-head">
       <div>
@@ -24,7 +27,12 @@ export function QuoteHead({ data, busy, onCopy }: { data: Detail; busy: boolean;
           {/* Ohne replacedBy: Wodurch ersetzt, sagt der Link darunter */}
           <QuoteStatus quote={{ listStatus, validUntil: quote.validUntil, invoiceNumber: invoice?.number ?? null }} />
         </div>
-        <Fassungen revisions={revisions} />
+        <QuoteVersions revisions={revisions} />
+        {revisionProblem && !revisions.next && (
+          <p className="small muted" style={{ margin: 0 }}>
+            {revisionProblem}
+          </p>
+        )}
       </div>
       <div className="actions">
         <a className="btn" href={`/api/angebot/${quote.id}?download`}>
@@ -49,7 +57,7 @@ export function QuoteHead({ data, busy, onCopy }: { data: Detail; busy: boolean;
 }
 
 /** Vorige und nächste festgeschriebene Fassung als Links; der Entwurf der nächsten steht als Knopf rechts */
-function Fassungen({ revisions }: { revisions: Detail["revisions"] }) {
+function QuoteVersions({ revisions }: { revisions: Detail["revisions"] }) {
   const { previous, next } = revisions;
   const nextFinal = next?.status === "final" ? next : null;
   if (!previous && !nextFinal) return null;
