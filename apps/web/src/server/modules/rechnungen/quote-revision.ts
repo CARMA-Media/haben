@@ -1,0 +1,27 @@
+import { quoteBaseNumber, quoteRevisionNumber, quoteRevisionProblem } from "@haben/core";
+import { eq } from "drizzle-orm";
+import { schema, type Tx } from "../../db/index.ts";
+import { QuoteError } from "./quote-error.ts";
+import { lockQuote } from "./quote-lock.ts";
+import type { Quote } from "./quote-draft-schema.ts";
+
+/**
+ * Nummer einer Revision (#1570): die der ersten Fassung mit Zusatz, ohne Zähler, also ohne Lücke im Nummernkreis. Die
+ * ersetzte Fassung bleibt bis zum Ende gesperrt, damit sie nicht gleichzeitig angenommen oder abgerechnet wird.
+ */
+export async function revisionNumbering(tx: Tx, quote: Quote) {
+  const previous = await lockQuote(tx, quote.replacesQuoteId!);
+  const problem = quoteRevisionProblem(previous);
+  if (problem) throw new QuoteError(problem);
+  return { number: quoteRevisionNumber(quoteBaseNumber(previous.number!, previous.revision), quote.revision), columns: {}, take: async () => {} };
+}
+
+/** Spalten der nächsten Revision; die bisherige Fassung bleibt dafür gesperrt, bis der Entwurf steht */
+export async function nextRevision(tx: Tx, id: string) {
+  const previous = await lockQuote(tx, id);
+  const problem = quoteRevisionProblem(previous);
+  if (problem) throw new QuoteError(problem);
+  const [draft] = await tx.select({ id: schema.quotes.id }).from(schema.quotes).where(eq(schema.quotes.replacesQuoteId, id));
+  if (draft) throw new QuoteError(`Zu ${previous.number} gibt es schon den Entwurf der Revision ${(previous.revision ?? 1) + 1}.`);
+  return { replacesQuoteId: id, revision: (previous.revision ?? 1) + 1 };
+}

@@ -8,9 +8,6 @@ import {
   QUOTE_VALID_DAYS,
   type UnitLabel,
   quoteInvoiceProblem,
-  quoteBaseNumber,
-  quoteRevisionNumber,
-  quoteRevisionProblem,
   finalAbschlaege,
   outgoingTaxIssues,
   treatmentIssues,
@@ -36,6 +33,7 @@ import { orderLines } from "./quote-calculation.ts";
 import { quoteDocumentFor } from "./quote-document.ts";
 import { quoteDraftSchema, type Quote, type QuoteDraftInput, type QuoteLine } from "./quote-draft-schema.ts";
 import { insertQuoteDraft } from "./quote-drafts.ts";
+import { nextRevision, revisionNumbering } from "./quote-revision.ts";
 import { QuoteError } from "./quote-error.ts";
 import { lockDraft, lockQuote } from "./quote-lock.ts";
 import { assertDraftVersion, DRAFT_CHANGED, draftVersion } from "./draft-version.ts";
@@ -133,17 +131,6 @@ async function counterNumbering(tx: Tx, company: Company, quote: Quote, contact:
       await assertNumberingCurrent(tx, "angebot", used, quote.contactId!);
     },
   };
-}
-
-/**
- * Nummer einer Revision (#1570): die der ersten Fassung mit Zusatz, ohne Zähler, also ohne Lücke im Nummernkreis. Die
- * ersetzte Fassung bleibt bis zum Ende gesperrt, damit sie nicht gleichzeitig angenommen oder abgerechnet wird.
- */
-async function revisionNumbering(tx: Tx, quote: Quote) {
-  const previous = await lockQuote(tx, quote.replacesQuoteId!);
-  const problem = quoteRevisionProblem(previous);
-  if (problem) throw new QuoteError(problem);
-  return { number: quoteRevisionNumber(quoteBaseNumber(previous.number!, previous.revision), quote.revision), columns: {}, take: async () => {} };
 }
 
 /**
@@ -387,16 +374,6 @@ export async function copyQuote(actor: string, id: string, today: string, revisi
     await copyQuoteAttachments(tx, id, copy.id);
     return copy;
   });
-}
-
-/** Spalten der nächsten Revision; die bisherige Fassung bleibt dafür gesperrt, bis der Entwurf steht */
-async function nextRevision(tx: Tx, id: string) {
-  const previous = await lockQuote(tx, id);
-  const problem = quoteRevisionProblem(previous);
-  if (problem) throw new QuoteError(problem);
-  const [draft] = await tx.select({ id: schema.quotes.id }).from(schema.quotes).where(eq(schema.quotes.replacesQuoteId, id));
-  if (draft) throw new QuoteError(`Zu ${previous.number} gibt es schon den Entwurf der Revision ${(previous.revision ?? 1) + 1}.`);
-  return { replacesQuoteId: id, revision: (previous.revision ?? 1) + 1 };
 }
 
 export async function loadQuotePdf(id: string) {
