@@ -8,9 +8,10 @@ import type { Detail } from "./-finales-angebot.tsx";
  * Kopieren und „Neue Revision“. Gibt es den Entwurf der nächsten Revision schon, führt der Knopf dorthin.
  */
 export function QuoteHead({ data, busy, onCopy }: { data: Detail; busy: boolean; onCopy: (revision: boolean) => void }) {
-  const { quote, invoice, listStatus, revisions } = data;
+  const { quote, invoice, listStatus, revisions, billing, orderConfirmations } = data;
   const nextDraft = revisions.next?.status === "draft" ? revisions.next : null;
-  const canRevise = !nextDraft && quoteRevisionProblem(quote) === null;
+  const followUps = { invoice: billing.some((b) => !b.cancelled), orderConfirmation: orderConfirmations.length > 0 };
+  const canRevise = !nextDraft && quoteRevisionProblem(quote, followUps) === null;
   return (
     <div className="page-head">
       <div>

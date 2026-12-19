@@ -140,14 +140,18 @@ describe("Lebenszyklus eines Angebots", () => {
   });
 
   it("neue Revision: nur aus einer festgeschriebenen Fassung, die weder angenommen, abgerechnet noch ersetzt ist (#1570)", () => {
-    expect(quoteRevisionProblem(angebot)).toBeNull();
-    expect(quoteRevisionProblem({ ...angebot, decision: "abgelehnt" })).toBeNull();
+    const ohne = { invoice: false, orderConfirmation: false };
+    expect(quoteRevisionProblem(angebot, ohne)).toBeNull();
+    expect(quoteRevisionProblem({ ...angebot, decision: "abgelehnt" }, ohne)).toBeNull();
     const abgelaufen = { ...angebot, validUntil: "2026-01-01" };
-    expect(quoteRevisionProblem(abgelaufen)).toBeNull();
-    expect(quoteRevisionProblem({ ...angebot, status: "draft" })).toMatch(/Entwurf/);
-    expect(quoteRevisionProblem({ ...angebot, decision: "angenommen" })).toMatch(/angenommen/);
-    expect(quoteRevisionProblem({ ...angebot, invoiceId: "x" })).toMatch(/Rechnung/);
-    expect(quoteRevisionProblem({ ...angebot, replacedBy: "AN-1 Rev. 2" })).toMatch(/ersetzt/);
+    expect(quoteRevisionProblem(abgelaufen, ohne)).toBeNull();
+    expect(quoteRevisionProblem({ ...angebot, status: "draft" }, ohne)).toMatch(/Entwurf/);
+    expect(quoteRevisionProblem({ ...angebot, decision: "angenommen" }, ohne)).toMatch(/angenommen/);
+    expect(quoteRevisionProblem({ ...angebot, invoiceId: "x" }, ohne)).toMatch(/Rechnung/);
+    expect(quoteRevisionProblem({ ...angebot, replacedBy: "AN-1 Rev. 2" }, ohne)).toMatch(/ersetzt/);
+    // Annahme nach Abschlag oder Auftragsbestätigung zurückgenommen: Die Belege zeigen weiter auf diese Fassung
+    expect(quoteRevisionProblem({ ...angebot, decision: "abgelehnt" }, { ...ohne, invoice: true })).toMatch(/Rechnung/);
+    expect(quoteRevisionProblem(angebot, { ...ohne, orderConfirmation: true })).toMatch(/Auftragsbestätigung/);
   });
 
   it("Nummer einer Revision: gleiche Nummer, ab Revision 2 mit Zusatz (#1570)", () => {

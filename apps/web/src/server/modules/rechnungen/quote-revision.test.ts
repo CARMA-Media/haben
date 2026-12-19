@@ -120,6 +120,22 @@ describe.skipIf(!testDatabaseUrl)("Revisionen von Angeboten (Postgres)", () => {
     expect((await invoices.getQuote(revision.id))!.quote.status).toBe("draft");
   });
 
+  it("keine Revision, wenn ein Abschlag oder eine Auftragsbestätigung auf die Fassung zeigt, auch nach zurückgenommener Annahme", async () => {
+    // Sonst gälte die Fassung mit dem Abschlag als ersetzt, und die Schlussrechnung der Revision zöge ihn nicht ab (Review #3494)
+    const mitAbschlag = await finalQuote();
+    await quotes.quoteToInvoice(actor, mitAbschlag.id, "2026-10-05", "abschlag");
+    await invoices.setQuoteDecision(actor, mitAbschlag.id, "abgelehnt");
+    await expect(quotes.copyQuote(actor, mitAbschlag.id, "2026-10-06", true)).rejects.toThrow(/Rechnung/);
+
+    const mitAb = await finalQuote();
+    await invoices.setQuoteDecision(actor, mitAb.id, "angenommen");
+    const confirmations = await import("./order-confirmations.ts");
+    const { today } = await import("../../today.ts");
+    await confirmations.createOrderConfirmation(actor, { quoteId: mitAb.id }, today(), { id: crypto.randomUUID() });
+    await invoices.setQuoteDecision(actor, mitAb.id, null);
+    await expect(quotes.copyQuote(actor, mitAb.id, "2026-10-06", true)).rejects.toThrow(/Auftragsbestätigung/);
+  });
+
   it("eine Revision geht an denselben Kunden; eine Kopie ist keine Revision", async () => {
     const first = await finalQuote();
     const other = await contacts.createContact(actor, {

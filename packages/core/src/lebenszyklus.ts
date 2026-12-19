@@ -146,13 +146,18 @@ export function quoteInvoiceProblem(q: Pick<QuoteFacts, "status" | "invoiceId" |
   return replacedProblem(q);
 }
 
+/** Belege, die auf eine Fassung zeigen: Rechnungen (auch Abschläge, ohne stornierte) und Auftragsbestätigungen */
+export type QuoteFollowUps = { invoice: boolean; orderConfirmation: boolean };
+
 /**
  * Neue Revision (#1570): aus einer festgeschriebenen Fassung, auch abgelaufen oder abgelehnt. Nach Annahme oder Abrechnung
- * nicht mehr, weil Auftrag und Folgebelege auf genau diese Fassung zeigen.
+ * nicht mehr, weil Auftrag und Folgebelege auf genau diese Fassung zeigen; das gilt auch, wenn die Annahme nach einem
+ * Abschlag oder einer Auftragsbestätigung zurückgenommen wurde.
  */
-export function quoteRevisionProblem(q: Pick<QuoteFacts, "status" | "invoiceId" | "decision" | "replacedBy">): string | null {
+export function quoteRevisionProblem(q: Pick<QuoteFacts, "status" | "invoiceId" | "decision" | "replacedBy">, followUps: QuoteFollowUps): string | null {
   if (q.status !== "final") return "Das Angebot ist noch ein Entwurf; ändere es direkt.";
-  if (q.invoiceId) return "Aus dem Angebot ist bereits eine Rechnung entstanden; eine neue Revision ist nicht mehr möglich.";
+  if (q.invoiceId || followUps.invoice) return "Zum Angebot gibt es schon eine Rechnung; eine neue Revision ist nicht mehr möglich.";
+  if (followUps.orderConfirmation) return "Zum Angebot gibt es schon eine Auftragsbestätigung; eine neue Revision ist nicht mehr möglich.";
   if (q.decision === "angenommen") return "Das Angebot ist angenommen; eine neue Revision ist nicht mehr möglich.";
   return q.replacedBy ? `Das Angebot ist schon ersetzt durch ${q.replacedBy}; die neue Revision geht von dort aus.` : null;
 }
