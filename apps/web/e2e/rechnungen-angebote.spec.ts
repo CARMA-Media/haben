@@ -1418,7 +1418,10 @@ test("Neue Revision: gleiche Nummer mit Zusatz, die bisherige Fassung ist ersetz
   expect(await axeVerstoesse(page)).toEqual([]);
 
   await go("/angebote");
-  await expect(page.getByRole("link").filter({ hasText: new RegExp(`^${nummer}\\b(?! Rev)`) })).toContainText("Ersetzt");
+  // Zeilen sind Links, deren Text die Zellen ohne Leerzeichen aneinanderhängt; ersetzt ist nur die erste Fassung
+  const ersetzt = page.getByRole("link").filter({ hasText: nummer }).filter({ hasText: "Ersetzt" });
+  await expect(ersetzt).toHaveCount(1);
+  await expect(ersetzt).toContainText(`durch ${nummer} Rev. 2`);
 });
 
 test("Keine Fehler im Browser", async () => {
