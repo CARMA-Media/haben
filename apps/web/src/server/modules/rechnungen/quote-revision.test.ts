@@ -137,6 +137,39 @@ describe.skipIf(!testDatabaseUrl)("Revisionen von Angeboten (Postgres)", () => {
     await expect(quotes.copyQuote(actor, mitAb.id, "2026-10-06", true)).rejects.toThrow(/Auftragsbestätigung/);
   });
 
+  it("ein stornierter Abschlag steht einer neuen Revision nicht im Weg", async () => {
+    // quoteBilling las „storniert“ immer als false: ohne Tabellennamen zeigte corrects_id auf die eigene Zeile (Review #3494)
+    await sql`update company set telefon = '+49 941 123456'`;
+    const first = await finalQuote();
+    const abschlag = await invoices.createDraft(actor, {
+      contactId,
+      issueDate: "2026-10-05",
+      serviceFrom: null,
+      serviceTo: null,
+      paymentTermDays: 14,
+      format: "zugferd" as const,
+      note: "",
+      variant: "abschlag",
+      quoteId: first.id,
+      lines: [{ description: "Abschlag", quantity: 1000, unit: "Psch." as const, unitPrice: 100_000, taxRate: 1900 as const }],
+    });
+    const final = await invoices.finalizeInvoice(actor, abschlag.id, kleinunternehmerStand);
+    await invoices.cancelInvoice(actor, final.id, "2026-10-06");
+    await invoices.setQuoteDecision(actor, first.id, null);
+    const revision = await quotes.copyQuote(actor, first.id, "2026-10-07", true);
+    expect(revision).toMatchObject({ revision: 2, replacesQuoteId: first.id });
+  });
+
+  it("eine ersetzte Fassung geht nicht mehr per E-Mail hinaus, die jüngste schon", async () => {
+    // Sonst ginge ein veralteter Preis an den Kunden (Design-Review #3494); die Sperre greift vor dem E-Mail-Zugang
+    const invoiceMail = await import("./invoice-mail.ts");
+    const first = await finalQuote();
+    const revision = await quotes.finalizeQuote(actor, (await quotes.copyQuote(actor, first.id, "2026-10-03", true)).id);
+    const mail = { to: "einkauf@nordwerk.example", subject: "Angebot", body: "Anbei." };
+    await expect(invoiceMail.sendQuoteMail(actor, first.id, mail)).rejects.toThrow(`Das Angebot ist ersetzt durch ${revision.number}`);
+    await expect(invoiceMail.sendQuoteMail(actor, revision.id, mail)).rejects.toThrow(/E-Mail-Zugang/);
+  });
+
   it("eine ersetzte Fassung lässt sich auch über den Rechnungseditor nicht abrechnen", async () => {
     await sql`update company set telefon = '+49 941 123456'`;
     const first = await finalQuote();

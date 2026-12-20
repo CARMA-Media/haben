@@ -95,10 +95,10 @@ Ein festgeschriebenes Angebot ändert sich nicht mehr. Für eine geänderte Fass
 Ändert sich nach dem Versand etwas, etwa ein Preis oder die Gültigkeit, legt **Neue Revision** am festgeschriebenen Angebot einen Entwurf mit dessen Inhalt an. Datum und „Gültig bis“ sind neu wie beim Kopieren, der Leistungszeitraum bleibt.
 
 - Beim Festschreiben trägt die Revision die Nummer des Angebots mit Zusatz: `AN-2026-004 Rev. 2`, danach `Rev. 3`. Der Nummernkreis zählt dafür nicht weiter. Rechnung und Auftragsbestätigung aus der Revision nennen diese Nummer.
-- Die bisherige Fassung bekommt den Status **Ersetzt**. Sie bleibt unverändert samt PDF abrufbar. Eine Antwort des Kunden lässt sich an ihr nicht mehr festhalten oder zurücknehmen, abrechnen lässt sie sich auch nicht. Beide Seiten verweisen aufeinander.
+- Die bisherige Fassung bekommt den Status **Ersetzt**. Sie bleibt unverändert samt PDF abrufbar. Eine Antwort des Kunden lässt sich an ihr nicht mehr festhalten oder zurücknehmen, abrechnen oder per E-Mail senden lässt sie sich auch nicht. Beide Seiten verweisen aufeinander.
 - Eine Revision geht an denselben Kunden.
-- Auch nach Ablauf oder Ablehnung gibt es eine neue Revision. Ist das Angebot angenommen oder gibt es dazu eine Rechnung, einen Abschlag oder eine Auftragsbestätigung, nicht mehr, auch wenn die Annahme danach zurückgenommen wurde: Diese Belege beziehen sich auf genau diese Fassung. Eine stornierte Rechnung zählt nicht.
-- Je Fassung gibt es eine Revision. Liegt ihr Entwurf schon vor, öffnet ihn der Knopf **Revision … bearbeiten** (etwa „Revision 2 bearbeiten“); gelöscht, lässt sich die Revision neu anlegen.
+- Auch nach Ablauf oder Ablehnung gibt es eine neue Revision, nicht aber, solange das Angebot angenommen ist oder es dazu eine Rechnung (auch einen Entwurf oder Abschlag) oder eine Auftragsbestätigung gibt: Diese Belege beziehen sich auf genau diese Fassung, auch wenn die Annahme danach zurückgenommen wurde. Eine stornierte Rechnung zählt nicht.
+- Je Fassung gibt es höchstens eine Revision. Liegt ihr Entwurf schon vor, öffnet ihn der Knopf **Revision … bearbeiten** (etwa „Revision 2 bearbeiten“); gelöscht, lässt sich die Revision neu anlegen.
 
 ## Per E-Mail senden
 

@@ -246,7 +246,12 @@ function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mai
           {mailNotice}
         </div>
       )}
-      {mailing ? (
+      {quote.replacedBy ? (
+        // Nur die jüngste Fassung geht hinaus (#1570); der Server sperrt den Versand ebenso
+        <p className="small muted" style={{ margin: 0 }}>
+          {`Ersetzt durch ${quote.replacedBy}; gesendet wird die jüngste Revision.`}
+        </p>
+      ) : mailing ? (
         <SendMailForm
           kind="angebot"
           id={quote.id}

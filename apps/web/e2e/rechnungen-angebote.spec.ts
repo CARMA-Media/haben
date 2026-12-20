@@ -1406,6 +1406,7 @@ test("Neue Revision: gleiche Nummer mit Zusatz, die bisherige Fassung ist ersetz
   await bestaetigen(page, "Festschreiben");
   await expect(titel).toHaveText(`Angebot ${nummer} Rev. 2`, { timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Neue Revision" })).toBeVisible();
+  const revisionPfad = new URL(page.url()).pathname;
   // Nach der Annahme fehlt der Knopf, und der Grund steht unter dem Kopf
   await page.getByRole("button", { name: "Angenommen", exact: true }).click();
   await expect(page.getByText("Das Angebot ist angenommen; eine neue Revision ist nicht mehr möglich.")).toBeVisible();
@@ -1419,6 +1420,9 @@ test("Neue Revision: gleiche Nummer mit Zusatz, die bisherige Fassung ist ersetz
   await expect(antwort.getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Neue Revision" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: `${nummer} Rev. 2` })).toBeVisible();
+  const mailKarte = page.getByRole("region", { name: "Per E-Mail" });
+  await expect(mailKarte).toContainText("gesendet wird die jüngste Revision");
+  await expect(mailKarte.getByRole("button")).toHaveCount(0);
   expect(await axeVerstoesse(page)).toEqual([]);
 
   await go("/angebote");
@@ -1426,6 +1430,18 @@ test("Neue Revision: gleiche Nummer mit Zusatz, die bisherige Fassung ist ersetz
   const ersetzt = page.getByRole("link").filter({ hasText: nummer }).filter({ hasText: "Ersetzt" });
   await expect(ersetzt).toHaveCount(1);
   await expect(ersetzt).toContainText(`durch ${nummer} Rev. 2`);
+
+  // Am Handy steht die längere Nummer neben dem Status, nicht darunter (Design-Review #3494)
+  await page.setViewportSize({ width: 375, height: 812 });
+  const revisionZeile = page
+    .getByRole("link")
+    .filter({ hasText: `${nummer} Rev. 2` })
+    .filter({ hasNotText: "Ersetzt" });
+  const [nr, st] = await Promise.all([1, 5].map((n) => revisionZeile.locator(`:scope > :nth-child(${n})`).evaluate((e) => e.getBoundingClientRect().toJSON())));
+  const nebeneinander = nr.right <= st.left + 1 || st.right <= nr.left + 1;
+  const untereinander = nr.bottom <= st.top + 1 || st.bottom <= nr.top + 1;
+  expect(nebeneinander || untereinander, "Nummer und Status überlappen nicht").toBe(true);
+  await ohneAxeVerstoesse(page, ["/angebote", revisionPfad]);
 });
 
 test("Keine Fehler im Browser", async () => {

@@ -7,13 +7,14 @@ import type { Detail } from "./-finales-angebot.tsx";
  * Kopf der Seite: Überschrift mit Status, darunter der Bezug zur vorigen und nächsten Fassung (#1570), rechts PDF-Download,
  * Kopieren und „Neue Revision“. Gibt es den Entwurf der nächsten Revision schon, führt der Knopf dorthin. Geht keine Revision
  * mehr, fehlt der Knopf und der Grund steht unter dem Kopf (DESIGN.md, Gesperrte Knöpfe); bei einer ersetzten Fassung nennt
- * ihn schon der Link auf die Nachfolgerin.
+ * ihn schon der Link auf die Nachfolgerin. Auch mit Entwurf: Wird die Fassung danach angenommen, lässt er sich nicht mehr
+ * festschreiben, der Grund steht dann neben dem Link, über den man den Entwurf löscht.
  */
 export function QuoteHead({ data, busy, onCopy }: { data: Detail; busy: boolean; onCopy: (revision: boolean) => void }) {
   const { quote, invoice, listStatus, revisions, billing, orderConfirmations } = data;
   const nextDraft = revisions.next?.status === "draft" ? revisions.next : null;
   const followUps = { invoice: billing.some((b) => !b.cancelled), orderConfirmation: orderConfirmations.length > 0 };
-  const revisionProblem = nextDraft ? null : quoteRevisionProblem(quote, followUps);
+  const revisionProblem = quoteRevisionProblem(quote, followUps);
   const canRevise = !nextDraft && revisionProblem === null;
   return (
     <div className="page-head">
@@ -28,7 +29,7 @@ export function QuoteHead({ data, busy, onCopy }: { data: Detail; busy: boolean;
           <QuoteStatus quote={{ listStatus, validUntil: quote.validUntil, invoiceNumber: invoice?.number ?? null }} />
         </div>
         <QuoteVersions revisions={revisions} />
-        {revisionProblem && !revisions.next && (
+        {revisionProblem && revisions.next?.status !== "final" && (
           <p className="small muted" style={{ margin: 0 }}>
             {revisionProblem}
           </p>

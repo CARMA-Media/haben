@@ -1,6 +1,6 @@
 import { quoteBaseNumber, quoteRevisionNumber, quoteRevisionProblem } from "@haben/core";
-import { eq } from "drizzle-orm";
-import { schema, type Tx } from "../../db/index.ts";
+import { and, eq } from "drizzle-orm";
+import { db, schema, type Tx } from "../../db/index.ts";
 import { QuoteError } from "./quote-error.ts";
 import { lockQuote } from "./quote-lock.ts";
 import type { Quote } from "./quote-draft-schema.ts";
@@ -36,4 +36,13 @@ export async function nextRevision(tx: Tx, id: string) {
   const [draft] = await tx.select({ id: schema.quotes.id }).from(schema.quotes).where(eq(schema.quotes.replacesQuoteId, id));
   if (draft) throw new QuoteError(`Zu ${previous.number} gibt es schon den Entwurf der Revision ${(previous.revision ?? 1) + 1}.`);
   return { replacesQuoteId: id, revision: (previous.revision ?? 1) + 1 };
+}
+
+/** Nummer der festgeschriebenen Revision, die eine Fassung ersetzt, sonst null */
+export async function replacedByNumber(quoteId: string): Promise<string | null> {
+  const [next] = await db
+    .select({ number: schema.quotes.number })
+    .from(schema.quotes)
+    .where(and(eq(schema.quotes.replacesQuoteId, quoteId), eq(schema.quotes.status, "final")));
+  return next?.number ?? null;
 }
