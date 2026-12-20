@@ -290,6 +290,14 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(list.parameters.find((p) => p.name === "limit")!.schema).toMatchObject({ type: "integer", minimum: 1, maximum: 500, default: 100 });
   });
 
+  it("nennt Schadensersatz bei der Umsatzsteuer-Vorgabe des Kontakts nicht als erlaubten Wert (#2512)", () => {
+    for (const name of ["ContactCreate", "ContactPatch"]) {
+      const feld = JSON.stringify((doc.components.schemas[name] as { properties: Record<string, unknown> }).properties.taxTreatment);
+      expect(feld, name).toContain("bauleistung_13b");
+      expect(feld, name).not.toContain("nicht_steuerbar");
+    }
+  });
+
   it("Kontakte nennen ihre Rollen und lassen sich nach role filtern (#3507)", () => {
     const list = (doc.paths["/kontakte"] as { get: { parameters: { name: string; in: string; required?: boolean; schema: Record<string, unknown> }[] } }).get;
     const role = list.parameters.find((p) => p.name === "role")!;
