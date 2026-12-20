@@ -49,3 +49,5 @@ export { betriebeUmsatzsteuer, betriebeUstStandardzeitraum } from "./betriebe-um
 export { betriebeUstZahlungen, type BetriebeUstZahlungen } from "./betriebe-ust-zahlungen.ts";
 export { sphaerenBericht } from "./sphaeren-bericht.ts";
 export { kundenBericht, zahlungsdauern, type KundenBericht, type KundenZeile } from "./kunden.ts";
+export { euerAusJournal, type EuerJournal } from "./euer-journal.ts";
+export { offenerPosten, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
