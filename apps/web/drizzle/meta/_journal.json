@@ -3799,8 +3799,15 @@
     {
       "idx": 542,
       "version": "7",
-      "when": 1797717493047,
-      "tag": "0542_angebot_revision",
+      "when": 1797754920944,
+      "tag": "0542_rechnung_abweichender_zahlungsempfaenger",
+      "breakpoints": true
+    },
+    {
+      "idx": 543,
+      "version": "7",
+      "when": 1797779879792,
+      "tag": "0543_angebot_revision",
       "breakpoints": true
     }
   ]

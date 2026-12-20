@@ -1,5 +1,5 @@
 {
-  "id": "53a74e42-29ad-4786-88f8-0c6d8095e0e6",
+  "id": "91eaf640-8b7f-460e-b1f0-027653c7e866",
   "prevId": "37dee13f-f195-468e-86a5-430b1171f183",
   "version": "7",
   "dialect": "postgresql",
@@ -14341,6 +14341,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "factoring": {
+          "name": "factoring",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "recurring_id": {
           "name": "recurring_id",
           "type": "uuid",
@@ -14858,6 +14864,10 @@
         "invoices_bankverbindung_entwurf": {
           "name": "invoices_bankverbindung_entwurf",
           "value": "\"invoices\".\"status\" = 'draft' or \"invoices\".\"bankverbindung_id\" is null"
+        },
+        "invoices_factoring_ueberweisung": {
+          "name": "invoices_factoring_ueberweisung",
+          "value": "\"invoices\".\"factoring\" is null or (\"invoices\".\"kind\" = 'rechnung' and \"invoices\".\"payment_method\" = 'ueberweisung')"
         },
         "invoices_paid_payment": {
           "name": "invoices_paid_payment",
@@ -21497,18 +21507,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "revision": {
-          "name": "revision",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "replaces_quote_id": {
-          "name": "replaces_quote_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "number_year": {
           "name": "number_year",
           "type": "smallint",
@@ -21915,19 +21913,6 @@
         }
       },
       "foreignKeys": {
-        "quotes_replaces_quote_id_quotes_id_fk": {
-          "name": "quotes_replaces_quote_id_quotes_id_fk",
-          "tableFrom": "quotes",
-          "tableTo": "quotes",
-          "columnsFrom": [
-            "replaces_quote_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
         "quotes_number_contact_id_contacts_id_fk": {
           "name": "quotes_number_contact_id_contacts_id_fk",
           "tableFrom": "quotes",
@@ -22002,13 +21987,6 @@
           "columns": [
             "number"
           ]
-        },
-        "quotes_replaces_quote_id_unique": {
-          "name": "quotes_replaces_quote_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "replaces_quote_id"
-          ]
         }
       },
       "policies": {},
@@ -22036,10 +22014,6 @@
         "quotes_discount_percent": {
           "name": "quotes_discount_percent",
           "value": "\"quotes\".\"discount_percent\" is null or \"quotes\".\"discount_percent\" between 1 and 10000"
-        },
-        "quotes_revision": {
-          "name": "quotes_revision",
-          "value": "(\"quotes\".\"revision\" is null) = (\"quotes\".\"replaces_quote_id\" is null) and coalesce(\"quotes\".\"revision\" >= 2, true)"
         }
       },
       "isRLSEnabled": false
