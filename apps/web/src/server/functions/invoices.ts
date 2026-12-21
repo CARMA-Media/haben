@@ -1,4 +1,4 @@
-import { listCostCenters } from "../modules/kostenstellen/index.ts";
+import { kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
 import { inCents, previousMonthKey } from "@haben/core";
 import { notFound } from "@tanstack/react-router";
 import {
@@ -124,7 +124,7 @@ async function invoiceEditorContext(status: "draft" | "final") {
     openAbschlaege(),
     lastFinalizedByCircle(),
     invoiceEditorQuotes(),
-    listCostCenters(),
+    kostenstellenZurWahl(),
   ]);
   return {
     ...context,
