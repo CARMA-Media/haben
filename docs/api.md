@@ -280,6 +280,22 @@ curl -s -X DELETE "$HABEN/rechnungen/5f3e…" -H "Authorization: Bearer $TOKEN"
 
 Ist die Rechnung schon festgeschrieben, antworten Ändern und Löschen mit `409`. Korrigiert wird dann in Haben per Storno ([Rechnungen](rechnungen.md)). Ob eine Rechnung bezahlt ist, zeigen `listStatus`, `paid` und `open` aus dem Bankabgleich.
 
+## Zahlungen einer Rechnung
+
+`GET /rechnungen/{id}` nennt unter `payments` jede Zahlung auf die Rechnung, nach Datum. Beim Rechnungsaustausch (`replacesInvoiceId`) nennt die Ersatzrechnung auch die Zahlungen auf die Rechnungen, die sie ersetzt, wie die Zahlungen in der Oberfläche. Bei einer Schlussrechnung in der Bilanz nennt jede Rechnung der Kette die Zahlungen auf alle:
+
+| Feld | Inhalt |
+| --- | --- |
+| `id` | Kennung der Zahlung; daran erkennt dein Werkzeug, welche es schon kennt |
+| `date` | Tag, an dem die Zahlung wirkt (`JJJJ-MM-TT`); bei der Bank der Buchungstag des Umsatzes, wenn die Zuordnung keinen eigenen Tag nennt |
+| `amount` | Betrag in Cent; negativ für eine Gegenzeile und eine Rücklastschrift |
+| `kind` | `bank` (Bankabgleich), `kasse` (Kassenbuch), `verrechnung` (mit einer Korrektur) oder `ausbuchung` (Skonto, Forderungsausfall, Kursdifferenz) |
+| `reverses` | bei einer Gegenzeile die `id` der aufgehobenen Zahlung, sonst `null` |
+
+Die Summe der Beträge ist `paid`. Zahlungen auf einen Abschlag stehen an der Abschlagsrechnung, nicht an der Schlussrechnung.
+
+Eine Verrechnung steht an der Rechnung und an ihrer Korrektur. Jede neue Zeile meldet der Webhook [`rechnung.zahlung`](webhooks.md) an jede Rechnung, die sie nennt.
+
 ## Ablauf für Bestellungen
 
 1. Neue Bestellungen von der Plattform holen (Trigger oder Zeitplan).
