@@ -3837,6 +3837,20 @@
       "when": 1797850987196,
       "tag": "0547_iab_betrieb",
       "breakpoints": true
+    },
+    {
+      "idx": 548,
+      "version": "7",
+      "when": 1797854891996,
+      "tag": "0548_nummernkreise_ab_ls",
+      "breakpoints": true
+    },
+    {
+      "idx": 549,
+      "version": "7",
+      "when": 1797854894411,
+      "tag": "0549_nummernkreise_ab_ls_trigger",
+      "breakpoints": true
     }
   ]
 }
