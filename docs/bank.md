@@ -7,7 +7,7 @@ description: >-
 
 # Bankimport und Abgleich
 
-Unter **Bank** holst du die Umsätze automatisch über Enable Banking oder FinTS ab oder importierst Kontoauszüge als Datei, und ordnest jeden Umsatz einer Rechnung, einem Beleg oder einer direkten Buchung zu. Haben schlägt passende offene Posten mit Begründung vor. Jede Zuordnung erzeugt sofort eine festgeschriebene Buchung. Die Zugänge zu Banken und Zahlungsdienstleistern verwaltest du unter **Einstellungen › Bank** (siehe [Verbindungen](#verbindungen)).
+Unter **Bank** holst du die Umsätze automatisch über Enable Banking oder FinTS ab oder importierst Kontoauszüge als Datei, und ordnest jeden Umsatz einer Rechnung, einem Beleg oder einer direkten Buchung zu, eindeutige Zahlungseingänge auf Wunsch auch [automatisch](#eindeutige-zahlungseingänge-automatisch-zuordnen). Haben schlägt passende offene Posten mit Begründung vor. Jede Zuordnung erzeugt sofort eine festgeschriebene Buchung. Die Zugänge zu Banken und Zahlungsdienstleistern verwaltest du unter **Einstellungen › Bank** (siehe [Verbindungen](#verbindungen)).
 
 Wählst du einen Umsatz aus, zeigt das Feld rechts Name und Betrag, Datum, Verwendungszweck und IBAN. Wertstellung (an einem anderen Tag), Bankreferenz und der offene Rest erscheinen, wenn es sie gibt. Die importierten Angaben lassen sich nicht ändern. Unten steht die erste Seite des Belegs; ein Klick öffnet ihn groß. Auf schmalen Bildschirmen steht das Feld unter der Liste; beim Antippen eines Umsatzes scrollt die Seite dorthin.
 
@@ -322,6 +322,20 @@ Steuerzahlungen, Darlehen, Voranmeldungen und Aufladungen buchst du einzeln in d
 
 In der Detailansicht bleiben: keine oder mehrere passende Gegenbuchungen (etwa zwei gleich hohe Überträge in denselben Tagen), Konten von Zahlungsdienstleistern und Privatkonten.
 
+### Eindeutige Zahlungseingänge automatisch zuordnen
+
+Unter [**Name und Zweck …**](#name-und-zweck) schaltest du an einem Bankkonto **Eindeutige Zahlungseingänge automatisch zuordnen** ein; ohne den Haken bucht Haben nichts von selbst. Am Privatkonto und am Zahlungsdienstleister gibt es ihn nicht, auf einem [stillgelegten Konto](#konto-stilllegen) wirkt er nicht mehr. Haben bestätigt dann nach jedem Abruf oder Import und einmal je Stunde die Vorschläge, bei denen nichts zu entscheiden ist, auf demselben Weg wie [**… bestätigen**](#vorschläge-bestätigen), mit derselben Buchung und denselben Sperren. Dafür muss alles zutreffen:
+
+- ein Zahlungseingang in Euro, noch ganz offen und nie zugeordnet gewesen, nicht von einer [externen Quelle](#externe-quelle) über die REST-API geliefert;
+- sein Betrag ist genau der offene Betrag einer festgeschriebenen Ausgangsrechnung in Euro, ohne Skonto, Kursdifferenz, Teilzahlung oder offene Korrektur;
+- der Verwendungszweck nennt die ganze Rechnungsnummer oder den Verwendungszweck der Rechnung, ohne Buchstaben oder Ziffern direkt davor oder danach (`RE-1001` zählt in „Rechnung re 1001“, nicht in „Ware 1001“ oder „RE-10012“), oder der Umsatz trägt die Referenz einer [Lastschrift aus Haben](#lastschriften-aus-haben); IBAN und Name allein reichen nicht;
+- kein anderer offener Posten hat denselben Betrag oder ist ebenfalls genannt;
+- sein Buchungstag liegt in keinem schon gemeldeten Zeitraum: keine gesendete oder [vermerkte](umsatzsteuer.md#abgabe-außerhalb-von-haben-vermerken) Voranmeldung für den Monat oder das Quartal, keine gesendete oder [vermerkte](jahreserklaerung.md#abgabe-außerhalb-von-haben-vermerken) Jahreserklärung, kein abgeschlossenes Jahr. Von Hand kannst du dorthin buchen, außer in ein abgeschlossenes Jahr, brauchst dann aber eine [berichtigte Anmeldung](umsatzsteuer.md#berichtigte-anmeldung); ohne Klick bleibt der Umsatz ein Vorschlag, und die [Überwachung](installation-ueberwachung.md) meldet ihn einmal.
+
+Alles andere bleibt ein Vorschlag für dich, auch Belege, [Dauerbelege](#dauerbelege-noch-zu-prüfen) und Buchungen ohne Rechnung. Die IBAN des Zahlers hinterlegt Haben dabei nicht am Kontakt: Sonst änderte jeder, der Nummer und Betrag einer Rechnung kennt, die Stammdaten des Kunden.
+
+In der Liste steht unter dem Verwendungszweck **automatisch zugeordnet**, ebenso an der Zuordnung in den Details; im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll) trägt sie den Akteur `system:bank-zuordnung`, das Ein- und Ausschalten den Namen dessen, der es getan hat. [Aufheben](#zuordnung-aufheben) geht wie bei jeder Zuordnung; einen aufgehobenen Umsatz ordnet Haben nicht noch einmal von selbst zu. Ist die Rechnung damit bezahlt, meldet Haben [`rechnung.bezahlt`](webhooks.md) wie nach einer Zuordnung von Hand.
+
 ## Vorschläge
 
 Für den offenen Teil eines Umsatzes sucht Haben unter den offenen Posten derselben Richtung: für Eingänge festgeschriebene Rechnungen, für Ausgänge gebuchte Belege mit Bezahlung über das Geschäftskonto und Rechnungskorrekturen, dazu abgegebene [Voranmeldungen](#voranmeldung-zahllast-und-erstattung).
@@ -401,7 +415,7 @@ Unter **Zugeordnet** führt „Buchung vom …“ zur Buchung im [Journal](buchh
 
 Ein Umsatz kann auf mehrere Posten verteilt werden: Betrag verringern, zuordnen, dann für den Rest den nächsten Posten wählen. Rechts steht dann „Noch offen: …“, in der Liste „Teilweise“. Umgekehrt kann eine Rechnung über mehrere Zahlungen bezahlt werden; sie steht bis zum vollen Betrag als „Teilbezahlt“ bzw. „Überfällig“ in der [Rechnungsliste](rechnungen.md#rechnungsliste-und-status). Mehr als den offenen Teil von Umsatz und Posten ordnet Haben nicht zu.
 
-Beim ersten Zahlungseingang auf eine Rechnung merkt sich Haben die IBAN der Gegenseite am Kontakt, wenn dort noch keine steht. Spätere Zahlungen bekommen dadurch den Grund „IBAN bekannt vom Kontakt“.
+Beim ersten Zahlungseingang auf eine Rechnung merkt sich Haben die IBAN der Gegenseite am Kontakt, wenn dort noch keine steht, nicht aber bei einer [Zuordnung ohne Klick](#eindeutige-zahlungseingänge-automatisch-zuordnen). Spätere Zahlungen bekommen dadurch den Grund „IBAN bekannt vom Kontakt“.
 
 ### Aufteilen (Splitbuchung)
 
@@ -487,7 +501,7 @@ So gelernt werden:
 
 Nie gelernt werden Geldtransit, alles mit dem Finanzamt, Lohn, Sozialversicherung, Steuerzahlungen und Darlehen.
 
-Gebucht wird erst mit **Buchen** oder [**… bestätigen**](#vorschläge-bestätigen); Haben bucht nie von selbst.
+Gebucht wird erst mit **Buchen** oder [**… bestätigen**](#vorschläge-bestätigen); gelernte Vorschläge bucht Haben nie von selbst, auch nicht mit der [automatischen Zuordnung](#eindeutige-zahlungseingänge-automatisch-zuordnen).
 
 ### Direkt buchen
 

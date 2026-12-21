@@ -300,7 +300,20 @@ function UmsatzListe({
                 {[data.allAccounts && accountName.get(tx.bankAccountId), tx.vonHand && "von Hand", tx.purpose].filter(Boolean).join(" · ")}
               </span>
               <UmsatzBetrag betrag={tx.amount} gebuehr={gebuehr?.amount ?? null} />
-              <span>{tx.bestaetigung ? <VorschlagText text={tx.bestaetigung.text} /> : <TransactionStatus tx={tx} />}</span>
+              <span>
+                {tx.bestaetigung ? (
+                  <VorschlagText text={tx.bestaetigung.text} />
+                ) : (
+                  <>
+                    <TransactionStatus tx={tx} />
+                    {tx.automatisch && (
+                      <span className="small muted" style={{ display: "block" }}>
+                        automatisch zugeordnet
+                      </span>
+                    )}
+                  </>
+                )}
+              </span>
             </Link>
           </div>
         ))}
