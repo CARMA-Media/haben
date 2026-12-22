@@ -226,6 +226,7 @@ export {
   contactPersonProblem,
   createContactPerson,
   insertContactPerson,
+  listAllContactPersons,
   listContactPersons,
   setContactPersonActive,
   updateContactPerson,
