@@ -1,7 +1,7 @@
 import { datevBookingCounts } from "./datev-abgleich.ts";
 import type { Versteuerung } from "@haben/core";
 import { eq } from "drizzle-orm";
-import { loadCompany } from "../stammdaten/index.ts";
+import { kleinunternehmerHistory, loadCompany } from "../stammdaten/index.ts";
 import { loadSevdeskAccountCategories, loadSevdeskAccountKinds, sevdeskAccountKinds, sevdeskCategories } from "./sevdesk-kategorie.ts";
 import { db, schema } from "../../db/index.ts";
 import type { LegacySource } from "../../db/schema.ts";
@@ -14,10 +14,11 @@ import { papierkramExportAccountKinds } from "./papierkram-kategorie.ts";
 import { abgleichJahr } from "./umzug-abgleich-jahr.ts";
 import { legacyTaxSetFields } from "./sevdesk-steuerarten.ts";
 import { latestImportFor } from "./umzug-lauf.ts";
+import { legacyProfitAndLoss, legacySettingsChanges, sevdeskYears } from "./sevdesk-einstellungen.ts";
 import { versteuerungAbweichung, versteuerungHinweis } from "./sevdesk-versteuerung.ts";
 import { neutralKindOf } from "./umzug-umsatzsteuer.ts";
 import { reconciliationVoucherRows, reconciliationDatevRows, reconciliationSourceFiles, reconciliationVatTaxations } from "./umzug-abgleich-daten.ts";
-import { kalenderjahr } from "@haben/core";
+import { gewinnermittlungImJahr, kalenderjahr } from "@haben/core";
 
 /** Belege nur als Archiv: Summen und Steuer kommen aus ihrem DATEV-Buchungsstapel. */
 const ARCHIVE_ONLY_SOURCES = new Set<LegacySource>(["buchhaltungsbutler", "sevdesk-export"]);
@@ -70,6 +71,16 @@ async function reconciliationData() {
   const { bbFileIds, sevExportFileIds } = await reconciliationSourceFiles();
   // Versteuerung laut den übermittelten Voranmeldungen aus sevDesk: Warnung, wenn sie von Haben abweicht (#472)
   const versteuerungAbweichend = versteuerungAbweichung(await reconciliationVatTaxations(), versteuerung);
+  // Dazu der Verlauf der Einstellungen und die Gewinnermittlung je Jahr aus sevDesk (#3629)
+  const sevdeskEinstellungen = await legacySettingsChanges();
+  const habenEinstellungen = {
+    versteuerung,
+    kleinunternehmerAm: await kleinunternehmerHistory(),
+    gewinnermittlungImJahr: (year: number) => gewinnermittlungImJahr(company, year),
+  };
+  const sevdeskEuer = await legacyProfitAndLoss();
+  // Nur Jahre, in denen sevDesk genutzt wurde: Danach gilt der letzte Stand dort nicht mehr
+  const sevdeskJahre = new Set(await sevdeskYears());
 
   // Ausgaben aus FastBill, die noch auf ihren Beleg warten, liegen nicht in lexoffice_vouchers: sonst sähe ein Jahr vollständig aus
   const fastbillWaiting = await fastbillWaitingByYear();
@@ -110,6 +121,10 @@ async function reconciliationData() {
     takenOverPaid,
     papierkramBank,
     versteuerungAbweichend,
+    sevdeskEinstellungen,
+    habenEinstellungen,
+    sevdeskEuer,
+    sevdeskJahre,
     years,
   };
 }

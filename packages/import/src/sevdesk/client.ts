@@ -79,7 +79,7 @@ export class SevdeskClient {
   readonly #connection: Connection;
 
   constructor(options: SevdeskClientOptions) {
-    this.#connection = createConnection(options);
+    this.#connection = createConnection(options, this);
   }
 
   // ------------------------------------------------------------ Endpunkte

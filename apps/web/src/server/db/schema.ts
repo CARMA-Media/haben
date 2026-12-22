@@ -5690,13 +5690,16 @@ export const bankOpeningBalances = pgTable(
 
 /**
  * Listen aus sevDesk, die Haben nur archiviert (#2377, #2378); dazu die Kontakte mit den Feldern, die Haben nur archiviert,
- * die Ordner der Dateiablage, Zeiten und Textvorlagen (#3629)
+ * die Ordner der Dateiablage, Zeiten und Textvorlagen, der Verlauf der Buchhaltungseinstellungen und die Gewinnermittlung
+ * je Jahr (#3629; `ProfitAndLossCalculation`: je Jahr `{ year, euer, objects }` ohne die gezählten Belege)
  */
 export const SEVDESK_LIST_ENDPOINTS = [
   "Tag",
   "TagRelation",
   "ContactCustomField",
   "ContactCustomFieldSetting",
+  "SevClientBookkeepingSettingsHistory",
+  "ProfitAndLossCalculation",
   "Contact",
   "DocumentFolder",
   "ContactTimeTracking",
