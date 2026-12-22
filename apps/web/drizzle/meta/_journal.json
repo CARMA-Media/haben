@@ -3935,6 +3935,13 @@
       "when": 1797959645571,
       "tag": "0561_datev_sammelkreditor",
       "breakpoints": true
+    },
+    {
+      "idx": 562,
+      "version": "7",
+      "when": 1797964056198,
+      "tag": "0562_regelbesteuerung_ohne_kleinunternehmer",
+      "breakpoints": true
     }
   ]
 }
