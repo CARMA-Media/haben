@@ -67,6 +67,20 @@ function rechnungMenue(invoice: Zeile, duplizieren: ((id: string) => void) | nul
   ];
 }
 
+/** Die Stände als Filter, „Überfällig“ mit Anzahl */
+function StandFilter({ ueberfaellig }: { ueberfaellig: number }) {
+  return (
+    <nav aria-label="Filter" className="chip-row">
+      {[undefined, ...RECHNUNGSFILTER].map((gruppe) => (
+        <Link key={gruppe ?? "alle"} to="/rechnungen" search={(prev) => ({ ...prev, status: gruppe })} activeOptions={{ exact: true }} className="chip">
+          {gruppe ? FILTER_NAME[gruppe] : "Alle"}
+          {gruppe === "ueberfaellig" && ` · ${ueberfaellig}`}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 function InvoicesPage() {
   const invoices = Route.useLoaderData();
   const rolle = Route.useRouteContext().user.role;
@@ -138,16 +152,7 @@ function InvoicesPage() {
             onChange={(z) => void navigate({ search: (prev) => ({ ...prev, von: z.von, bis: z.bis }), resetScroll: false })}
           />
           {/* „vertrieb“ sieht nur Entwürfe: Die Stände blieben leer (#607) */}
-          {rolle !== "vertrieb" && (
-            <nav aria-label="Filter" className="chip-row">
-              {[undefined, ...RECHNUNGSFILTER].map((gruppe) => (
-                <Link key={gruppe ?? "alle"} to="/rechnungen" search={(prev) => ({ ...prev, status: gruppe })} activeOptions={{ exact: true }} className="chip">
-                  {gruppe ? FILTER_NAME[gruppe] : "Alle"}
-                  {gruppe === "ueberfaellig" && ` · ${ueberfaellig}`}
-                </Link>
-              ))}
-            </nav>
-          )}
+          {rolle !== "vertrieb" && <StandFilter ueberfaellig={ueberfaellig} />}
         </FilterLeiste>
       )}
       <section className="card" aria-label="Rechnungsliste">
