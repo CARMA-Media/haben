@@ -4152,6 +4152,13 @@
       "when": 1798114073771,
       "tag": "0592_standard_ansprechpartner",
       "breakpoints": true
+    },
+    {
+      "idx": 593,
+      "version": "7",
+      "when": 1798115623204,
+      "tag": "0593_anrede_am_kontakt",
+      "breakpoints": true
     }
   ]
 }

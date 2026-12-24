@@ -73,4 +73,6 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // bekommen keine (herkunftArtikel in stammdaten/uebernahme.ts).
 // 40: Standard-Ansprechpartner am Kontakt (isDefault, #3880). Eine ältere Datei hat keinen; ihre Kontakte bekommen keinen
 // (contactPersonInputSchema in stammdaten/contact-persons.ts).
-export const SETTINGS_EXPORT_VERSION = 40;
+// 41: Anrede am Kontakt (anrede, #3847). Eine ältere Datei hat keine; ihre Kontakte bekommen eine leere (contactSchema in
+// stammdaten/contact-input.ts, das Feld ist optional).
+export const SETTINGS_EXPORT_VERSION = 41;
