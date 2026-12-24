@@ -71,4 +71,6 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // behält ihre, in einer neuen Instanz also keine (companySchema in stammdaten/company.ts, die Felder sind optional).
 // 39: Herkunft aus dem Umzug aus Lexware Office am Artikel (lexofficeId, #1910). Eine ältere Datei hat keine; ihre Artikel
 // bekommen keine (herkunftArtikel in stammdaten/uebernahme.ts).
-export const SETTINGS_EXPORT_VERSION = 39;
+// 40: Standard-Ansprechpartner am Kontakt (isDefault, #3880). Eine ältere Datei hat keinen; ihre Kontakte bekommen keinen
+// (contactPersonInputSchema in stammdaten/contact-persons.ts).
+export const SETTINGS_EXPORT_VERSION = 40;

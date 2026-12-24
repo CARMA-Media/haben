@@ -4145,6 +4145,13 @@
       "when": 1798113074230,
       "tag": "0591_externe_referenz_zaehler",
       "breakpoints": true
+    },
+    {
+      "idx": 592,
+      "version": "7",
+      "when": 1798114073771,
+      "tag": "0592_standard_ansprechpartner",
+      "breakpoints": true
     }
   ]
 }
