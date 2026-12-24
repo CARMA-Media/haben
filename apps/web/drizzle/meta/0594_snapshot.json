@@ -1,5 +1,5 @@
 {
-  "id": "35579eca-63be-412f-bb5e-1a7ea9e509ca",
+  "id": "32d9e09a-f298-4909-832a-9d0bf514ef65",
   "prevId": "03119199-9029-4694-b693-e445e7c0e7e4",
   "version": "7",
   "dialect": "postgresql",
@@ -6699,21 +6699,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "contact_versions_contact_id_contacts_id_fk": {
-          "name": "contact_versions_contact_id_contacts_id_fk",
-          "tableFrom": "contact_versions",
-          "tableTo": "contacts",
-          "columnsFrom": [
-            "contact_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -14208,7 +14194,7 @@
       "checkConstraints": {
         "invitations_role": {
           "name": "invitations_role",
-          "value": "\"invitations\".\"role\" in ('steuerberatung', 'vertrieb')"
+          "value": "\"invitations\".\"role\" = 'steuerberatung'"
         }
       },
       "isRLSEnabled": false
@@ -26363,7 +26349,7 @@
       "checkConstraints": {
         "sso_roles_role": {
           "name": "sso_roles_role",
-          "value": "\"sso_roles\".\"role\" in ('inhaber', 'steuerberatung', 'vertrieb')"
+          "value": "\"sso_roles\".\"role\" in ('inhaber', 'steuerberatung')"
         }
       },
       "isRLSEnabled": false
@@ -27422,7 +27408,7 @@
       "checkConstraints": {
         "user_role": {
           "name": "user_role",
-          "value": "\"user\".\"role\" in ('inhaber', 'steuerberatung', 'vertrieb')"
+          "value": "\"user\".\"role\" in ('inhaber', 'steuerberatung')"
         }
       },
       "isRLSEnabled": false
@@ -27649,21 +27635,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "ustid_bestaetigungen_contact_id_contacts_id_fk": {
-          "name": "ustid_bestaetigungen_contact_id_contacts_id_fk",
-          "tableFrom": "ustid_bestaetigungen",
-          "tableTo": "contacts",
-          "columnsFrom": [
-            "contact_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

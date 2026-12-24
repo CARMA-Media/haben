@@ -92,7 +92,8 @@ async function bisherigenStandardLoesen(tx: Tx, contactId: string, neu?: string)
 /** createContactPerson in der Transaktion des Aufrufers */
 export async function insertContactPerson(tx: Tx, actor: string, contactId: string, input: ContactPersonInput): Promise<string> {
   const data = contactPersonInputSchema.parse(input);
-  const [contact] = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.id, contactId));
+  // Wartet auf ein laufendes Löschen des Kontakts (#3830) und sieht danach, dass es ihn nicht mehr gibt
+  const [contact] = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.id, contactId)).for("key share");
   if (!contact) throw new ContactPersonError("Kontakt nicht gefunden.");
   if (data.isDefault) {
     await kontaktFuerStandardSperren(tx, contactId);
@@ -149,15 +150,6 @@ export async function deleteContactPerson(actor: string, id: string): Promise<vo
       throw new ContactPersonError(`${person.name} steht auf einem Angebot oder einer Rechnung und lässt sich nur deaktivieren.`);
     await tx.delete(schema.contactPersons).where(eq(schema.contactPersons.id, id));
   });
-}
-
-/** IDs aller gelöschten Personen aus dem Audit-Log, damit der Abgleich per CardDAV sie als entfernt meldet */
-export async function listDeletedContactPersonIds(): Promise<string[]> {
-  const rows = await db
-    .select({ id: schema.auditLog.rowId })
-    .from(schema.auditLog)
-    .where(and(eq(schema.auditLog.tableName, "contact_persons"), eq(schema.auditLog.action, "DELETE")));
-  return rows.flatMap(({ id }) => id ?? []);
 }
 
 /** Deaktivieren oder wieder aktivieren; beim Deaktivieren entfällt der Standard (#3880) und kommt mit dem Aktivieren nicht zurück */

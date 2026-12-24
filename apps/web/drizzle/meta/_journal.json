@@ -4163,8 +4163,15 @@
     {
       "idx": 594,
       "version": "7",
-      "when": 1798118904584,
-      "tag": "0594_rolle_vertrieb",
+      "when": 1798116700580,
+      "tag": "0594_kontakte_loeschbar",
+      "breakpoints": true
+    },
+    {
+      "idx": 595,
+      "version": "7",
+      "when": 1798120360043,
+      "tag": "0595_rolle_vertrieb",
       "breakpoints": true
     }
   ]
