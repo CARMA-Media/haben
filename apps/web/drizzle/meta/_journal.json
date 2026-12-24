@@ -4159,6 +4159,13 @@
       "when": 1798115623204,
       "tag": "0593_anrede_am_kontakt",
       "breakpoints": true
+    },
+    {
+      "idx": 594,
+      "version": "7",
+      "when": 1798116700580,
+      "tag": "0594_kontakte_loeschbar",
+      "breakpoints": true
     }
   ]
 }
