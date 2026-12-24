@@ -11,7 +11,7 @@ search:
 
 ## Anmeldung
 
-Im Standardmodus hat Haben genau einen **Inhaber** und auf Wunsch Zugänge mit der Rolle **Steuerberatung**, die nur lesen, und **Angebote und Rechnungen** (`vertrieb`), die nur im Verkauf schreiben ([Zugänge](steuerberatung.md)). Jede Server Function ist ohne Zutun nur für den Inhaber; `lib/rollen.ts` kennt die Zugriffe, `server/rollen.test.ts` führt die Freigaben. Im SSO-Modus sind mehrere Inhaber möglich.
+Im Standardmodus hat Haben genau einen **Inhaber** und auf Wunsch Zugänge mit der Rolle **Steuerberatung**, die nur lesen, und **Angebote und Rechnungen** (`vertrieb`), die nur im Verkauf schreiben ([Zugänge](steuerberatung.md)). Im SSO-Modus sind mehrere Inhaber möglich.
 
 Haben hat zwei strikt getrennte Betriebsarten, umgeschaltet nur über `OIDC_ONLY`: den Standardmodus mit lokaler Anmeldung (dieser Abschnitt) und den SSO-Modus mit Rollen aus OIDC-Gruppen ([SSO-Modus](#sso-modus)).
 
@@ -84,7 +84,7 @@ Die Grenze für den Body (`limitAuthBody`) gilt wie für alle Pfade unter `/api/
 
 Geschützt wird an vier Stellen:
 
-- **Seiten:** Die Layout-Route `_app` leitet ohne Sitzung auf `/login` bzw. vor der Einrichtung auf `/setup` um, die Steuerberatung von jeder Seite außer ihren eigenen (`steuerberatungSieht` in `src/lib/rollen.ts`) auf `/steuerberatung`, `vertrieb` von jeder Seite außer seinen (`vertriebSieht`) auf `/angebote`. Die Navigation zeigt ihr nur diese Seiten, Knöpfe zum Ändern fehlen. Das ist Bequemlichkeit, kein Schutz.
+- **Seiten:** Die Layout-Route `_app` leitet ohne Sitzung auf `/login` bzw. vor der Einrichtung auf `/setup` um, die Steuerberatung von jeder Seite außer ihren eigenen (`steuerberatungSieht` in `src/lib/rollen.ts`) auf `/steuerberatung`, `vertrieb` von jeder Seite außer seinen (`vertriebSieht`) auf `/angebote`. Die Navigation zeigt beiden nur ihre Seiten; Knöpfe für Gesperrtes fehlen. Das ist Bequemlichkeit, kein Schutz.
 
     `beforeLoad` fragt den Anmeldestatus (`getAuthState`) bei jedem Seitenwechsel und nach `router.invalidate` am Server ab. Ändert eine Navigation nur die Suchparameter (Suche und Filter einer Liste, auch beim Vorladen), gilt der Stand der angezeigten Seite weiter (`src/lib/anmeldestatus.ts`); Abmelden und Verlassen des Layouts verwerfen ihn.
 

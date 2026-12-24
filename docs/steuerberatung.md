@@ -37,18 +37,19 @@ Nicht für die Steuerberatung sind:
 Für Mitarbeiter, die Projekte eigenständig bearbeiten und die Abrechnung vorbereiten. Eingeladen wird wie die Steuerberatung ([Einladen](#einladen)), mit der Rolle **Angebote und Rechnungen**.
 
 - **Angebote** anlegen, ändern, festschreiben, per E-Mail versenden, als angenommen oder abgelehnt markieren.
-- **Rechnungen** nur als Entwurf: neu, aus Angebot oder Zeiteinträgen, ändern, löschen, auch Entwürfe anderer. Festschreiben und versenden kann nur der Inhaber; festgeschriebene Rechnungen öffnet die Rolle nicht, am Angebot stehen von ihnen nur Nummer, Datum, Betrag und Stand. Passkeys und Authenticator verwaltet sie unter **Mein Zugang**.
+- **Rechnungen** nur als Entwurf: neu, aus Angebot oder Zeiteinträgen, ändern, löschen, auch Entwürfe anderer. Festschreiben und versenden kann nur der Inhaber; festgeschriebene Rechnungen öffnet die Rolle nicht, am Angebot stehen von ihnen nur Nummer, Datum, Betrag und Stand.
 - **Zeiteinträge** sehen und abrechnen, nicht anlegen oder ändern.
 - Kunden, Ansprechpartner und Artikel sind in den Formularen wählbar, aber nicht anzulegen oder zu ändern.
+- **Passkeys und Authenticator** verwaltet der Zugang unter **Mein Zugang**.
 
-Zahlungen, Bank, Belege, Buchhaltung, Lohn, Steuern, Einstellungen, Schnellsuche und API-Tokens sind gesperrt. Der Server prüft das bei jeder Anfrage.
+Auftragsbestätigungen, Lieferscheine, Zahlungen, Bank, Belege, Buchhaltung, Lohn, Steuern, Einstellungen, Schnellsuche und API-Tokens sind gesperrt. Der Server prüft das bei jeder Anfrage.
 
 ## Einladen
 
 Einladungen gibt es im Standardmodus. Im SSO-Modus entsteht der Zugang ohne Einladung, siehe [Im SSO-Modus](#im-sso-modus).
 
 1. Unter **Einstellungen › Sicherheit › Zugänge** die Rolle wählen, eine Bezeichnung eintragen, etwa den Namen der Kanzlei, und **Einladungslink erzeugen**.
-2. Den Link kopieren und der Steuerberatung auf einem sicheren Weg schicken. Haben zeigt ihn nur dieses eine Mal; gespeichert ist nur ein Hash.
+2. Den Link kopieren und der eingeladenen Person auf einem sicheren Weg schicken. Haben zeigt ihn nur dieses eine Mal; gespeichert ist nur ein Hash.
 3. Die eingeladene Person öffnet den Link, trägt Name, E-Mail und ein Passwort mit mindestens 12 Zeichen ein und legt den Zugang an. Danach kann sie einen Passkey hinzufügen und meldet sich künftig damit an. Ist im Browser noch jemand angemeldet, etwa du beim Ausprobieren des Links, bietet die Seite erst **Abmelden** an.
 
 Ein Link gilt **einmal** und **72 Stunden**. Ist er abgelaufen oder verloren, erzeugst du einen neuen; einen offenen Link ziehst du mit **Zurückziehen** zurück. Wer den Link hat, kann damit den Zugang anlegen. Ohne Einladung legt niemand ein Konto an: Der Einrichtungscode gilt nur für das erste Konto, und Haben lehnt jede Registrierung ohne gültige Einladung ab.
@@ -76,7 +77,7 @@ Hat die eingeladene Person ihr Passwort vergessen, behält sie ihren Zugang samt
 
 1. Unter **Einstellungen › Sicherheit › Zugänge** im Menü **⋯** des Zugangs **Link für neues Passwort** wählen.
 2. Den Link kopieren und auf einem sicheren Weg schicken. Haben zeigt ihn nur dieses eine Mal; gespeichert ist nur ein Hash.
-3. Die Steuerberatung öffnet den Link, setzt ein Passwort mit mindestens 12 Zeichen und meldet sich danach damit an.
+3. Die eingeladene Person öffnet den Link, setzt ein Passwort mit mindestens 12 Zeichen und meldet sich danach damit an.
 
 Der Link gilt **einmal** und **72 Stunden**. Ein neuer Link macht den vorigen ungültig, **Zurückziehen** den offenen. Mit dem neuen Passwort endet jede Sitzung des Zugangs, und die Anmeldung mit Passwort geht wieder, auch wenn vorher **nur Passkey** galt; Passkeys und Authenticator bleiben. **Sperren** zieht einen offenen Link zurück; nach dem Freigeben brauchst du einen neuen. Haben verschickt keine E-Mail, und auf der Anmeldeseite gibt es kein „Passwort vergessen“.
 
@@ -93,7 +94,7 @@ Läuft Haben mit `OIDC_ONLY=true`, entscheiden die Gruppen im Anmeldedienst (etw
 - **Einstellungen › Zugänge** zeigt statt „Sicherheit“ die schon angemeldeten Konten mit ihrer zuletzt bestätigten Rolle. Einladen, Sperren und Entfernen gibt es dort nicht; das geschieht über die Gruppen.
 - Wer aus der Gruppe genommen wird, verliert den Zugang spätestens nach 15 Minuten ([Höchstens 15 Minuten alte Berechtigungen](installation-sso.md#höchstens-15-minuten-alte-berechtigungen)).
 - Die Steuerberatung kann eine neue Instanz nicht erstmals einrichten; das macht ein Inhaber.
-- Wird ein Inhaber zur Steuerberatung herabgestuft, deaktiviert Haben die Tokens, für die er verantwortlich ist; die Steuerberatung kann sie nicht reaktivieren, siehe [Tokens nach Gruppenentzug](installation-sso.md#tokens-nach-gruppenentzug).
+- Verliert ein Inhaber diese Rolle, deaktiviert Haben die Tokens, für die er verantwortlich ist; er selbst kann sie dann nicht reaktivieren, siehe [Tokens nach Gruppenentzug](installation-sso.md#tokens-nach-gruppenentzug).
 
 Einrichtung, Authelia-Beispiel und Umstellung bestehender Konten: [Single Sign-on mit OpenID Connect](installation-sso.md).
 

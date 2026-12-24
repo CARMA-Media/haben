@@ -6,6 +6,7 @@ import { authMiddleware, verkaufMiddleware } from "../middleware.ts";
 import { draftVersionSchema } from "./schemas.ts";
 import { MAX_DOCUMENT_SIZE } from "../modules/belege/index.ts";
 import {
+  addInvoiceAttachment,
   addQuoteAttachment,
   attachDeliveryNoteToInvoice,
   deliveryNotesForInvoice,
@@ -81,7 +82,9 @@ export const uploadInvoiceAttachments = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     await pruefeAnhang(context.user.role, data.kind, data.ownerId);
-    const { add } = ACTIONS[data.kind];
+    // „vertrieb“ (#607) nur an den gesperrten Entwurf: uploadInvoiceAttachment reichte an einer eben festgeschriebenen nach
+    const nurAnEntwurf = context.user.role === "vertrieb" && data.kind === "rechnung";
+    const add = nurAnEntwurf ? addInvoiceAttachment : ACTIONS[data.kind].add;
     const results: { filename: string; id?: string; duplicate?: boolean; error?: string }[] = [];
     // let: Stand des Entwurfs von Datei zu Datei weiterreichen; einmal null, bleibt er es
     let version: string | null | undefined = data.basis;
