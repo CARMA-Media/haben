@@ -4110,6 +4110,13 @@
       "when": 1798096878197,
       "tag": "0586_mehrere_anlagen_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 587,
+      "version": "7",
+      "when": 1798098682994,
+      "tag": "0587_bank_ausschliessen_aufgehoben_trigger",
+      "breakpoints": true
     }
   ]
 }
