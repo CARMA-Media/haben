@@ -93,6 +93,13 @@ describe.skipIf(!testDatabaseUrl)("Was „vertrieb“ nicht erfährt (Postgres, 
     expect(detail.issues.join(" | ")).not.toMatch(/ist ein Storno/);
   }, 60_000);
 
+  it("verrät über die Ersatzrechnung nichts zur ersetzten Rechnung", async () => {
+    const rechnung = await fest();
+    const ersatz = await entwurf(13_361);
+    await sql`update invoices set replaces_invoice_id = ${rechnung} where id = ${ersatz.id}`;
+    expect((await hole(ersatz.id)).issues).toEqual([]);
+  }, 60_000);
+
   it("liefert keine Ansprechpartner von Lieferanten und darüber nicht deren Anschrift", async () => {
     const lieferant = await contacts.createContact(actor, {
       ...basisKontakt,

@@ -84,3 +84,7 @@ export const siehtSeite = (role: string, pathname: string): boolean =>
 
 /** Welche Rechnungen eine Rolle sieht: die Steuerberatung nur Festgeschriebenes, „vertrieb“ nur Entwürfe (#607) */
 export const siehtRechnung = (role: string, status: string) => role === "inhaber" || (status === "draft") === (role === "vertrieb");
+
+/** Bezieht sich ein Entwurf auf eine frühere Rechnung, nennen seine Hinweise Zahlungen und Ausbuchungen; „vertrieb“ sieht sie nicht (#607) */
+export const siehtPruefhinweise = (role: string, invoice: { kind: string; variant: string | null; replacesInvoiceId: string | null }) =>
+  role !== "vertrieb" || (invoice.kind === "rechnung" && invoice.variant === null && invoice.replacesInvoiceId === null);

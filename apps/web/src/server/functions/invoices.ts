@@ -19,7 +19,7 @@ import { buchungenZu } from "../modules/buchhaltung/index.ts";
 import { kleinunternehmerStand, openPositions, umsatzImMonat } from "../modules/auswertungen/index.ts";
 import { deliverSoon, deliveryForInvoice } from "../modules/ablage/index.ts";
 import { serviceEntriesOfInvoice } from "../modules/leistungen/index.ts";
-import { siehtRechnung } from "../../lib/rollen.ts";
+import { siehtPruefhinweise, siehtRechnung } from "../../lib/rollen.ts";
 import { editorContext, kontaktFuerRolle } from "../modules/stammdaten/index.ts";
 import { authMiddleware, readMiddleware, verkaufMiddleware, verkaufLesenMiddleware } from "../middleware.ts";
 import {
@@ -207,9 +207,7 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { found: result, attachments, version } = await invoiceWithVersion(data);
     if (!result || !siehtRechnung(context.user.role, result.invoice.status)) throw notFound();
-    // Bei Storno und Korrektur nennen die Hinweise Zahlungen und Ausbuchungen, die „vertrieb“ (#607) nicht sieht
-    const mitHinweisen = result.invoice.status === "draft" && (context.user.role !== "vertrieb" || result.invoice.kind === "rechnung");
-    const issues = mitHinweisen ? await finalizeIssues(data) : [];
+    const issues = result.invoice.status === "draft" && siehtPruefhinweise(context.user.role, result.invoice) ? await finalizeIssues(data) : [];
     // Hinweis statt Sperre (#694): Der Leistungsmonat kann in einer schon übermittelten Voranmeldung liegen.
     const leistungsmonat = await leistungsmonatHinweisFuer(result.invoice);
     // Mahnungen und ob die Rechnung gerade überfällig ist (offen und Fälligkeit vorbei)
