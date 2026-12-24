@@ -1760,7 +1760,7 @@ export const contactVersions = pgTable(
 
 /**
  * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon und Funktion. Änderbar (ein Tippfehler); löschbar, solange
- * kein Angebot und keine Rechnung auf die Person zeigt (#3832), sonst wird sie deaktiviert. Im Entwurf von Rechnung und Angebot wählbar; beim Festschreiben steht der
+ * kein Angebot, keine Rechnung und keine Vorlage auf die Person zeigt (#3832, #3465), sonst wird sie deaktiviert. Im Entwurf von Rechnung und Angebot wählbar; beim Festschreiben steht der
  * Stand als `ansprechpartner` im Käufer des Belegs, spätere Änderungen an der Person berühren ihn nicht.
  */
 export const contactPersons = pgTable(
@@ -6262,6 +6262,8 @@ export const recurringInvoices = pgTable(
       .references(() => contacts.id),
     /** Markenprofil der erzeugten Rechnungen (#245); null = das des Kontakts bzw. das Standardprofil */
     letterheadProfileId: uuid("letterhead_profile_id").references(() => letterheadProfiles.id, { onDelete: "set null" }),
+    /** Ansprechpartner des Kunden auf den erzeugten Rechnungen (#3465); null = keiner. Ohne `onDelete`: gewählt ist er nur deaktivierbar */
+    contactPersonId: uuid("contact_person_id").references(() => contactPersons.id),
     format: invoiceFormatEnum("format").notNull().default("zugferd"),
     paymentTermDays: smallint("payment_term_days").notNull().default(14),
     /** Einleitung über den Positionen; Platzhalter wie bei den Positionen */
