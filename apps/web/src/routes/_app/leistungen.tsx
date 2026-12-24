@@ -17,6 +17,7 @@ import { useBereichAktiv } from "../../lib/use-bereich.ts";
 import { getServiceEntries, removeServiceEntry } from "../../server/functions/leistungen.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { neuParam, useNeuAusAdresse } from "../../lib/use-neu-aus-adresse.ts";
+import { useVertrieb } from "../../lib/use-rolle.tsx";
 
 const searchSchema = z.object({
   kunde: z.uuid().optional(),
@@ -70,7 +71,8 @@ function ServiceEntriesPage() {
     setNotice(null);
   };
   useNeuAusAdresse(() => openForm("creating"), formOpen);
-  const newButton = (
+  const vertrieb = useVertrieb();
+  const newButton = vertrieb ? null : (
     <button type="button" className="btn btn-primary" onClick={() => openForm("creating")}>
       Neuer Eintrag
     </button>

@@ -154,7 +154,7 @@ Voranmeldungen für Zeiträume vor deinem ersten Buchungsmonat zeigt die Übersi
 
 ## Zugang für die Steuerberatung
 
-Deine Steuerberatung bekommt auf Wunsch einen eigenen Zugang, der nur lesen kann; die Einladung erzeugst du unter **Einstellungen › Sicherheit › Zugänge**, siehe [Zugang für die Steuerberatung](steuerberatung.md).
+Deine Steuerberatung bekommt auf Wunsch einen eigenen Zugang, der nur lesen kann; die Einladung erzeugst du unter **Einstellungen › Sicherheit › Zugänge**, siehe [Zugang für die Steuerberatung](steuerberatung.md). Ebenso lädst du Mitarbeiter ein, die nur [Angebote und Rechnungsentwürfe](steuerberatung.md#angebote-und-rechnungen) bearbeiten.
 
 ## Einstellungen und Darstellung
 

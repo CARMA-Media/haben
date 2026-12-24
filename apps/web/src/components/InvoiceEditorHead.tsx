@@ -8,6 +8,7 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { PreviewButton, type DocumentPreview } from "./DocumentPreview.tsx";
 import { Status } from "./Status.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
+import { useVertrieb } from "../lib/use-rolle.tsx";
 
 // Kopf des Editors mit Titel und Knöpfen, darunter die Hinweise vor dem Festschreiben
 
@@ -29,6 +30,8 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
     sellerIssues,
     title,
   } = editor;
+  // „vertrieb“ schreibt Angebote fest, Rechnungen nicht (#607)
+  const darfFestschreiben = !useVertrieb() || quote;
   const currentSellerIssues = alreadyPaid || (!quote && kind !== "rechnung") ? sellerIssues.filter((i) => i !== "IBAN fehlt") : sellerIssues;
   const weitere = [
     ...new Set([
@@ -59,9 +62,11 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
           <button type="submit" form="invoice-form" className="btn" disabled={busy || !dirty}>
             Speichern
           </button>
-          <button type="button" className="btn btn-primary" title={FINALIZE_HINT} aria-describedby={FINALIZE_HINT_ID} disabled={busy} onClick={onFinalize}>
-            Festschreiben
-          </button>
+          {darfFestschreiben && (
+            <button type="button" className="btn btn-primary" title={FINALIZE_HINT} aria-describedby={FINALIZE_HINT_ID} disabled={busy} onClick={onFinalize}>
+              Festschreiben
+            </button>
+          )}
           <MoreActionsMenu items={entwurfMenue(editor, onCopy)} />
         </div>
       </div>

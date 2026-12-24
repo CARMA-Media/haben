@@ -11,7 +11,7 @@ search:
 
 ## Anmeldung
 
-Im Standardmodus hat Haben genau einen **Inhaber** und auf Wunsch Zugänge mit der Rolle **Steuerberatung**, die nur lesen ([Zugang für die Steuerberatung](steuerberatung.md)). Im SSO-Modus sind mehrere Inhaber möglich.
+Im Standardmodus hat Haben genau einen **Inhaber** und auf Wunsch Zugänge mit der Rolle **Steuerberatung**, die nur lesen, und **Angebote und Rechnungen** (`vertrieb`), die nur im Verkauf schreiben ([Zugänge](steuerberatung.md)). Jede Server Function ist ohne Zutun nur für den Inhaber; `lib/rollen.ts` kennt die Zugriffe, `server/rollen.test.ts` führt die Freigaben. Im SSO-Modus sind mehrere Inhaber möglich.
 
 Haben hat zwei strikt getrennte Betriebsarten, umgeschaltet nur über `OIDC_ONLY`: den Standardmodus mit lokaler Anmeldung (dieser Abschnitt) und den SSO-Modus mit Rollen aus OIDC-Gruppen ([SSO-Modus](#sso-modus)).
 

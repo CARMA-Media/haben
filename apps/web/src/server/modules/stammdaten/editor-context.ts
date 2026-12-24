@@ -35,8 +35,13 @@ export const articleOptions = (articles: Article[]) =>
 /** Eigene Einheiten (#748) für die Auswahl in den Positionen, ohne archivierte */
 export const activeUnitLabels = (units: Unit[]) => units.filter((unit) => !unit.archivedAt).map((unit) => unit.label);
 
+/** Ein Kontakt, wie `role` ihn sehen darf: „vertrieb“ (#607) ohne Bankverbindung und Nummern aus der Buchhaltung */
+export const kontaktFuerRolle = <T extends { iban: unknown; debitorNr: unknown; kreditorNr: unknown }>(contact: T, role: string): T =>
+  role === "vertrieb" ? { ...contact, iban: null, debitorNr: null, kreditorNr: null } : contact;
+
 /** Gemeinsame Daten für den Rechnungs- und den Angebotseditor, mit der letzten vergebenen Nummer je Jahr */
-export async function editorContext(kind: "rechnung" | "angebot", status: "draft" | "final") {
+/** `role` „vertrieb“ (#607): nur Kunden, ohne ihre Bankdaten und Nummern aus der Buchhaltung */
+export async function editorContext(kind: "rechnung" | "angebot", status: "draft" | "final", role = "inhaber") {
   const [company, counters, contacts, lastUsed, articles, textBlocks, logo, background, design, mandates, contactPersons, units, bankverbindungen, kuStand] =
     await Promise.all([
       loadCompany(),
@@ -56,11 +61,15 @@ export async function editorContext(kind: "rechnung" | "angebot", status: "draft
       kind === "rechnung" ? kleinunternehmerStand() : Promise.resolve(undefined),
     ]);
   const { name, strasse, plz, ort, email, telefon, steuernummer, ustId, iban, bic, bank, kontoinhaber } = company;
+  const vertrieb = role === "vertrieb";
   return {
     /** Mit dem Zeitpunkt der letzten Rechnung oder des letzten Angebots für „Zuletzt verwendet“ in der Kundenauswahl */
-    contacts: contacts.map((contact) => ({ ...contact, lastUsed: lastUsed.get(contact.id) ?? null })),
+    contacts: (vertrieb ? contacts.filter((contact) => contact.isCustomer) : contacts).map((contact) => ({
+      ...kontaktFuerRolle(contact, role),
+      lastUsed: lastUsed.get(contact.id) ?? null,
+    })),
     /** Gültige Lastschriftmandate je Kunde (#445), für die Zahlungsart der Rechnung */
-    mandates,
+    mandates: vertrieb ? mandates.map((mandat) => ({ ...mandat, debtorIban: "" })) : mandates,
     /** Ansprechpartner aller Kunden (#424), für die Auswahl unter „Kunde“ */
     contactPersons,
     /** Weitere Zahlungskonten (#1887) und die IBAN des Standards */

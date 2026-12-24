@@ -290,7 +290,7 @@ function quoteDocument(input: Input, seller: Seller, buyer: Buyer, letterhead: L
 }
 
 /** Das Blatt als SVG samt Text für Screenreader; statt des GiroCodes ein Platzhalter, damit niemand eine Vorschau bezahlt */
-export async function documentPreview(input: Input): Promise<DocumentPreview> {
+export async function documentPreview(input: Input, optionen: { ibanGekuerzt?: boolean } = {}): Promise<DocumentPreview> {
   const [company, stored, buyer] = await Promise.all([loadCompany(), loadLetterhead(), previewBuyer(input.contactId, input.contactPersonId)]);
   const letterhead = withDesign(stored, input.design);
   const directDebit = input.dueDate
@@ -306,6 +306,7 @@ export async function documentPreview(input: Input): Promise<DocumentPreview> {
         },
         company,
         db,
+        optionen,
       )
     : undefined;
   const seller = await draftSeller(db, company, {

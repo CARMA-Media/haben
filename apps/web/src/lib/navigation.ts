@@ -201,6 +201,20 @@ export const STEUERBERATUNG_NAV: readonly NavGroup[] = [
   },
 ];
 
+/** Navigation von „vertrieb“ (#607) */
+export const VERTRIEB_NAV: readonly NavGroup[] = [
+  {
+    label: "Verkauf",
+    icon: "invoice",
+    hinweis: "Angebote, Rechnungsentwürfe und Zeiteinträge",
+    links: [
+      { to: "/angebote", icon: "quote", label: "Angebote" },
+      { to: "/rechnungen", icon: "invoice", label: "Rechnungen" },
+      { to: "/leistungen", icon: "clock", label: "Zeiteinträge" },
+    ],
+  },
+];
+
 export interface SichtbareSeite {
   key: string;
   label: string;

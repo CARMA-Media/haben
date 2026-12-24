@@ -38,6 +38,7 @@ OIDC_DISPLAY_NAME=Authelia
 OIDC_GROUPS_CLAIM=groups
 OIDC_GROUP_INHABER=haben-inhaber
 OIDC_GROUP_STEUERBERATUNG=haben-steuerberatung
+OIDC_GROUP_VERTRIEB=haben-vertrieb
 ```
 
 - **Pflicht:** Mit `OIDC_ONLY=true` sind Issuer, Client-ID, Clientsecret und beide Gruppen Pflicht; fehlt etwas, startet Haben nicht.

@@ -71,6 +71,8 @@ function InvoicesPage() {
   const invoices = Route.useLoaderData();
   const rolle = Route.useRouteContext().user.role;
   const inhaber = rolle === "inhaber";
+  // „vertrieb“ legt Entwürfe an und löscht sie; Import, Postfach, Wiederkehrend und Mahnwesen bleiben beim Inhaber (#607)
+  const eigenesMenue = rolle !== "steuerberatung";
   const { suche, status, von, bis, uebernehmen } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [query, setQuery] = useTextInAdresse(suche, (suche) => void navigate({ search: { suche, status, von, bis }, replace: true, resetScroll: false }));
@@ -105,14 +107,16 @@ function InvoicesPage() {
     <>
       <div className="page-head">
         <div>
-          <div className="eyebrow">{menueGruppe("/rechnungen", inhaber)}</div>
+          <div className="eyebrow">{menueGruppe("/rechnungen", eigenesMenue)}</div>
           <h1>Rechnungen</h1>
         </div>
-        {inhaber && (
+        {eigenesMenue && (
           <div className="actions">
-            <button type="button" className="btn" onClick={() => setImporting(true)}>
-              Ausgangsrechnung hochladen
-            </button>
+            {inhaber && (
+              <button type="button" className="btn" onClick={() => setImporting(true)}>
+                Ausgangsrechnung hochladen
+              </button>
+            )}
             {schreiben && (
               <Link to="/rechnungen/neu" className="btn btn-primary">
                 Neue Rechnung
@@ -147,9 +151,9 @@ function InvoicesPage() {
         {invoices.length === 0 ? (
           <>
             <p className="muted" style={{ margin: 0 }}>
-              {inhaber && schreiben ? "Hier stehen die Rechnungen, die du an Kunden schreibst." : "Hier stehen die Rechnungen an Kunden."}
+              {eigenesMenue && schreiben ? "Hier stehen die Rechnungen, die du an Kunden schreibst." : "Hier stehen die Rechnungen an Kunden."}
             </p>
-            {inhaber && schreiben && (
+            {eigenesMenue && schreiben && (
               <Link to="/rechnungen/neu" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
                 Neue Rechnung
               </Link>
@@ -214,7 +218,7 @@ function InvoicesPage() {
                   items={rechnungMenue(
                     invoice,
                     inhaber && schreiben ? onDuplicate : null,
-                    inhaber ? ({ id, customer }) => loeschen.fragen({ id, kunde: customer }) : null,
+                    eigenesMenue ? ({ id, customer }) => loeschen.fragen({ id, kunde: customer }) : null,
                   )}
                 />
               </div>
