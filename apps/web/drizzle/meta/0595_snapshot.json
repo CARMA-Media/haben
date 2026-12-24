@@ -1,5 +1,5 @@
 {
-  "id": "5983b8a2-b280-479c-8b79-cc148b33f5ef",
+  "id": "4d355308-c50b-4806-a5cd-21cddde3b624",
   "prevId": "32d9e09a-f298-4909-832a-9d0bf514ef65",
   "version": "7",
   "dialect": "postgresql",
@@ -14194,7 +14194,7 @@
       "checkConstraints": {
         "invitations_role": {
           "name": "invitations_role",
-          "value": "\"invitations\".\"role\" in ('steuerberatung', 'vertrieb')"
+          "value": "\"invitations\".\"role\" = 'steuerberatung'"
         }
       },
       "isRLSEnabled": false
@@ -23801,6 +23801,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "contact_person_id": {
+          "name": "contact_person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "format": {
           "name": "format",
           "type": "invoice_format",
@@ -23998,6 +24004,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "recurring_invoices_contact_person_id_contact_persons_id_fk": {
+          "name": "recurring_invoices_contact_person_id_contact_persons_id_fk",
+          "tableFrom": "recurring_invoices",
+          "tableTo": "contact_persons",
+          "columnsFrom": [
+            "contact_person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -26349,7 +26368,7 @@
       "checkConstraints": {
         "sso_roles_role": {
           "name": "sso_roles_role",
-          "value": "\"sso_roles\".\"role\" in ('inhaber', 'steuerberatung', 'vertrieb')"
+          "value": "\"sso_roles\".\"role\" in ('inhaber', 'steuerberatung')"
         }
       },
       "isRLSEnabled": false
@@ -27408,7 +27427,7 @@
       "checkConstraints": {
         "user_role": {
           "name": "user_role",
-          "value": "\"user\".\"role\" in ('inhaber', 'steuerberatung', 'vertrieb')"
+          "value": "\"user\".\"role\" in ('inhaber', 'steuerberatung')"
         }
       },
       "isRLSEnabled": false

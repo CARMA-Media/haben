@@ -4170,8 +4170,15 @@
     {
       "idx": 595,
       "version": "7",
-      "when": 1798120360043,
-      "tag": "0595_rolle_vertrieb",
+      "when": 1798120359429,
+      "tag": "0595_ansprechpartner_serienrechnung",
+      "breakpoints": true
+    },
+    {
+      "idx": 596,
+      "version": "7",
+      "when": 1798122355533,
+      "tag": "0596_rolle_vertrieb",
       "breakpoints": true
     }
   ]
