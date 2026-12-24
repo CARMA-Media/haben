@@ -215,7 +215,7 @@ Kennzeichnen lässt sich nur ein ganz offener Umsatz. Zuordnen, Direkt buchen, A
 
 Gibt ein Bankzugang auch das Konto einer zweiten Firma frei, lässt du es beim Verbinden weg. Ist es schon angelegt, schließt du es aus, denn importierte Umsätze lassen sich nicht löschen: unter **Verbindungen** an seiner Zeile **⋯ › Gehört nicht zu dieser Firma …**.
 
-Das geht nur, **solange kein Umsatz des Kontos zugeordnet, verrechnet oder ausgebucht ist**, denn dann gehört das Konto zu dieser Firma. Ein Zahlungsdienstleister lässt sich nicht ausschließen.
+Das geht nur, **solange kein Umsatz des Kontos zugeordnet, verrechnet oder ausgebucht ist und es keinen [Kontoauszug](bank-kontoauszuege.md) im Entwurf oder festgeschrieben und nicht storniert hat**, denn dann gehört das Konto zu dieser Firma. Ein Zahlungsdienstleister lässt sich nicht ausschließen.
 
 Ein ausgeschlossenes Konto:
 
@@ -244,6 +244,10 @@ Ein stillgelegtes Konto:
 Gelöscht und umgebucht wird nichts: Einen Restsaldo buchst du als Geldtransit auf das neue Konto, bevor du stilllegst. Der Schritt steht im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll). Unter **Stillgelegte Konten** am Ende der Verbindungen nimmst du ein Konto mit **… wieder aufnehmen** zurück; dann laufen Abruf und Status wie vorher.
 
 Gehört ein Konto gar nicht zu dieser Firma, [schließt du es aus](#fremdes-konto-ausschließen); dann fehlen auch seine Umsätze.
+
+## Kontoauszüge als Datei
+
+Den Kontoauszug selbst, etwa als PDF, lädst du zu seinen Umsätzen hoch und schreibst ihn fest: [Kontoauszüge als Datei](bank-kontoauszuege.md).
 
 ## Umsätze von Hand eintragen
 
@@ -294,7 +298,7 @@ Ab zwei Konten zeigt die erste Kachel, **Alle Konten**, die Umsätze aller Konte
 Über der Liste stehen Suche, Filter und Zeitraum:
 
 - **Suchfeld:** findet dieselben Umsätze wie die [Schnellsuche](suche.md#was-sie-findet), dazu Beträge: `19.9` findet 19,90 €.
-- **Filter:** Der Knopf nennt, was gilt, und die Zahl der Treffer („Offen · 9“). **Offen**, **Zugeordnet** (auch verrechnete), **Mit Vorschlag** und **Alle** schränken nach Status ein. Dazu zeigen **Zugänge** und **Abgänge** nur positive bzw. negative Beträge, **Duplikatsverdacht** nur Umsätze mit offenem [Dublettenverdacht](#dubletten); ein zweiter Klick hebt sie auf.
+- **Filter:** Der Knopf nennt, was gilt, und die Zahl der Treffer („Offen · 9“). **Offen**, **Zugeordnet** (auch verrechnete), **Mit Vorschlag** und **Alle** schränken nach Status ein. Dazu zeigen **Zugänge** und **Abgänge** nur positive bzw. negative Beträge, **Duplikatsverdacht** nur Umsätze mit offenem [Dublettenverdacht](#dubletten), **Ohne Auszug** nur Umsätze, die auf keinem [Kontoauszug](bank-kontoauszuege.md) stehen; ein zweiter Klick hebt sie auf.
 - **Kalender** grenzt nach Buchungsdatum ein, wie bei den [Belegen](belege.md#liste-und-status).
 
 Es stehen höchstens 500 Treffer da; die Zahl am Filter nennt alle. Passt nichts, führt **Filter zurücksetzen** zurück zu **Offen**.

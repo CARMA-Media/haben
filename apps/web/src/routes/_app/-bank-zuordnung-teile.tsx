@@ -1,6 +1,7 @@
 import { DirektNotiz } from "./-bank-zuordnung-notiz.tsx";
+import { auszugName } from "../../lib/kontoauszug.ts";
 import { DIRECT_BOOKINGS, formatEuro, istDirektbuchung } from "@haben/core";
-import { getRouteApi } from "@tanstack/react-router";
+import { Link, getRouteApi } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { vorschlagTitel } from "../../components/DirektVorschlag.ts";
 import { useGbrPartnerFeld } from "../../components/GbrPartnerSelect.tsx";
@@ -23,7 +24,17 @@ type Direct = NonNullable<Detail["direct"]>;
 type Counterpart = NonNullable<Direct["counterpart"]>;
 
 /** Der gewählte Umsatz: in der Kopfleiste Name und Betrag, darunter seine Angaben in Zeilen; was fehlt, entfällt */
-export function UmsatzKopf({ tx, konto, vonHand = null }: { tx: Detail["transaction"]; konto?: string | undefined; vonHand?: Detail["vonHand"] | null }) {
+export function UmsatzKopf({
+  tx,
+  konto,
+  vonHand = null,
+  auszug = null,
+}: {
+  tx: Detail["transaction"];
+  konto?: string | undefined;
+  vonHand?: Detail["vonHand"] | null;
+  auszug?: Detail["auszug"] | null;
+}) {
   const storno = vonHand && (vonHand.stornoVon ? "Storno, " : vonHand.storniert ? "storniert, " : "");
   return (
     <section aria-label="Umsatzdetails" className="tx-detail">
@@ -45,6 +56,15 @@ export function UmsatzKopf({ tx, konto, vonHand = null }: { tx: Detail["transact
             ["Referenz", tx.bankReference],
             ["Von Hand", vonHand && `${storno}eingetragen ${formatDateTime(vonHand.createdAt)}`],
             ["Fundstelle", vonHand?.reference],
+            [
+              "Kontoauszug",
+              auszug && (
+                <Link to="/bank/auszuege" search={{ konto: auszug.bankAccountId }}>
+                  {auszugName(auszug)}
+                  {auszug.lockedAt ? "" : ", Entwurf"}
+                </Link>
+              ),
+            ],
             ["Noch offen", tx.open !== 0 && tx.open !== tx.amount && formatEuro(Math.abs(tx.open))],
           ]}
         />
