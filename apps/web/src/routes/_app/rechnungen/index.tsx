@@ -137,14 +137,17 @@ function InvoicesPage() {
             zeitraum={{ von, bis }}
             onChange={(z) => void navigate({ search: (prev) => ({ ...prev, von: z.von, bis: z.bis }), resetScroll: false })}
           />
-          <nav aria-label="Filter" className="chip-row">
-            {[undefined, ...RECHNUNGSFILTER].map((gruppe) => (
-              <Link key={gruppe ?? "alle"} to="/rechnungen" search={(prev) => ({ ...prev, status: gruppe })} activeOptions={{ exact: true }} className="chip">
-                {gruppe ? FILTER_NAME[gruppe] : "Alle"}
-                {gruppe === "ueberfaellig" && ` · ${ueberfaellig}`}
-              </Link>
-            ))}
-          </nav>
+          {/* „vertrieb“ sieht nur Entwürfe: Die Stände blieben leer (#607) */}
+          {rolle !== "vertrieb" && (
+            <nav aria-label="Filter" className="chip-row">
+              {[undefined, ...RECHNUNGSFILTER].map((gruppe) => (
+                <Link key={gruppe ?? "alle"} to="/rechnungen" search={(prev) => ({ ...prev, status: gruppe })} activeOptions={{ exact: true }} className="chip">
+                  {gruppe ? FILTER_NAME[gruppe] : "Alle"}
+                  {gruppe === "ueberfaellig" && ` · ${ueberfaellig}`}
+                </Link>
+              ))}
+            </nav>
+          )}
         </FilterLeiste>
       )}
       <section className="card" aria-label="Rechnungsliste">

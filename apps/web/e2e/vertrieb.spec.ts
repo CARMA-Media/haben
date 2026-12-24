@@ -73,6 +73,8 @@ test("Einladung als „Angebote und Rechnungen“: Verkauf ja, Buchhaltung nein"
   expect(await axeVerstoesse(page), "Rechnungsentwurf").toEqual([]);
   await gehe(page, "/rechnungen");
   await expect(page.getByRole("link", { name: /Entwurf/ }).first()).toBeVisible();
+  // Offen, Überfällig und Erledigt blieben für „vertrieb“ immer leer
+  await expect(page.getByRole("navigation", { name: "Filter" })).toHaveCount(0);
 
   // Die Buchhaltung bleibt zu
   for (const path of ["/belege", "/bank", "/einstellungen", "/kontakte", "/"]) {
