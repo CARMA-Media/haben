@@ -155,6 +155,13 @@ export const DURCHLAEUFE = {
   "belege-steuern-karte": 106,
   // Google Play und App Store (#2099): Finanzberichte von den nachgebauten APIs auf STORES_PORT
   "stores-abruf": 107,
+  // Kontoabruf über Enable Banking (#2099): nur dieser Server fragt die nachgebaute API auf EB_ABRUF_PORT; 108 gehört STORES_PORT
+  "enablebanking-abruf": 109,
+  // Kontoauszüge als Datei und Sachkonten aus belege-steuern-bank getrennt, damit beide unter 240 s bleiben (e2e/dauern.ts);
+  // 110 gehört EB_ABRUF_PORT, 111 und 112 bleiben für offene Pull Requests frei
+  "belege-steuern-bankkonten": 113,
+  // Pauschalen und Monatsauswahl aus belege-steuern-einstellungen getrennt, ebenso
+  "belege-steuern-pauschalen": 114,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 
@@ -169,6 +176,8 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
   "belege-steuern-erklaerungen": "belege-steuern",
   "belege-steuern-bank": "belege-steuern",
   "belege-steuern-karte": "belege-steuern",
+  "belege-steuern-bankkonten": "belege-steuern",
+  "belege-steuern-pauschalen": "belege-steuern",
   "belege-steuern-ki-iban": "belege-steuern",
   "belege-steuern-einstellungen": "belege-steuern",
   "belege-steuern-steuersatz": "belege-steuern",
@@ -241,6 +250,7 @@ export const MIT_DATEN_DATEIEN = [
   "kontakt-zahlungsziel.spec.ts",
   "kopfzeile.spec.ts",
   "layouts.spec.ts",
+  "liquiditaet-szenario.spec.ts",
   "liquiditaet.spec.ts",
   "listen-zeitraum.spec.ts",
   "markenprofile.spec.ts",
@@ -403,5 +413,8 @@ export const habenFirmen = (eigene: string, andere = ANDERE_FIRMEN) =>
 /** Nachgebaute eBay-API, neben dem eigenen Browserdurchlauf. */
 export const EBAY_PORT = PORT + 60;
 
-/** Nachgebaute Enable-Banking-API in eb-kontenwahl.spec.ts, mit Sitzungen und Umsätzen (ENABLE_BANKING_API_URL) */
+/** Nachgebaute Enable-Banking-API für eb-kontenwahl.spec.ts (e2e/enablebanking-attrappe.ts, ENABLE_BANKING_API_URL) */
 export const EB_KONTENWAHL_PORT = PORT + 62;
+
+/** Nachgebaute Enable-Banking-API in enablebanking-abruf.spec.ts (e2e/enablebanking-attrappe.ts, ENABLE_BANKING_API_URL) */
+export const EB_ABRUF_PORT = PORT + 110;
