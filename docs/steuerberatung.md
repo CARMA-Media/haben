@@ -2,7 +2,7 @@
 title: "Lesezugang für die Steuerberatung"
 description: >-
   Der Steuerberatung einen eigenen Lesezugang geben: Auswertungen, Journal, Kontenblätter, Belege
-  und Rechnungen direkt einsehen und exportieren.
+  und Rechnungen direkt einsehen und exportieren. Mitarbeiter bereiten mit einem eigenen Zugang Angebote und Rechnungsentwürfe vor.
 ---
 
 # Zugang für die Steuerberatung
@@ -37,7 +37,7 @@ Nicht für die Steuerberatung sind:
 Für Mitarbeiter, die Projekte eigenständig bearbeiten und die Abrechnung vorbereiten. Eingeladen wird wie die Steuerberatung ([Einladen](#einladen)), mit der Rolle **Angebote und Rechnungen**.
 
 - **Angebote** anlegen, ändern, festschreiben, per E-Mail versenden, als angenommen oder abgelehnt markieren.
-- **Rechnungen** nur als Entwurf: neu, aus Angebot oder Zeiteinträgen, ändern, löschen, auch Entwürfe anderer. Festschreiben und versenden kann nur der Inhaber; festgeschriebene Rechnungen sieht die Rolle nicht.
+- **Rechnungen** nur als Entwurf: neu, aus Angebot oder Zeiteinträgen, ändern, löschen, auch Entwürfe anderer. Festschreiben und versenden kann nur der Inhaber; festgeschriebene Rechnungen öffnet die Rolle nicht, am Angebot stehen von ihnen nur Nummer, Datum, Betrag und Stand. Passkeys und Authenticator verwaltet sie unter **Mein Zugang**.
 - **Zeiteinträge** sehen und abrechnen, nicht anlegen oder ändern.
 - Kunden, Ansprechpartner und Artikel sind in den Formularen wählbar, aber nicht anzulegen oder zu ändern.
 
@@ -49,7 +49,7 @@ Einladungen gibt es im Standardmodus. Im SSO-Modus entsteht der Zugang ohne Einl
 
 1. Unter **Einstellungen › Sicherheit › Zugänge** die Rolle wählen, eine Bezeichnung eintragen, etwa den Namen der Kanzlei, und **Einladungslink erzeugen**.
 2. Den Link kopieren und der Steuerberatung auf einem sicheren Weg schicken. Haben zeigt ihn nur dieses eine Mal; gespeichert ist nur ein Hash.
-3. Die Steuerberatung öffnet den Link, trägt Name, E-Mail und ein Passwort mit mindestens 12 Zeichen ein und legt den Zugang an. Danach kann sie einen Passkey hinzufügen und meldet sich künftig damit an. Ist im Browser noch jemand angemeldet, etwa du beim Ausprobieren des Links, bietet die Seite erst **Abmelden** an.
+3. Die eingeladene Person öffnet den Link, trägt Name, E-Mail und ein Passwort mit mindestens 12 Zeichen ein und legt den Zugang an. Danach kann sie einen Passkey hinzufügen und meldet sich künftig damit an. Ist im Browser noch jemand angemeldet, etwa du beim Ausprobieren des Links, bietet die Seite erst **Abmelden** an.
 
 Ein Link gilt **einmal** und **72 Stunden**. Ist er abgelaufen oder verloren, erzeugst du einen neuen; einen offenen Link ziehst du mit **Zurückziehen** zurück. Wer den Link hat, kann damit den Zugang anlegen. Ohne Einladung legt niemand ein Konto an: Der Einrichtungscode gilt nur für das erste Konto, und Haben lehnt jede Registrierung ohne gültige Einladung ab.
 
@@ -61,18 +61,18 @@ Als Inhaber siehst du dieselbe Seite unter `/steuerberatung`, um zu prüfen, was
 
 ## Sperren und entfernen
 
-In der Liste der Zugänge steht bei jedem Konto die Rolle und die letzte Anmeldung. Die Aktionen für einen Zugang der Steuerberatung stehen im Menü **⋯** am Ende seiner Zeile.
+In der Liste der Zugänge steht bei jedem Konto die Rolle und die letzte Anmeldung. Die Aktionen für einen eingeladenen Zugang (Steuerberatung oder Angebote und Rechnungen) stehen im Menü **⋯** am Ende seiner Zeile.
 
 - **Sperren** beendet alle Sitzungen des Zugangs sofort, zieht einen offenen [Link für ein neues Passwort](#neues-passwort) zurück und verhindert jede weitere Anmeldung, auch per Passkey. **Freigeben** hebt die Sperre auf.
 - **Passwort zulassen** steht bei einem Zugang, der sich nur mit Passkey anmeldet (**nur Passkey**, [Konto anlegen](einrichtung.md#konto-anlegen)), und schaltet die Anmeldung mit Passwort wieder ein, etwa nach verlorenen Geräten.
-- **Link für neues Passwort** erzeugt einen Link, mit dem die Steuerberatung ein neues Passwort setzt, siehe [Neues Passwort](#neues-passwort).
+- **Link für neues Passwort** erzeugt einen Link, mit dem die eingeladene Person ein neues Passwort setzt, siehe [Neues Passwort](#neues-passwort).
 - **Entfernen** löscht den Zugang mit Passwort, Passkeys, Authenticator und Sitzungen. Name, E-Mail und Rolle bleiben im Änderungsprotokoll, ebenso jede frühere Anmeldung.
 
 Den Zugang des Inhabers kann man weder sperren noch entfernen.
 
 ## Neues Passwort
 
-Hat die Steuerberatung ihr Passwort vergessen, behält sie ihren Zugang samt Protokoll: Du schickst ihr einen Link, mit dem sie ein neues Passwort setzt. Das geht nur im Standardmodus und nur für einen Zugang der Steuerberatung, der nicht gesperrt ist; dein eigenes Passwort setzt der Betreiber mit `local-owner.ts` neu ([Kein Passkey geht mehr](installation-probleme.md#kein-passkey-geht-mehr)).
+Hat die eingeladene Person ihr Passwort vergessen, behält sie ihren Zugang samt Protokoll: Du schickst ihr einen Link, mit dem sie ein neues Passwort setzt. Das geht nur im Standardmodus und nur für einen eingeladenen Zugang, der nicht gesperrt ist; dein eigenes Passwort setzt der Betreiber mit `local-owner.ts` neu ([Kein Passkey geht mehr](installation-probleme.md#kein-passkey-geht-mehr)).
 
 1. Unter **Einstellungen › Sicherheit › Zugänge** im Menü **⋯** des Zugangs **Link für neues Passwort** wählen.
 2. Den Link kopieren und auf einem sicheren Weg schicken. Haben zeigt ihn nur dieses eine Mal; gespeichert ist nur ein Hash.

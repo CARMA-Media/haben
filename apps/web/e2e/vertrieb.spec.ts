@@ -47,7 +47,7 @@ test("Einladung als „Angebote und Rechnungen“: Verkauf ja, Buchhaltung nein"
   expect(await axeVerstoesse(page), "/angebote").toEqual([]);
 
   // Die Listen
-  for (const path of ["/leistungen", "/rechnungen"]) {
+  for (const path of ["/leistungen", "/rechnungen", "/zugang"]) {
     await gehe(page, path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }

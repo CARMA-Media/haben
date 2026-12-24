@@ -19,6 +19,7 @@ import { buchungenZu } from "../modules/buchhaltung/index.ts";
 import { kleinunternehmerStand, openPositions, umsatzImMonat } from "../modules/auswertungen/index.ts";
 import { deliverSoon, deliveryForInvoice } from "../modules/ablage/index.ts";
 import { serviceEntriesOfInvoice } from "../modules/leistungen/index.ts";
+import { siehtRechnung } from "../../lib/rollen.ts";
 import { editorContext, kontaktFuerRolle } from "../modules/stammdaten/index.ts";
 import { authMiddleware, readMiddleware, verkaufMiddleware, verkaufLesenMiddleware } from "../middleware.ts";
 import {
@@ -67,21 +68,23 @@ export const getInvoices = createServerFn({ method: "GET" })
     // Entwürfe sind Arbeitsstand, für die Steuerberatung zählt nur Festgeschriebenes. „vertrieb“ sieht nur Entwürfe:
     // An festgeschriebenen Rechnungen hängen Zahlungen (#607)
     const { role } = context.user;
-    const visible = role === "inhaber" ? invoices : invoices.filter((invoice) => (invoice.status === "draft") === (role === "vertrieb"));
+    const visible = invoices.filter((invoice) => siehtRechnung(role, invoice.status));
     return visible.map((invoice) => ({ ...invoice, mailed: mailed.has(invoice.id) }));
   });
 
-/** Rechnungen, die über Positionen oder Texte zur Suche der Liste passen (#2075); für die Steuerberatung ohne Entwürfe */
+/** Rechnungen, die über Positionen oder Texte zur Suche der Liste passen (#2075); für die Steuerberatung ohne Entwürfe, für „vertrieb“ nur Entwürfe */
 export const getInvoiceTextHits = createServerFn({ method: "GET" })
   .middleware([verkaufLesenMiddleware])
   .validator(textSucheSchema)
-  .handler(({ data, context }) => invoiceIdsByText(data.suche, { includeDrafts: context.user.role !== "steuerberatung" }));
+  .handler(({ data, context }) =>
+    invoiceIdsByText(data.suche, { includeDrafts: context.user.role !== "steuerberatung", onlyDrafts: context.user.role === "vertrieb" }),
+  );
 
 /** Blatt der Vorschau aus dem Stand des Formulars, für Rechnung und Angebot; gespeichert wird nichts */
 export const renderDocumentPreview = createServerFn({ method: "POST" })
   .middleware([verkaufMiddleware])
   .validator(documentPreviewSchema)
-  .handler(({ data, context }) => documentPreview(data, { ibanGekuerzt: context.user.role === "vertrieb" }));
+  .handler(({ data, context }) => documentPreview(data, { vertrieb: context.user.role === "vertrieb" }));
 
 export const getInvoiceSummary = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -118,9 +121,6 @@ export const getInvoiceSummary = createServerFn({ method: "GET" })
       })),
     };
   });
-
-/** Steuerberatung: nur Festgeschriebenes. „vertrieb“: nur Entwürfe (#607). */
-const siehtRechnung = (role: string, status: string) => role === "inhaber" || (status === "draft") === (role === "vertrieb");
 
 /** Editor-Daten samt offenen Abschlagsrechnungen für die Schlussrechnung */
 async function invoiceEditorContext(role: string, status: "draft" | "final") {
@@ -207,7 +207,9 @@ export const getInvoiceDetail = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { found: result, attachments, version } = await invoiceWithVersion(data);
     if (!result || !siehtRechnung(context.user.role, result.invoice.status)) throw notFound();
-    const issues = result.invoice.status === "draft" ? await finalizeIssues(data) : [];
+    // Bei Storno und Korrektur nennen die Hinweise Zahlungen und Ausbuchungen, die „vertrieb“ (#607) nicht sieht
+    const mitHinweisen = result.invoice.status === "draft" && (context.user.role !== "vertrieb" || result.invoice.kind === "rechnung");
+    const issues = mitHinweisen ? await finalizeIssues(data) : [];
     // Hinweis statt Sperre (#694): Der Leistungsmonat kann in einer schon übermittelten Voranmeldung liegen.
     const leistungsmonat = await leistungsmonatHinweisFuer(result.invoice);
     // Mahnungen und ob die Rechnung gerade überfällig ist (offen und Fälligkeit vorbei)

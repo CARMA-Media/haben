@@ -211,6 +211,7 @@ export const VERTRIEB_NAV: readonly NavGroup[] = [
       { to: "/angebote", icon: "quote", label: "Angebote" },
       { to: "/rechnungen", icon: "invoice", label: "Rechnungen" },
       { to: "/leistungen", icon: "clock", label: "Zeiteinträge" },
+      { to: "/zugang", icon: "settings", label: "Mein Zugang" },
     ],
   },
 ];

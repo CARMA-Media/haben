@@ -92,7 +92,7 @@ bun deploy/instanzen/haben-instanzen.ts update --caddy
 
 ### Mit SSO
 
-Jede Instanz ist ein eigener Client beim Anmeldedienst und bekommt eigene Gruppen, `haben-<name>-inhaber` und `haben-<name>-steuerberatung`. Teilten sich Instanzen dieselben Gruppennamen, wäre jedes Mitglied der Inhaber-Gruppe Inhaber in allen Firmen. Das Werkzeug nennt nach `neu` die Gruppen und die Redirect-URI `https://<domain>/api/auth/callback/oidc`; den Client legst du wie unter [Authelia konfigurieren](installation-sso.md#authelia-konfigurieren) an, je Instanz mit eigener `client_id` und eigenem Secret. Das Secret gibst du etwa aus dem Passwortmanager weiter: `pass show haben/firma1 | bun … --oidc-client-secret-stdin`.
+Jede Instanz ist ein eigener Client beim Anmeldedienst und bekommt eigene Gruppen, `haben-<name>-inhaber`, `haben-<name>-steuerberatung` und `haben-<name>-vertrieb` (nur nötig für [Angebote und Rechnungen](steuerberatung.md#angebote-und-rechnungen)). Teilten sich Instanzen dieselben Gruppennamen, wäre jedes Mitglied der Inhaber-Gruppe Inhaber in allen Firmen. Das Werkzeug nennt nach `neu` die Gruppen und die Redirect-URI `https://<domain>/api/auth/callback/oidc`; den Client legst du wie unter [Authelia konfigurieren](installation-sso.md#authelia-konfigurieren) an, je Instanz mit eigener `client_id` und eigenem Secret. Das Secret gibst du etwa aus dem Passwortmanager weiter: `pass show haben/firma1 | bun … --oidc-client-secret-stdin`.
 
 ### Instanz löschen
 
@@ -337,7 +337,7 @@ url = "https://hilfe.example.de"
 - `open` öffnet ihn im selben Tab (`same-tab`), in einem neuen Tab (`new-tab`, Vorgabe) oder im Rahmen neben der Navigation (`frame`).
 - Für Name, Adresse und Rahmen gelten die Regeln für [eigene Seiten](eigene-seiten.md). Bei einem ungültigen Link bricht der Start ab. Die Meldung nennt die Datei, den Eintrag und den Grund. `links[2].url` meint die Adresse im zweiten Abschnitt `[[links]]`.
 
-Inhaber und Steuerberatung sehen diese Links nach der Anmeldung. Trage nur Adressen ein, die beide kennen dürfen. Die Links bleiben beim Instanzwechsel auf der jeweiligen Instanz.
+Alle Zugänge (Inhaber, Steuerberatung, Angebote und Rechnungen) sehen diese Links nach der Anmeldung. Trage nur Adressen ein, die alle kennen dürfen. Die Links bleiben beim Instanzwechsel auf der jeweiligen Instanz.
 
 ## Für andere betreiben
 

@@ -61,6 +61,7 @@ const VERTRIEB_SEITEN = [
   /^\/rechnungen\/neu$/,
   new RegExp(`^/rechnungen/${UUID}$`, "i"),
   /^\/leistungen$/,
+  /^\/zugang$/,
   /^\/seiten\/betreiber-[1-9]\d*$/,
 ];
 
@@ -80,3 +81,6 @@ export const vertriebSieht = (pathname: string) => passt(VERTRIEB_SEITEN, pathna
 /** Ob eine Rolle die Seite öffnen kann, statt auf ihre Startseite umgeleitet zu werden; für Links auf andere Seiten */
 export const siehtSeite = (role: string, pathname: string): boolean =>
   role === "inhaber" || (role === "vertrieb" ? vertriebSieht(pathname) : role === "steuerberatung" && steuerberatungSieht(pathname));
+
+/** Welche Rechnungen eine Rolle sieht: die Steuerberatung nur Festgeschriebenes, „vertrieb“ nur Entwürfe (#607) */
+export const siehtRechnung = (role: string, status: string) => role === "inhaber" || (status === "draft") === (role === "vertrieb");

@@ -71,7 +71,7 @@ export async function editorContext(kind: "rechnung" | "angebot", status: "draft
     /** Gültige Lastschriftmandate je Kunde (#445), für die Zahlungsart der Rechnung */
     mandates: vertrieb ? mandates.map((mandat) => ({ ...mandat, debtorIban: "" })) : mandates,
     /** Ansprechpartner aller Kunden (#424), für die Auswahl unter „Kunde“ */
-    contactPersons,
+    contactPersons: vertrieb ? contactPersons.filter((person) => contacts.some((c) => c.id === person.contactId && c.isCustomer)) : contactPersons,
     /** Weitere Zahlungskonten (#1887) und die IBAN des Standards */
     bankverbindungen: bankverbindungen.map(({ id, bezeichnung, iban: kontoIban }) => ({ id, bezeichnung, iban: kontoIban })),
     standardIban: iban,
