@@ -497,6 +497,8 @@ curl -s "$HABEN/rechnungen/nummernkreis?date=2027-03-01" -H "Authorization: Bear
 
 Ein ungültiges Intervall lehnt Haben mit `400` ab. Ohne `paymentTermDays` gilt das [Zahlungsziel des Kunden](#zahlungsziel-am-kontakt).
 
+`servicePeriod` wählt den [Leistungszeitraum](rechnungen.md#wiederkehrende-rechnungen): `laufend` (Vorgabe), `folgend`, `vorher`, `bis` oder `keiner`.
+
 Die Antwort `201 Created` enthält die ID und unter `url` den Link zur Vorlage. Öffne die pausierte Vorlage in Haben, prüfe die Daten und aktiviere sie dort. Nach der Aktivierung legt Haben zu jedem Termin einen Rechnungsentwurf an.
 
 `PATCH /rechnungen/wiederkehrend/{id}` ändert eine pausierte Vorlage. Sende die Felder, die du ändern willst, etwa `{"name":"Neuer Name"}`. `lines` ersetzt alle Positionen, `"endDate": null` entfernt das Enddatum. Je nach Steuerbehandlung leitet Haben die Preisart und den Befreiungshinweis ab. Ablaufmodus, E-Mail-Versand und [Ansprechpartner](kontakte.md#ansprechpartner) stellst du in Haben ein; mit einem anderen Kunden (`contactId`) hat die Vorlage keinen Ansprechpartner mehr. Die Antwort `200 OK` enthält `id`, `active: false` und `url`.
