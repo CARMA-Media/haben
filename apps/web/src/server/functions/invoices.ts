@@ -285,7 +285,9 @@ export const saveInvoiceDraft = createServerFn({ method: "POST" })
   // basis: nur beim Speichern direkt vor dem Festschreiben (draft-version.ts)
   .validator(z.object({ id: z.uuid().nullable(), draft: draftSchema, basis: draftVersionSchema.optional() }))
   .handler(async ({ data, context }) => {
-    const saved = data.id ? await updateDraft(context.user.id, data.id, data.draft, data.basis) : await createDraft(context.user.id, data.draft);
+    // Wohin der Kunde zahlt, legt allein der Inhaber fest (#607): ohne die Angabe bleibt, was am Entwurf steht
+    const draft = context.user.role === "vertrieb" ? { ...data.draft, factoring: undefined } : data.draft;
+    const saved = data.id ? await updateDraft(context.user.id, data.id, draft, data.basis) : await createDraft(context.user.id, draft);
     return { id: saved.id, version: saved.version };
   });
 
