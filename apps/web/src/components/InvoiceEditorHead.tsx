@@ -1,3 +1,4 @@
+import { NurFuerAndere } from "../lib/use-rolle.tsx";
 import { Link } from "@tanstack/react-router";
 import { Icon } from "./Icon.tsx";
 import { FINALIZE_HINT, FINALIZE_HINT_ID, quoteTaxNumberHint, vorFestschreibenText } from "./InvoiceEditorHinweise.tsx";
@@ -80,9 +81,11 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
           <span>
             {vorFestschreibenText(currentSellerIssues, weitere)}{" "}
             {currentSellerIssues.length > 0 && (
-              <Link to="/einstellungen" search={{ bereich: "firma" }}>
-                Firmendaten ergänzen
-              </Link>
+              <NurFuerAndere>
+                <Link to="/einstellungen" search={{ bereich: "firma" }}>
+                  Firmendaten ergänzen
+                </Link>
+              </NurFuerAndere>
             )}
           </span>
         </div>
@@ -103,9 +106,11 @@ function QuoteTaxNumberBanner({ hint }: { hint: string | null }) {
       <Icon name="alert" />
       <span>
         {hint} Ist sie beantragt, schreib in den Fußtext etwa „USt-IdNr. ist beantragt und wird nachgereicht“.{" "}
-        <Link to="/einstellungen" search={{ bereich: "firma" }}>
-          Firmendaten ergänzen
-        </Link>
+        <NurFuerAndere>
+          <Link to="/einstellungen" search={{ bereich: "firma" }}>
+            Firmendaten ergänzen
+          </Link>
+        </NurFuerAndere>
       </span>
     </div>
   );
@@ -120,9 +125,11 @@ function LetterIssuesBanner({ issues }: { issues: string[] }) {
       <span>
         Pflichtangaben für Geschäftsbriefe unvollständig (§ 35a GmbHG): {issues.join(", ")}. Festschreiben geht trotzdem, der Fuß nennt dann nur, was
         eingetragen ist.{" "}
-        <Link to="/einstellungen" search={{ bereich: "firma" }} hash="company-register">
-          Firmendaten ergänzen
-        </Link>
+        <NurFuerAndere>
+          <Link to="/einstellungen" search={{ bereich: "firma" }} hash="company-register">
+            Firmendaten ergänzen
+          </Link>
+        </NurFuerAndere>
       </span>
     </div>
   );

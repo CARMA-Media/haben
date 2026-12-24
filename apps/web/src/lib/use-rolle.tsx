@@ -17,3 +17,8 @@ export function RechnungLink({ id, entwurf, children }: { id: string; entwurf: b
     </Link>
   );
 }
+
+/** Für Wege, die „vertrieb“ nur auf „Angebote“ zurückwerfen, etwa in die Einstellungen */
+export function NurFuerAndere({ children }: { children: ReactNode }) {
+  return useVertrieb() ? null : children;
+}
