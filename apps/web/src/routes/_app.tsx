@@ -20,6 +20,7 @@ import { ImAppLayout, SeitenLaden } from "../components/Fehlerseiten.tsx";
 import { navigationZustand } from "../lib/app-navigation.ts";
 import { VertriebContext } from "../lib/use-rolle.tsx";
 import { startseite, siehtSeite } from "../lib/rollen.ts";
+import { modeForRedirect } from "../lib/theme.ts";
 import { anzeigeStand } from "../lib/anmeldestatus.ts";
 import { merkeSsoKonto, vergissSsoKonto } from "../lib/sso-erneuerung.ts";
 import { SsoErneuerungStatus } from "../components/SsoErneuerungStatus.tsx";
@@ -31,6 +32,7 @@ function appKontext(state: AuthState, user: NonNullable<AuthState["user"]>) {
   return {
     user,
     oidc: state.oidc,
+    nurLeseHinweis: state.nurLeseHinweis,
     betreiber: state.betreiber,
     rechtsform: state.rechtsform ?? "einzelunternehmen",
     bilanzAbJahr: state.bilanzAbJahr,
@@ -59,9 +61,10 @@ async function anmeldestatusPruefen(location: ParsedLocation): Promise<AppKontex
   if (!state.initialized) throw redirect({ to: "/setup" });
   // Nach Ablauf der SSO-Frist von selbst neu anmelden und hierher zurück (#2048), sonst zur Anmeldeseite
   if (!state.user && state.sitzungAbgelaufen) throw redirect({ href: `/login?anmelden=erneut&weiter=${encodeURIComponent(location.href)}` });
-  if (!state.user) throw redirect({ to: "/login" });
+  // Ein übergebener Modus geht mit, die Zielseite übernimmt ihn (#3394)
+  if (!state.user) throw redirect({ href: `/login${modeForRedirect(location.searchStr)}` });
   // Steuerberatung und „vertrieb“ sehen nur ihre Seiten; die Server Functions prüfen das unabhängig davon selbst
-  if (!siehtSeite(state.user.role, location.pathname)) throw redirect({ to: startseite(state.user.role) });
+  if (!siehtSeite(state.user.role, location.pathname)) throw redirect({ href: `${startseite(state.user.role)}${modeForRedirect(location.searchStr)}` });
   return appKontext(state, state.user);
 }
 
@@ -305,6 +308,7 @@ function AppLayout() {
           </div>
         </nav>
         <main className="main" id="inhalt" ref={main} tabIndex={-1}>
+          <NurLeseHinweis />
           <SsoErneuerungStatus />
           <ImAppLayout.Provider value>{wechseltSeite ? <SeitenLaden /> : <Outlet />}</ImAppLayout.Provider>
         </main>
@@ -380,4 +384,13 @@ function NavSearch({ onOpen }: { onOpen: () => void }) {
       <Kuerzel tasten={PALETTE_ALT_KUERZEL} className="nav-kbd" aria-hidden="true" />
     </button>
   );
+}
+
+function NurLeseHinweis() {
+  const { nurLeseHinweis } = Route.useRouteContext();
+  return nurLeseHinweis ? (
+    <div role="note" className="banner banner-info" style={{ overflowWrap: "anywhere" }}>
+      {nurLeseHinweis}
+    </div>
+  ) : null;
 }

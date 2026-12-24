@@ -18,6 +18,7 @@ import { today } from "../../today.ts";
 import { invoiceDraftLineSchema } from "./draft-line.ts";
 import { referenceFieldsSchema } from "./order-references.ts";
 import { deliveryAddressField } from "./delivery-address.ts";
+import { factoringPaymentProblem, factoringSchema } from "./factoring.ts";
 import { draftSkontoSchema } from "./skonto.ts";
 import { outgoingTaxDetailsSchema } from "./tax-details.ts";
 
@@ -100,6 +101,7 @@ export const draftSchema = z
     /** Gesamtrabatt in Prozent oder als fester Betrag im Preismodus; null = keiner */
     discount: z.nullable(discountSchema).default(null),
     paymentMethod: z.enum(INVOICE_PAYMENT_METHODS).default("ueberweisung"),
+    factoring: factoringSchema.nullable().optional(),
     sepaMandateId: z.uuid().nullable().default(null),
     paidVia: z.string().trim().max(120).nullable().default(null),
     paidOn: isoDate.nullable().default(null),
@@ -107,6 +109,8 @@ export const draftSchema = z
     contactPersonId: z.uuid().nullable().default(null),
     /** Zahlungskonto (#1887); null = Standard, fehlt = bisheriges bzw. bevorzugtes des Kontakts (bankverbindungFuerEntwurf) */
     bankverbindungId: z.uuid().nullable().optional(),
+    /** Markenprofil (#245); null = Standardprofil, fehlt = bisheriges bzw. das des Kontakts (markenprofilFuerEntwurf) */
+    letterheadProfileId: z.uuid().nullable().optional(),
   })
   .refine((d) => !d.serviceFrom || !d.serviceTo || d.serviceFrom <= d.serviceTo, {
     message: "Leistungszeitraum endet vor seinem Beginn",
@@ -121,6 +125,9 @@ export const draftSchema = z
     if (discountProblem) ctx.addIssue({ code: "custom", message: discountProblem, path: ["discount"] });
   })
   .superRefine((d, ctx) => {
+    if (d.factoring && d.paymentMethod !== "ueberweisung") {
+      ctx.addIssue({ code: "custom", message: factoringPaymentProblem, path: ["factoring"] });
+    }
     if (d.paymentMethod === "bereits_bezahlt") return paidIssues(d, ctx);
     if (d.skonto.length === 0) return;
     // Der Bankabgleich erkennt Skonto am Betrag in Euro; bei Fremdwährung stimmt der nach dem Kurs nicht

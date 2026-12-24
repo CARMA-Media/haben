@@ -3,7 +3,7 @@ import type { StatementFormat } from "./types.ts";
 
 /**
  * Name der Quelle je Format, für Meldungen und die Kontenliste der Bankseite. Gleicher Name heißt gleiche Quelle beim Wechsel
- * (quellenHinweis in apps/web, modules/bank/quellen.ts). Als `Record<StatementFormat, …>` meldet tsc ein neues Format, das hier fehlt.
+ * (quellenHinweis in apps/web, modules/bank/quellen.ts). Als `Record<StatementFormat, …>` meldet der Typecheck ein neues Format, das hier fehlt.
  */
 export const FORMAT_NAMEN: Record<StatementFormat, string> = {
   "dkb-csv": "DKB",
@@ -16,6 +16,7 @@ export const FORMAT_NAMEN: Record<StatementFormat, string> = {
   "c24-csv": "C24",
   "consorsbank-csv": "Consorsbank",
   "volksbank-csv": "Volks- und Raiffeisenbank",
+  "easybank-xlsx": "easybank",
   "deutsche-bank-group-csv": "Deutsche Bank",
   "csv-zuordnung": "CSV mit eigener Zuordnung",
   camt053: "CAMT.053",

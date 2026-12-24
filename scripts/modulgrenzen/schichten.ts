@@ -9,6 +9,7 @@ export const SCHICHTEN = [
   "zugang",
   "eigene-seiten",
   "abrufprotokoll",
+  "tags",
   "stammdaten",
   "eigene-konten",
   "kostenstellen",
@@ -26,9 +27,9 @@ export const SCHICHTEN = [
   "jahresabschluss",
   "bank",
   "belege",
-  "gewinnermittlung",
   "sv-meldungen",
   "auswertungen",
+  "gewinnermittlung",
   "koerperschaft",
   "ausschuettung",
   "jahreserklaerung",
@@ -45,6 +46,7 @@ export const SCHICHTEN = [
   "zahlungsdienstleister",
   "mcp",
   "api",
+  "carddav",
 ] as const;
 
 /**

@@ -63,6 +63,7 @@ import { directDebitFor } from "./lastschrift.ts";
 import { documentDeliveryAddress } from "./delivery-address.ts";
 import { documentReferences, referenceColumns, referenceFieldsSchema } from "./order-references.ts";
 import { quoteCalculation } from "./quote-calculation.ts";
+import { factoringSchema } from "./factoring.ts";
 import { outgoingTaxColumns, outgoingTaxDetailsSchema } from "./tax-details.ts";
 import { angebotMitPlatzhaltern, rechnungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 
@@ -92,6 +93,9 @@ export const documentPreviewSchema = z.object({
   contactPersonId: z.uuid().nullable().default(null),
   /** Gewähltes Zahlungskonto (#1887); null = Standard aus den Firmendaten */
   bankverbindungId: z.uuid().nullable().default(null),
+  /** Gewähltes Markenprofil (#245); null = Standardprofil */
+  letterheadProfileId: z.uuid().nullable().default(null),
+  factoring: factoringSchema.nullable().catch(null).optional(),
   ...referenceFieldsSchema,
   // Unfertige Lieferanschrift beim Tippen: Die Vorschau zeigt sie erst, wenn sie vollständig ist
   deliveryAddress: deliveryAddressSchema.nullable().catch(null).default(null),
@@ -112,6 +116,7 @@ export const documentPreviewSchema = z.object({
         arbeitskosten: z.boolean().default(false),
         /** Überschrift, Zwischensumme und ausgeblendeter Preis auf dem Blatt (#2084) */
         heading: z.string().max(LINE_DESCRIPTION_MAX).default(""),
+        textAfter: z.string().max(LINE_DETAIL_MAX).default(""),
         subtotalAfter: z.boolean().default(false),
         hidePrice: z.boolean().default(false),
         /** Abzug einer Abschlagsrechnung: zählt nicht zur Grundlage des Gesamtrabatts (discountBasis) */
@@ -209,6 +214,7 @@ function invoiceDocument(
     currency: input.currency,
     seller,
     buyer,
+    ...(input.kind === "rechnung" && !input.sepaMandateId && !input.paidPayment && input.factoring ? { factoring: input.factoring } : {}),
     lines: input.lines.map((line, index) => ({
       position: index + 1,
       description: line.description,
@@ -293,7 +299,11 @@ function quoteDocument(input: Input, seller: Seller, buyer: Buyer, letterhead: L
 
 /** Das Blatt als SVG samt Text für Screenreader; statt des GiroCodes ein Platzhalter, damit niemand eine Vorschau bezahlt */
 export async function documentPreview(input: Input, { vertrieb = false } = {}): Promise<DocumentPreview> {
-  const [company, stored, buyer] = await Promise.all([loadCompany(), loadLetterhead(), previewBuyer(input.contactId, input.contactPersonId, vertrieb)]);
+  const [company, stored, buyer] = await Promise.all([
+    loadCompany(),
+    loadLetterhead(db, input.letterheadProfileId),
+    previewBuyer(input.contactId, input.contactPersonId, vertrieb),
+  ]);
   const letterhead = withDesign(stored, input.design);
   const directDebit = input.dueDate
     ? await directDebitFor(
@@ -314,6 +324,7 @@ export async function documentPreview(input: Input, { vertrieb = false } = {}): 
   const seller = await draftSeller(db, company, {
     bankverbindungId: input.bankverbindungId,
     paymentMethod: input.sepaMandateId ? "lastschrift" : "ueberweisung",
+    letterheadProfileId: input.letterheadProfileId,
   });
   // Abgezogene Abschlagsrechnungen wie im Entwurfs-PDF, mit ihrem Anteil nach § 35a EStG (#1667); nur IDs, die es geben kann
   const deducted = input.kind === "rechnung" ? await deductedRefs(input.lines.filter((line) => z.uuid().safeParse(line.deductionOf).success)) : [];
@@ -346,8 +357,8 @@ export async function renderPreview(
   /** Ungespeicherte Optionen der eingebauten Layouts aus dem Panel */
   layoutOptions?: Record<string, Record<string, string>>,
 ): Promise<DocumentPreview> {
-  const previewLetterhead = letterhead.backgroundPdf ? { ...letterhead, background: await backgroundPreview() } : letterhead;
-  const layout = await customLayoutFor(type);
+  const previewLetterhead = letterhead.backgroundPdf ? { ...letterhead, background: await backgroundPreview(letterhead.profil) } : letterhead;
+  const layout = await customLayoutFor(type, letterhead.profil);
   const job = layout
     ? await customLayoutJob(layout, dataForVersion(layout.schemaVersion, templateInputs(sheet, previewLetterhead)), previewLetterhead, await fontsForRender())
     : renderJob(template === "mahnung.typ" ? "mahnung" : "beleg", sheet, await mitEingebautemLayout(type, previewLetterhead, layoutOptions));

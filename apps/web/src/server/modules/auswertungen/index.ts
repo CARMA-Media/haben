@@ -6,12 +6,13 @@
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
 export { abgleichIssues, abgleichJahr, abweichungen, befundText, euerAbgleich, ohneUebernommeneZeilen, vatAbgleich, type AbgleichZeile } from "./abgleich.ts";
-export { datevExport, DatevExportError, datevNumbers, datevNumbersSchema, gebuchteJahre, saveDatevNumbers } from "./datev-export.ts";
+export { datevBackup, datevExport, DatevExportError, datevNumbers, datevNumbersSchema, gebuchteJahre, saveDatevNumbers } from "./datev-export.ts";
 export { chainHead, checkIntegrity, checkPruefwert, formatPruefwert, parsePruefwert, type IntegrityReport, type PruefwertResult } from "./integrity.ts";
 export { runDueFileCheck, runFileCheck, type FileCheck, type FileProblem } from "./file-integrity.ts";
 export { vorauszahlungVorjahrHinweis, ZEHN_TAGE_REGEL, zehnTageKennzeichen, type ZehnTageKennzeichen } from "./euer-jahreswechsel.ts";
 export {
   euerForYear,
+  euerMitZinskonten,
   lohnZahlungenUmJahreswechsel,
   openPositions,
   reportYears,
@@ -28,8 +29,28 @@ export { runDuePruefwertMail } from "./pruefwert-mail.ts";
 export { saveCompany, settingsLocks, type SettingsLocks } from "./settings-guard.ts";
 export { firmendatenUebernehmen } from "./uebernahme.ts";
 export { einrichtungSchema, einrichtungSpeichern, einrichtungStand } from "./einrichtung.ts";
-export { effectivePayment, paymentHistoryIssue, settledOn, unclearFrom, visiblePayment } from "./payment-history.ts";
-export { effectiveAmount, effectiveContactName, effectiveDirection, effectiveTaxes, effectiveType } from "./sevdesk-richtung.ts";
+export {
+  effectivePayDate,
+  effectivePayment,
+  effectivePaymentFields,
+  effectivePaymentIds,
+  effectiveStatus,
+  paymentHistoryIssue,
+  paymentStateAt,
+  settledOn,
+  unclearFrom,
+  visiblePayment,
+} from "./payment-history.ts";
+export { effectiveCategories } from "./lexware-13b.ts";
+export {
+  effectiveAmount,
+  effectiveContactName,
+  effectiveDirection,
+  effectivePositions,
+  effectiveTaxes,
+  effectiveType,
+  expenseCreditNote,
+} from "./sevdesk-richtung.ts";
 export {
   accountingTypeExpense,
   accountingTypeKinds,
@@ -41,11 +62,16 @@ export {
 export { taxTypeOf } from "./altbestand-steuerart.ts";
 export { lastStapelYear, legacyTakeoverCutoff, startInHaben, TakeoverError } from "./altbestand-stichtag.ts";
 export { bwaBericht, bwaWarum, bwaZeileDetails, type BwaBericht, type BwaGruppe, type BwaKennzahlen, type BwaVorgang, type BwaZeileWerte } from "./bwa.ts";
-export { bwaForm01Anlagen, bwaForm01Konten, type BwaForm01Anlage, type BwaForm01Konto } from "./bwa-form01.ts";
+export { bwaForm01Details, type BwaForm01Anlage, type BwaForm01Konto } from "./bwa-form01.ts";
 export { bwaDatei, bwaExport, type BwaAuswahl, type BwaDatei } from "./bwa-export.ts";
 export { kostenstellenBericht } from "./kostenstellen-bericht.ts";
 export { betriebeBericht } from "./betriebe-bericht.ts";
+export { betriebeZuordnung, euerEinesBetriebs, euerJeBetrieb, type BetriebEuer, type BetriebeZuordnung, type JeBetrieb } from "./betriebe-euer.ts";
+export { betriebeDesJahres, betriebeZumFesthalten, euerAbgegebeneJahre, euerHatWerte } from "./betriebe-des-jahres.ts";
 export { betriebeUmsatzsteuer, betriebeUstStandardzeitraum } from "./betriebe-umsatzsteuer.ts";
-export { betriebeUstZahlungen, type BetriebeUstZahlungen } from "./betriebe-ust-zahlungen.ts";
+export { UST_ZAHLUNGEN_BETRIEBE } from "./betriebe-ust-einfrieren.ts";
+export { betriebeUstZahlungen, ustZahlungenZumEinfrieren, type BetriebeUstZahlungen } from "./betriebe-ust-zahlungen.ts";
 export { sphaerenBericht } from "./sphaeren-bericht.ts";
 export { kundenBericht, zahlungsdauern, type KundenBericht, type KundenZeile } from "./kunden.ts";
+export { euerAusJournal, type EuerJournal } from "./euer-journal.ts";
+export { offenerPosten, zeilenfolge, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";

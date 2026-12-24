@@ -11,20 +11,29 @@ import {
   finalAbschlaege,
   outgoingTaxIssues,
   treatmentIssues,
+  zahlungsVorgabe,
 } from "@haben/core";
-import { buildQuotePdf, texts } from "@haben/dokumente";
+import { buildQuotePdf, companyFilename, texts } from "@haben/dokumente";
 import { asc, eq } from "drizzle-orm";
 import { land } from "../../../lib/land.ts";
-import { ansprechpartnerSnapshot, contactPersonProblem, loadCompany, sellerIssues } from "../stammdaten/index.ts";
+import {
+  ansprechpartnerSnapshot,
+  contactPersonProblem,
+  loadCompany,
+  loadLetterhead,
+  sellerIssues,
+  withCustomLayout,
+  type Company,
+} from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { melden } from "../webhooks/index.ts";
-import { loadLetterhead, withCustomLayout } from "../stammdaten/index.ts";
 import { assertNumberingCurrent, circleContact, circleFor, customerNumberConflict, documentNumber, peekNumber, takeNumber } from "./number-counter.ts";
 import { lineLayout } from "./draft-line.ts";
 import { openAbschlaege } from "./advance-deductions.ts";
 import type { DraftInput } from "./draft-schema.ts";
 import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
+import { uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { buyerFrom, buyerIssues, draftSeller, invoiceDiscountOf, lineDiscountOf } from "./invoice-document.ts";
 import { insertDraft } from "./invoice-drafts.ts";
@@ -32,6 +41,7 @@ import { orderLines } from "./quote-calculation.ts";
 import { quoteDocumentFor } from "./quote-document.ts";
 import { quoteDraftSchema, type Quote, type QuoteDraftInput, type QuoteLine } from "./quote-draft-schema.ts";
 import { insertQuoteDraft } from "./quote-drafts.ts";
+import { nextRevision, revisionNumbering } from "./quote-revision.ts";
 import { QuoteError } from "./quote-error.ts";
 import { lockDraft, lockQuote } from "./quote-lock.ts";
 import { assertDraftVersion, DRAFT_CHANGED, draftVersion } from "./draft-version.ts";
@@ -44,7 +54,6 @@ import { copyQuoteAttachments } from "./quote-attachments.ts";
 import { storeQuoteChoices } from "./quote-choices.ts";
 import { confirmationInvoiceOfQuote } from "./quote-billing.ts";
 import { referenceColumns, referencesFromQuote } from "./order-references.ts";
-import { defaultSkonto } from "./skonto.ts";
 import { angebotMitPlatzhaltern, mitVorlage, textMitVorlage } from "./beleg-platzhalter.ts";
 import { generatedPdf, storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
@@ -63,13 +72,13 @@ export interface AbschlagPlanLines {
 /** Berechnet die Positionen in der Transaktion, die das Angebot gesperrt hat, nach der Auswahl des Kunden */
 export type PlanLinesFor = (tx: Tx, quote: Quote, lines: QuoteLine[], choices: number[]) => Promise<AbschlagPlanLines>;
 
-/** Was vor dem Festschreiben fehlt; leere Liste = bereit */
+/** Was vor dem Festschreiben fehlt; leere Liste = bereit. Die eigene Steuernummer oder USt-IdNr. ist nur ein Hinweis (#3831, `quoteTaxNumberHint`) */
 export async function quoteIssues(id: string): Promise<string[]> {
   const data = await getQuote(id);
   if (!data) return ["Angebot nicht gefunden"];
   const { quote, lines, contact } = data;
   const company = await loadCompany();
-  const issues = sellerIssues(company).map((issue) => `Firmendaten: ${issue}`);
+  const issues = sellerIssues(company, true, false).map((issue) => `Firmendaten: ${issue}`);
   issues.push(...outgoingTaxIssues(quote.taxTreatment, quote.taxDetails, company.kleinunternehmer, land.inland));
   issues.push(
     ...treatmentIssues(
@@ -83,11 +92,15 @@ export async function quoteIssues(id: string): Promise<string[]> {
         buyerVatTerritory: contact?.vatTerritory,
         foreignPlace: quote.taxDetails?.foreignPlace,
         exemptionReason: quote.exemptionReason,
+        quote: true,
       },
       land.inland,
     ),
   );
   if (quote.taxTreatment === "steuerfrei" && !quote.exemptionReason) issues.push("Befreiungsvorschrift fehlt");
+  if (data.revisions.previous && data.revisions.previous.contactId !== quote.contactId) {
+    issues.push("Eine Revision geht an denselben Kunden wie die ersetzte Fassung");
+  }
   issues.push(...buyerIssues(company.quoteNumberFormat, contact));
   if (lines.length === 0) issues.push("Keine Positionen");
   if (quote.gross <= 0) issues.push("Angebotssumme muss positiv sein");
@@ -98,6 +111,34 @@ export async function quoteIssues(id: string): Promise<string[]> {
   const planIssue = planProblem(quote.paymentPlan, quote.priceMode === "brutto" ? quote.gross : quote.net);
   if (planIssue) issues.push(planIssue);
   return issues;
+}
+
+type Contact = typeof schema.contacts.$inferSelect;
+
+/**
+ * Wie bei Rechnungen: Nummer lesen, PDF erzeugen, erst dann mit `take` schreiben (number-counter.ts); {KUNDENNR} wird zur
+ * Kundennummer des Käufers, der Kreis beim Zähler je Kunde der des Kunden (#1426)
+ */
+async function counterNumbering(tx: Tx, company: Company, quote: Quote, contact: Contact, kundennummer: string | undefined) {
+  const circle = await circleFor(tx, "angebot", quote.issueDate);
+  const numberContactId = circleContact(company.quoteCounterPerCustomer, quote.contactId!);
+  if (numberContactId !== null) {
+    const conflict = await customerNumberConflict(tx, contact);
+    if (conflict) {
+      throw new QuoteError(`Die Kundennummer ${contact.kundennummer} hat auch „${conflict}“; mit Zähler je Kunde muss sie eindeutig sein.`);
+    }
+  }
+  const counter = await peekNumber(tx, "angebot", circle, numberContactId);
+  const number = await documentNumber(tx, "angebot", company.quoteNumberFormat, quote.issueDate, counter, kundennummer);
+  return {
+    number,
+    columns: { numberYear: circle, numberCounter: counter, numberContactId },
+    take: async () => {
+      await takeNumber(tx, "angebot", circle, counter, numberContactId);
+      const used = { format: company.quoteNumberFormat, date: quote.issueDate, year: circle, contactId: numberContactId };
+      await assertNumberingCurrent(tx, "angebot", used, quote.contactId!);
+    },
+  };
 }
 
 /**
@@ -117,38 +158,27 @@ export async function finalizeQuote(actor: string, id: string, version?: string)
     const [contact] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, quote.contactId!));
     const seller = await draftSeller(tx, company, quote);
     const buyer = buyerFrom(contact!, await ansprechpartnerSnapshot(tx, quote.contactPersonId));
-    // Wie bei Rechnungen: Nummer lesen, PDF erzeugen, erst dann schreiben (number-counter.ts); {KUNDENNR} wird zur
-    // Kundennummer des Käufers, der Kreis beim Zähler je Kunde der des Kunden (#1426)
-    const circle = await circleFor(tx, "angebot", quote.issueDate);
-    const numberContactId = circleContact(company.quoteCounterPerCustomer, quote.contactId!);
-    if (numberContactId !== null) {
-      const conflict = await customerNumberConflict(tx, contact!);
-      if (conflict) {
-        throw new QuoteError(`Die Kundennummer ${contact!.kundennummer} hat auch „${conflict}“; mit Zähler je Kunde muss sie eindeutig sein.`);
-      }
-    }
-    const counter = await peekNumber(tx, "angebot", circle, numberContactId);
-    const number = await documentNumber(tx, "angebot", company.quoteNumberFormat, quote.issueDate, counter, buyer.kundennummer);
+    const numbering = quote.replacesQuoteId ? await revisionNumbering(tx, quote) : await counterNumbering(tx, company, quote, contact!, buyer.kundennummer);
+    const { number } = numbering;
     // Platzhalter in Einleitung und Hinweis (#1334) auflösen; so stehen sie auch im Angebot
     const doc = angebotMitPlatzhaltern(quoteDocumentFor(quote, lines, seller, buyer, number), company);
-    const pdf = await withCustomLayout("angebot", await loadLetterhead(), (letterhead) => buildQuotePdf({ ...doc, ...letterhead }));
+    const briefkopf = await loadLetterhead(tx, quote.letterheadProfileId);
+    const pdf = await withCustomLayout("angebot", briefkopf, (letterhead) => buildQuotePdf({ ...doc, ...letterhead }), tx);
     const pdfSha256 = await storeGeneratedPdf(tx, pdf);
     const now = new Date();
-    await takeNumber(tx, "angebot", circle, counter, numberContactId);
-    const used = { format: company.quoteNumberFormat, date: quote.issueDate, year: circle, contactId: numberContactId };
-    await assertNumberingCurrent(tx, "angebot", used, quote.contactId!);
+    await numbering.take();
     const [finalized] = await tx
       .update(schema.quotes)
       .set({
         status: "final",
         number,
-        numberYear: circle,
-        numberCounter: counter,
-        numberContactId,
+        ...numbering.columns,
         contactVersion: contact!.version,
         seller,
         // Ab hier gilt die Kopie des Zahlungskontos im Verkäufer; ohne Verweis lässt sich das Konto löschen (#1887)
         bankverbindungId: null,
+        // Ebenso das Markenprofil (#245): Folgebelege finden es über seller.profil
+        letterheadProfileId: null,
         buyer,
         net: doc.totals.net,
         tax: doc.totals.tax,
@@ -266,11 +296,11 @@ export async function quoteToInvoice(
         contactId: locked.contactId,
         contactPersonId,
         bankverbindungId: await uebernommeneBankverbindung(tx, locked),
+        letterheadProfileId: await uebernommenesMarkenprofil(tx, locked),
         issueDate: today,
         serviceFrom: newFinal ? today : locked.serviceFrom,
         serviceTo: newFinal ? null : locked.serviceTo,
-        paymentTermDays: company.paymentTermDays,
-        skonto: defaultSkonto(company, contact, company.paymentTermDays),
+        ...zahlungsVorgabe(company, contact),
         format: contact?.defaultFormat ?? (contact?.leitwegId ? "xrechnung-cii" : company.defaultFormat),
         intro: mitVorlage(locked).intro,
         note: texts(locked.language).fromQuote(locked.number ?? "", texts(locked.language).date(locked.issueDate)),
@@ -303,8 +333,11 @@ export async function quoteToInvoice(
   });
 }
 
-/** Neuer Entwurf mit Kunde, Positionen und Anhängen eines vorhandenen Angebots, Datum und Gültigkeit neu */
-export async function copyQuote(actor: string, id: string, today: string): Promise<Quote> {
+/**
+ * Neuer Entwurf mit Kunde, Positionen und Anhängen eines vorhandenen Angebots, Datum und Gültigkeit neu. Mit `revision` die
+ * nächste Fassung desselben Angebots (#1570): Sie behält den Leistungszeitraum und ersetzt das Angebot beim Festschreiben.
+ */
+export async function copyQuote(actor: string, id: string, today: string, revision = false): Promise<Quote> {
   const data = await getQuote(id);
   if (!data) throw new QuoteError("Angebot nicht gefunden.");
   const { quote, lines } = data;
@@ -312,12 +345,13 @@ export async function copyQuote(actor: string, id: string, today: string): Promi
   const input: QuoteDraftInput = {
     contactId: quote.contactId,
     bankverbindungId: await uebernommeneBankverbindung(db, quote),
+    letterheadProfileId: await uebernommenesMarkenprofil(db, quote),
     // Eine Kopie behält die Person, solange sie noch aktiv ist
     contactPersonId: quote.contactPersonId && (await contactPersonProblem(db, quote.contactId, quote.contactPersonId)) === null ? quote.contactPersonId : null,
     issueDate: today,
     validUntil: addDays(today, validDays || QUOTE_VALID_DAYS),
-    serviceFrom: null,
-    serviceTo: null,
+    serviceFrom: revision ? quote.serviceFrom : null,
+    serviceTo: revision ? quote.serviceTo : null,
     // Mit Platzhaltern, wie im Entwurf des Originals, nicht mit dessen Werten (#1334)
     ...mitVorlage(quote),
     ...referenceColumns(quote),
@@ -348,15 +382,19 @@ export async function copyQuote(actor: string, id: string, today: string): Promi
   };
   const parsed = quoteDraftSchema.parse(input);
   return withActor(actor, async (tx) => {
-    const copy = await insertQuoteDraft(tx, parsed);
+    const copy = await insertQuoteDraft(tx, parsed, undefined, revision ? await nextRevision(tx, id) : undefined);
     await copyQuoteAttachments(tx, id, copy.id);
     return copy;
   });
 }
 
+/** Dateiname des Angebots in Download, REST-API und E-Mail, der Betrieb wie auf dem Angebot (#2535) */
+export const quoteFilename = (quote: Pick<typeof schema.quotes.$inferSelect, "number" | "seller">) =>
+  companyFilename(`Angebot-${quote.number}`, quote.seller?.name, "pdf");
+
 export async function loadQuotePdf(id: string) {
   const [row] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id));
   const pdf = row && (await generatedPdf(row.pdf, row.pdfSha256));
   if (!pdf || !row.number) return null;
-  return { pdf, filename: `Angebot-${row.number}.pdf` };
+  return { pdf, filename: quoteFilename(row) };
 }

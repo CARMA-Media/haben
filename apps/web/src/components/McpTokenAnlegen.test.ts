@@ -4,19 +4,25 @@ import { describe, expect, test, vi } from "vitest";
 
 vi.mock("../server/db/index.ts", async () => ({ db: {}, schema: await import("../server/db/schema.ts") }));
 
-import { TOKEN_SCOPES, type TokenScope } from "../server/modules/mcp/index.ts";
+import { hasScope, QUELLEN_RECHTE, TOKEN_SCOPES, type TokenScope } from "../server/modules/mcp/index.ts";
 import {
   alleAbgebildetenScopes,
   bereichStufe,
+  ERWEITERTE_RECHTE,
   erweiterteKurzstatus,
   kurzLabelFuerScope,
+  leseHinweis,
   MCP_BEREICH,
+  QUELLEN_SCOPES,
   rechteZaehlerText,
   REST_BEREICHE,
   setzeBereichStufe,
   setzeScope,
 } from "./mcp-token-rechte.ts";
 import { TokenAnlegen } from "./McpTokenAnlegen.tsx";
+
+/** Kurzstatus des zugeklappten Abschnitts „Weitere Rechte“ ohne aktives Recht */
+const UEBERSICHT = "Festschreiben, Mahnen, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks, Adressbuch, Belege";
 
 describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
   test("jeder Scope aus TOKEN_SCOPES ist genau einmal in der Oberfläche abgebildet", () => {
@@ -31,6 +37,10 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
     expect(doppelt).toEqual([]);
     expect(unbekannt).toEqual([]);
     expect(abgebildet).toHaveLength(TOKEN_SCOPES.length);
+  });
+
+  test("die Rechte der Quelle in der Oberfläche sind dieselben wie auf dem Server (#3562)", () => {
+    expect([...QUELLEN_SCOPES].sort()).toEqual([...QUELLEN_RECHTE].sort());
   });
 
   test("Matrix-Mapping schaltet MCP und REST-Stufen je Bereich ohne doppelte Lese-/Schreibrechte", () => {
@@ -60,11 +70,86 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
     expect(bereichStufe(ohneKontakte, belege)).toBe("belege:anlegen");
   });
 
+  test("die Matrix zeigt das Lesen, das ein Recht unter „Weitere Rechte“ einschließt, und nennt es", () => {
+    const belege = REST_BEREICHE.find((bereich) => bereich.id === "belege")!;
+    for (const scope of ["belege:dateien", "belege:bearbeiten", "belege:buchen"] as const) {
+      const nur = new Set<TokenScope>([scope]);
+      expect(bereichStufe(nur, belege)).toBe("belege:lesen");
+      expect(leseHinweis(nur, belege)).toContain(ERWEITERTE_RECHTE.find((recht) => recht.scope === scope)!.label);
+      // „Aus“ entzieht es nicht, solange das Recht gewählt ist; ohne den Haken schon
+      expect(bereichStufe(setzeBereichStufe(nur, belege, "aus"), belege)).toBe("belege:lesen");
+      expect(bereichStufe(setzeScope(nur, scope, false), belege)).toBe("aus");
+    }
+    // „Hochladen“ bleibt unabhängig wählbar und fällt beim Wechsel auf „Aus“ auf das eingeschlossene Lesen zurück
+    const hochladen = setzeBereichStufe(new Set<TokenScope>(["belege:buchen"]), belege, "belege:anlegen");
+    expect([...hochladen].sort()).toEqual(["belege:anlegen", "belege:buchen"]);
+    expect(bereichStufe(hochladen, belege)).toBe("belege:anlegen");
+    const danach = setzeBereichStufe(hochladen, belege, "aus");
+    expect([...danach]).toEqual(["belege:buchen"]);
+    expect(bereichStufe(danach, belege)).toBe("belege:lesen");
+    expect(leseHinweis(new Set<TokenScope>(["belege:lesen"]), belege)).toBeNull();
+  });
+
+  test("der Hinweis zählt ein, zwei und drei einschließende Rechte richtig auf (#3872)", () => {
+    const belege = REST_BEREICHE.find((bereich) => bereich.id === "belege")!;
+    const hinweis = (...scopes: TokenScope[]) => leseHinweis(new Set(scopes), belege);
+    expect(hinweis("belege:dateien")).toBe(
+      "„Belege herunterladen“ schließt das Lesen unter „Belege“ ein. Zum Entziehen den Haken unter „Weitere Rechte“ entfernen.",
+    );
+    expect(hinweis("belege:dateien", "belege:buchen")).toBe(
+      "„Belege herunterladen“ und „Belege buchen“ schließen das Lesen unter „Belege“ ein. Zum Entziehen beide Haken unter „Weitere Rechte“ entfernen.",
+    );
+    expect(hinweis("belege:dateien", "belege:bearbeiten", "belege:buchen")).toBe(
+      "„Belege herunterladen“, „Belege ändern“ und „Belege buchen“ schließen das Lesen unter „Belege“ ein. Zum Entziehen alle 3 Haken unter „Weitere Rechte“ entfernen.",
+    );
+  });
+
+  test("das eingeschlossene Lesen in der Oberfläche ist dasselbe wie auf dem Server (hasScope)", () => {
+    for (const recht of ERWEITERTE_RECHTE) {
+      for (const bereich of REST_BEREICHE) {
+        const lesen = bereich.stufen[1]!.value as TokenScope;
+        expect(bereichStufe(new Set([recht.scope]), bereich), `${recht.scope} und ${lesen}`).toBe(hasScope([recht.scope], lesen) ? lesen : "aus");
+      }
+    }
+  });
+
+  test("wer dem Hinweis folgt, entzieht das Lesen ganz, mit jeder Auswahl in der Matrix und jeder Kombination der Haken", () => {
+    const einschliessend = ERWEITERTE_RECHTE.filter((recht) => recht.liest);
+    expect(einschliessend.map((recht) => recht.scope).sort()).toEqual([
+      "belege:bearbeiten",
+      "belege:buchen",
+      "belege:dateien",
+      "rechnungen:festschreiben",
+      "rechnungen:mahnen",
+    ]);
+    for (const bereich of REST_BEREICHE) {
+      const lesen = bereich.stufen[1]!.value as TokenScope;
+      const haken = einschliessend.filter((recht) => recht.liest === lesen).map((recht) => recht.scope);
+      for (const stufe of bereich.stufen) {
+        for (let maske = 1; maske < 2 ** haken.length; maske++) {
+          const gewaehlt = haken.filter((_, index) => maske & (2 ** index));
+          const fall = `${bereich.label} ${stufe.name}, ${gewaehlt.join(" und ")}`;
+          let rechte = setzeBereichStufe(new Set<TokenScope>(gewaehlt), bereich, stufe.value);
+          const hinweis = leseHinweis(rechte, bereich)!;
+          // Wörtlich folgen: jeden genannten Haken entfernen und nur dann auf „Aus“ stellen, wenn der Hinweis es verlangt
+          for (const recht of ERWEITERTE_RECHTE) if (hinweis.includes(`„${recht.label}“`)) rechte = setzeScope(rechte, recht.scope, false);
+          // Die eigene Auswahl in der Matrix bleibt ohne die Haken stehen
+          expect(bereichStufe(rechte, bereich), fall).toBe(stufe.value);
+          expect(hinweis.includes(`„${bereich.label}“ auf „Aus“`), fall).toBe(stufe.value !== "aus");
+          if (hinweis.includes("auf „Aus“")) rechte = setzeBereichStufe(rechte, bereich, "aus");
+          expect(hasScope([...rechte], lesen), fall).toBe(false);
+          expect(leseHinweis(rechte, bereich), fall).toBeNull();
+        }
+      }
+    }
+  });
+
   test("Kurzstatus im Abschnitt „Weitere Rechte“ nennt Inhalte bzw. aktive Rechte", () => {
-    expect(erweiterteKurzstatus(new Set())).toBe("Festschreiben, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks");
-    expect(erweiterteKurzstatus(new Set(["haben:lesen", "kontakte:lesen"]))).toBe("Festschreiben, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks");
+    expect(erweiterteKurzstatus(new Set())).toBe(UEBERSICHT);
+    expect(erweiterteKurzstatus(new Set(["haben:lesen", "kontakte:lesen"]))).toBe(UEBERSICHT);
     expect(erweiterteKurzstatus(new Set(["rechnungen:festschreiben"]))).toBe("1 aktiv: Festschreiben");
     expect(erweiterteKurzstatus(new Set(["rechnungen:festschreiben", "webhooks:verwalten"]))).toBe("2 aktiv: Festschreiben, Webhooks");
+    expect(erweiterteKurzstatus(new Set(["belege:bearbeiten", "belege:buchen"]))).toBe("2 aktiv: Belege ändern, Belege buchen");
   });
 
   test("setzeScope, Zählertext und kompakte Anzeige für TokenZeile", () => {
@@ -83,6 +168,7 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
       expect(label).not.toBe(scope);
     }
     expect(kurzLabelFuerScope("unbekannt:scope")).toBe("unbekannt:scope");
+    expect(kurzLabelFuerScope("belege:buchen")).toBe("Belege: Buchen");
   });
 
   test("rendert ohne natives <select> und ohne Vorlage, mit MCP-Segmented, REST-API und Weitere Rechte", () => {
@@ -92,9 +178,14 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
     expect(html).toContain("KI-Assistent (MCP)");
     expect(html).toContain("REST-API");
     expect(html).toContain("Weitere Rechte");
-    expect(html).toContain("Festschreiben, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks");
+    expect(html).toContain(UEBERSICHT);
     expect(html).toContain("1 Recht gewählt");
     expect(html).toContain("Token anlegen");
+  });
+
+  test("hält je Bereich der Matrix eine leere Live-Region für die Folge eines Hakens unter „Weitere Rechte“ bereit", () => {
+    const html = renderToStaticMarkup(createElement(TokenAnlegen, { quellen: [], busy: false, onCreate: async () => true }));
+    expect(html.match(/<div class="field-hint" id="[^"]+" aria-live="polite"><\/div>/g)).toHaveLength(REST_BEREICHE.length);
   });
 
   test("sperrt rechnungen:festschreiben ohne externe Quellen und gibt es mit Quellen frei", () => {
@@ -108,5 +199,12 @@ describe("McpTokenAnlegen: Rechte nach Bereichen (#3585)", () => {
     expect(mitQuellen).toMatch(/<div class="checkbox-hinted"><label class="checkbox"><input type="checkbox"[^>]*\/><span>Entwürfe festschreiben/);
     expect(mitQuellen).not.toMatch(/<input type="checkbox" disabled=""[^>]*\/><span>Entwürfe festschreiben/);
     expect(mitQuellen).not.toContain("Erst wählbar, wenn ein Dienst Entwürfe mit externer Referenz angelegt hat.");
+  });
+
+  test("sperrt rechnungen:mahnen wie das Festschreiben ohne externe Quellen (#3562)", () => {
+    const ohneQuellen = renderToStaticMarkup(createElement(TokenAnlegen, { quellen: [], busy: false, onCreate: async () => true }));
+    expect(ohneQuellen).toMatch(/<input type="checkbox" disabled=""[^>]*\/><span>Rechnungen mahnen/);
+    const mitQuellen = renderToStaticMarkup(createElement(TokenAnlegen, { quellen: ["testshop"], busy: false, onCreate: async () => true }));
+    expect(mitQuellen).not.toMatch(/<input type="checkbox" disabled=""[^>]*\/><span>Rechnungen mahnen/);
   });
 });

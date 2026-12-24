@@ -1,4 +1,4 @@
-import { leistungsdatum, TAX_TREATMENTS, type TaxTreatment } from "@haben/core";
+import { istKleinbetragsrechnung, leistungsdatum, TAX_TREATMENTS, type TaxTreatment } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import { NewTabLink } from "./NewTabLink.tsx";
 
@@ -27,6 +27,24 @@ export const FINALIZE_HINT_ID = "invoice-finalize-hint";
 export function vorFestschreibenText(firmendaten: readonly string[], weitere: readonly string[]): string {
   const teile = [...(firmendaten.length > 0 ? [`Firmendaten: ${firmendaten.join(", ")}`] : []), ...weitere];
   return `Vor dem Festschreiben: ${teile.join("; ")}.`;
+}
+
+/** Steuernummer und USt-IdNr. aus den Firmendaten */
+export type OwnTaxNumbers = { steuernummer: string; ustId: string };
+
+/** Umsatzsteuer, bei der die Rechnung die eigene USt-IdNr. nennen muss, eine Steuernummer genügt nicht (`treatmentIssues`) */
+const EIGENE_UST_ID: ReadonlySet<TaxTreatment> = new Set<TaxTreatment>(["reverse_charge", "ig_lieferung", "ausfuhr"]);
+
+/**
+ * Was dem Angebot an eigenen Nummern fehlt und welche Belege daraus sie brauchen (#3831); null = nichts. Sperrt nur diese Belege, nicht das
+ * Angebot. Der Auftragsbestätigung genügt eine der beiden Nummern
+ */
+export function quoteTaxNumberHint({ steuernummer = "", ustId = "" }: Partial<OwnTaxNumbers>, treatment: TaxTreatment): string | null {
+  if (ustId.trim()) return null;
+  const brauchtUstId = EIGENE_UST_ID.has(treatment);
+  if (steuernummer.trim() && !brauchtUstId) return null;
+  const belege = steuernummer.trim() ? "die Rechnung" : "Rechnung und Auftragsbestätigung";
+  return `In den Firmendaten fehlt ${brauchtUstId ? "deine USt-IdNr." : "Steuernummer oder USt-IdNr."} Ein Angebot geht auch ohne, ${belege} daraus erst mit der Nummer.`;
 }
 
 export type ServiceHintState = "angebot" | "teilleistung" | "normal" | "rechnung";
@@ -145,4 +163,27 @@ export function ForeignCurrencyHint({ currencyCode, rateInfo, quote = false }: {
       <NewTabLink href={FOREIGN_CURRENCY_DOCS}>Rechnungen in Fremdwährung</NewTabLink>
     </span>
   );
+}
+
+/** Hinweis am Feld „Kunde“, wenn eine Kleinbetragsrechnung ohne vollständige Anschrift auskommt (#3639) */
+export const KLEINBETRAG_ANSCHRIFT_HINT = "Die Anschrift des Kunden ist nicht nötig: Bis 250 € genügt eine Kleinbetragsrechnung (§ 33 UStDV).";
+
+/**
+ * Ob am Kunden der Hinweis zur Kleinbetragsrechnung steht (#3639): Am Kontakt fehlt Straße, PLZ oder Ort, und der Beleg kommt
+ * nach `istKleinbetragsrechnung` ohne sie aus (https://www.gesetze-im-internet.de/ustdv_1980/__33.html). Sonst meldet „Vor dem
+ * Festschreiben“ die unvollständige Anschrift.
+ */
+export function kleinbetragOhneAnschrift(editor: {
+  kind: string;
+  variant: string | null;
+  format: string;
+  currency: string;
+  gross: number;
+  taxTreatment: TaxTreatment;
+  contact: { strasse: string; plz: string; ort: string } | null;
+}): boolean {
+  const { contact } = editor;
+  if (editor.kind === "angebot" || !contact) return false;
+  const unvollstaendig = [contact.strasse, contact.plz, contact.ort].some((feld) => !feld.trim());
+  return unvollstaendig && istKleinbetragsrechnung(editor);
 }

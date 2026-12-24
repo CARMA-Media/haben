@@ -18,6 +18,7 @@ import {
 import { formatDate } from "../lib/format.ts";
 import type { InvoiceFormat } from "../lib/invoice.ts";
 import { ContactCombobox, type ContactChoice } from "./ContactCombobox.tsx";
+import type { MarkenprofilOption } from "./ContactWeitereAngaben.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
 import { EditorHeaderGrid } from "./EditorHeaderGrid.tsx";
 import { Field } from "./Field.tsx";
@@ -55,6 +56,8 @@ export type FormState = {
   mode: "entwurf" | "festschreiben";
   sendByMail: boolean;
   paymentMethod: PaymentMethod;
+  /** Markenprofil (#245); leer = das des Kunden bei jedem Lauf */
+  letterheadProfileId: string;
 };
 
 export type TeilProps = { v: FormState; set: (patch: Partial<FormState>) => void; error: Fehler };
@@ -65,9 +68,18 @@ export function RecurringDetails({
   set,
   error,
   contacts,
+  contactHint,
   onChooseContact,
   onCreateContact,
-}: TeilProps & { contacts: ContactChoice[]; onChooseContact: (contactId: string) => void; onCreateContact: (name: string) => void }) {
+  markenprofile = [],
+}: TeilProps & {
+  contacts: ContactChoice[];
+  contactHint: string | undefined;
+  onChooseContact: (contactId: string) => void;
+  onCreateContact: (name: string) => void;
+  /** Markenprofile (#245); die Auswahl erst ab dem zweiten */
+  markenprofile?: readonly MarkenprofilOption[];
+}) {
   return (
     <section className="card card-editor" aria-labelledby="recurring-basics">
       <h2 id="recurring-basics">Vorlagedaten</h2>
@@ -85,7 +97,7 @@ export function RecurringDetails({
             />
           )}
         </Field>
-        <Field label="Kunde" error={error("contact")} className="ek-halb">
+        <Field label="Kunde" error={error("contact")} hint={contactHint} announceHint className="ek-halb">
           {(control) => (
             <ContactCombobox
               {...control}
@@ -98,6 +110,26 @@ export function RecurringDetails({
             />
           )}
         </Field>
+        {markenprofile.length > 1 && (
+          <Field
+            label="Markenprofil"
+            hint="Gestaltung, Logo, Kontaktangaben und Zahlungskonto der Rechnungen. „Wie beim Kunden“ folgt dem Profil am Kontakt, auch wenn es sich ändert."
+            className="ek-halb"
+          >
+            {(control) => (
+              <Select
+                {...control}
+                name="letterheadProfileId"
+                value={v.letterheadProfileId}
+                options={[
+                  { value: "", label: "wie beim Kunden" },
+                  ...markenprofile.map((p) => ({ value: p.id, label: p.isDefault ? `${p.name} (Standard)` : p.name })),
+                ]}
+                onChange={(value) => set({ letterheadProfileId: value })}
+              />
+            )}
+          </Field>
+        )}
       </EditorHeaderGrid>
     </section>
   );
@@ -216,10 +248,16 @@ export function RecurringPreview(props: {
           .filter((l) => l.description)
           .map((l, i) => (
             <li key={i}>
+              {l.heading && <div>{fillPlaceholders(l.heading, reference)}</div>}
               {fillPlaceholders(l.description, reference)}
               {l.detail && (
                 <div style={{ whiteSpace: "pre-wrap" }}>
                   <FormattedText text={fillPlaceholders(l.detail, reference)} />
+                </div>
+              )}
+              {l.textAfter && (
+                <div style={{ whiteSpace: "pre-wrap" }}>
+                  <FormattedText text={fillPlaceholders(l.textAfter, reference)} />
                 </div>
               )}
             </li>

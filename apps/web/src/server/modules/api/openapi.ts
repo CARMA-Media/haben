@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TOKEN_SCOPE_LABELS, TOKEN_SCOPES } from "../mcp/index.ts";
-import { API_ROUTES, type ApiRoute } from "./routes.ts";
+import { API_ROUTES, routeScopes, type ApiRoute } from "./routes.ts";
 import { MAX_DOCUMENT_MB } from "./http.ts";
 import { requestSchemas, responseSchemas } from "./schemas.ts";
 
@@ -16,14 +16,17 @@ const DOCS = "https://haben.app/api.html";
 const REF = (id: string) => `#/components/schemas/${id}`;
 
 const DESCRIPTION = [
-  "Allgemeine Schnittstelle von Haben für eigene Werkzeuge und Automationen. Sie liest und schreibt Kontakte,",
+  "Allgemeine Schnittstelle von Haben für eigene Werkzeuge und Automationen. Sie liest und schreibt Kontakte, Lastschriftmandate,",
   "Rechnungs-, Angebots- und Lieferscheinentwürfe und Katalogartikel und legt Auftragsbestätigungen an. Eingangsbelege landen in Haben",
-  "als „Zu prüfen“. Sie bucht nichts, mit einer Ausnahme: Ein Token mit rechnungen:festschreiben schreibt bereits bezahlte",
-  "Entwürfe der einen Quelle fest, die in Haben beim Anlegen gewählt wurde (samt Buchung), und versendet sie auf Wunsch.",
+  "als „Zu prüfen“. Gebucht wird nur mit eigenen Rechten: Ein Token mit rechnungen:festschreiben schreibt bereits bezahlte",
+  "Entwürfe der einen Quelle fest, die in Haben beim Anlegen gewählt wurde (samt Buchung), und versendet sie auf Wunsch;",
+  "unbezahlte nur, wenn am Token zusätzlich „Auch unbezahlte Entwürfe“ gewählt ist. Ein Token mit belege:buchen bucht Belege",
+  "ohne Klick in Haben, mit denselben Prüfungen und nur in der Version, die das Programm gelesen hat. Ein Token mit",
+  "rechnungen:mahnen mahnt überfällige Rechnungen derselben Quelle, ohne zu buchen.",
   "Storno, Korrektur und ELSTER bleiben ein Klick in Haben.",
   "",
   "Anmeldung mit einem API-Token aus Einstellungen › KI-Assistenten und API als `Authorization: Bearer hb_…`. Jeder",
-  "Endpunkt verlangt das in seiner Beschreibung genannte Recht (scope).",
+  "Endpunkt verlangt das in seiner Beschreibung genannte Recht (scope); nennt er mehrere, genügt eines.",
   "",
   "Geld in ganzen Cent (5712 = 57,12 €), Steuersätze in Basispunkten (1900 = 19 %), Mengen in Tausendsteln (1 Stück = 1000),",
   "Datumsangaben JJJJ-MM-TT. Fehler kommen immer als `{ error: { code, message, issues? } }` mit deutscher Meldung.",
@@ -60,17 +63,18 @@ function errorResponses(route: ApiRoute): Record<string, unknown> {
         415: errorResponse(`Body nicht als multipart/form-data, oder die Datei ist kein ${route.multipart.formats}`),
       }
     : { 413: errorResponse("Body größer als 1 MB"), 415: errorResponse("Body nicht als application/json") };
+  const verboten = route.errors?.[403] ?? `Dem Token fehlt das Recht ${routeScopes(route).join(" oder ")}`;
   const invalid = multipart ? "kein gültiges multipart/form-data (invalid_multipart)" : "kein JSON (invalid_json)";
   return {
     ...(withBody || route.query ? { 400: errorResponse(`Ungültige Eingabe (validation_failed) oder ${invalid}`) } : {}),
     401: errorResponse("Kein gültiges Token, oder der Zugang ist in Haben ausgeschaltet"),
-    403: errorResponse(`Dem Token fehlt das Recht ${route.scope}`),
     ...(route.path.includes("{id}") ? { 404: errorResponse("Nicht gefunden") } : {}),
     ...(withBody ? bodyErrors : {}),
     ...(route.method !== "GET" ? { 422: errorResponse("Fachlich abgelehnt, z. B. unbekannter Kontakt") } : {}),
     429: errorResponse("Mehr als 120 Anfragen je Minute und Token"),
     500: errorResponse("Interner Fehler, Details im Server-Log"),
     ...Object.fromEntries(Object.entries(route.errors ?? {}).map(([status, description]) => [status, errorResponse(description)])),
+    403: errorResponse(route.method === "GET" ? verboten : `${verboten}. Auch im Nur-Lese-Modus der Instanz sind Änderungen gesperrt.`),
   };
 }
 
@@ -99,9 +103,9 @@ function operation(route: ApiRoute) {
       status,
       schema
         ? { description, content: { "application/json": { schema: { $ref: REF(schema) } } } }
-        : // Eine Datei als Body: der Medientyp ohne Schema, wie die Beispiele zu Dateien im Media Type Object von OpenAPI 3.1
+        : // Eine Datei als Body: die Medientypen ohne Schema, wie die Beispiele zu Dateien im Media Type Object von OpenAPI 3.1
           mediaType
-          ? { description, content: { [mediaType]: {} } }
+          ? { description, content: Object.fromEntries([mediaType].flat().map((type) => [type, {}])) }
           : { description },
     ]),
   );
@@ -110,7 +114,8 @@ function operation(route: ApiRoute) {
     summary: route.summary,
     ...(route.description ? { description: route.description } : {}),
     tags: [route.tag],
-    security: [{ token: [route.scope] }],
+    // Mehrere Einträge heißen in OpenAPI: einer davon genügt
+    security: routeScopes(route).map((scope) => ({ token: [scope] })),
     parameters: parameters(route),
     ...(route.requestBody ? { requestBody: requestBody(route, route.requestBody) } : {}),
     responses: { ...responses, ...errorResponses(route) },
@@ -127,10 +132,15 @@ function buildDocument() {
     servers: [{ url: "/api/v1" }],
     tags: [
       { name: "Kontakte", description: "Kunden; versioniert, nicht löschbar" },
+      { name: "Tags", description: "Tags zum Ordnen und Filtern lesen; umbenannt, zusammengeführt und gelöscht wird in Haben" },
+      {
+        name: "Lastschriftmandate",
+        description: "SEPA-Lastschriftmandate der Kunden mit Status am Stichtag lesen, anlegen und widerrufen; ändern und löschen lassen sie sich nicht",
+      },
       {
         name: "Rechnungen",
         description:
-          "Alle Rechnungen lesen, festgeschriebene auch als PDF, Entwürfe anlegen, ändern und löschen, PDFs an Entwürfe anhängen, Entwürfe einer Quelle festschreiben und versenden",
+          "Alle Rechnungen und ihren Mahnstand lesen, festgeschriebene auch als PDF, Entwürfe anlegen, ändern und löschen, PDFs an Entwürfe anhängen; Rechnungen einer Quelle festschreiben, versenden und mahnen",
       },
       {
         name: "Angebote",
@@ -139,7 +149,11 @@ function buildDocument() {
       },
       { name: "Auftragsbestätigungen", description: "Festgeschriebene Auftragsbestätigungen anlegen, lesen und als PDF abrufen" },
       { name: "Lieferscheine", description: "Lieferscheine zu Auftragsbestätigungen lesen, Entwürfe anlegen, ändern und löschen" },
-      { name: "Belege", description: "Eingangsbelege hochladen und ihren Stand lesen; geprüft und gebucht wird in Haben" },
+      {
+        name: "Belege",
+        description:
+          "Eingangsbelege hochladen und ihren Stand lesen; mit eigenen Rechten ihre Dateien herunterladen, ungebuchte Belege ändern und buchen, Storno bleibt in Haben",
+      },
       { name: "Anlagen", description: "Anlagenverzeichnis mit AfA, Restbuchwert und Beleg lesen; angelegt und abgeschrieben wird in Haben" },
       { name: "Artikel", description: "Katalogartikel lesen, anlegen und ändern" },
       { name: "Leistungen", description: "Zeiteinträge je Kunde, auch aus Zeiterfassungsprogrammen wie Kimai; abgerechnet wird in Haben" },
@@ -157,7 +171,7 @@ function buildDocument() {
         token: {
           type: "http",
           scheme: "bearer",
-          description: `API-Token aus Haben (hb_…). Rechte: ${TOKEN_SCOPES.filter((s) => s !== "haben:lesen")
+          description: `API-Token aus Haben (hb_…). Rechte: ${TOKEN_SCOPES.filter((s) => s !== "haben:lesen" && s !== "adressbuch:lesen")
             .map((s) => `${s} (${TOKEN_SCOPE_LABELS[s]})`)
             .join(", ")}.`,
         },

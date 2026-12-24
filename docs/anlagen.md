@@ -11,7 +11,7 @@ Wirtschaftsgüter, die länger als ein Jahr im Betrieb bleiben und mehr als 800 
 
 ## So gehst du vor
 
-1. **Neue Anschaffung:** Lade die Rechnung als [Beleg](belege.md) hoch und wähle die Kategorie **Anlagegut (wird abgeschrieben)**. Gib Bezeichnung, Art, Abschreibung und gegebenenfalls die Nutzungsdauer an und buche den Beleg. Dabei entsteht die Anlage im Verzeichnis.
+1. **Neue Anschaffung:** Lade die Rechnung als [Beleg](belege.md) hoch und wähle die Kategorie **Anlagegut (wird abgeschrieben)**. Gib Bezeichnung, Art, Abschreibung und gegebenenfalls die Nutzungsdauer an und buche den Beleg. Dabei entsteht die Anlage im Verzeichnis, auf Wunsch [je Gerät eine](#mehrere-anlagegüter-auf-einer-rechnung).
 2. **Anlage aus Lexoffice oder einer anderen Buchhaltung:** Unter **Anlagen › Anlage übernehmen** trägst du sie mit dem Restbuchwert zum Vortag ein (siehe [Übernahme](#übernahme-aus-einer-anderen-buchhaltung)). Viele auf einmal übernimmst du unter **Einstellungen › Import** (**Was importieren?** „Anlagen“) aus einer Liste ([CSV-Import](csv-import.md#anlagen)). Aus sevDesk holt Haben das Anlagenverzeichnis selbst ([Umzug aus sevDesk](sevdesk.md#schritt-4-anlagen-übernehmen)).
 3. **Zum Jahresende:** Ab dem 1. Dezember buchst du unter **Anlagen** mit **AfA … buchen** die Abschreibungen des Jahres. Die Übersicht erinnert daran („Abschreibung (AfA) … buchen“).
 
@@ -106,6 +106,13 @@ Mit einem Investitionsabzugsbetrag (IAB) ziehst du künftige Anschaffungskosten 
 
 Die Liste zeigt den offenen Betrag mit Frist und kennzeichnet fehlende Angaben als **Zu prüfen**. **Angaben ergänzen** öffnet das Erfassungsformular; Fehler stehen direkt am betroffenen Feld. Das Fragezeichen neben dem Titel erklärt den IAB bei Mauszeiger, Tastaturfokus oder Tipp. Vor dem Zurücknehmen fragt Haben nach: beim Rest mit Abzugsjahr und offenem Betrag, bei einer Zuordnung mit Anlage, Hinzurechnung und Herabsetzung.
 
+Bei [mehreren Betrieben](buchhaltung.md#mehrere-betriebe) gilt § 7g je Betrieb ([BMF vom 15.06.2022](https://esth.bundesfinanzministerium.de/esth/2024/C-Anhaenge/Anhang-18/inhalt.html), Rz. 10 und 15):
+
+- **Höchstbetrag und Gewinn:** Beim Erfassen wählst du den Betrieb, vorgewählt ist der für Buchungen ohne KOST1. Die Grenze von 200.000 € für den offenen Bestand rechnet Haben je Betrieb, den Gewinn trägst du für den gewählten Betrieb ein. Ein IAB, den du ohne eingeschaltete Betriebe erfasst hast, zählt zum Betrieb für Buchungen ohne KOST1.
+- **Zuordnen:** Die Anlage gehört über ihre KOST1 zu einem Betrieb, ohne KOST1 oder mit einer KOST1 ohne Betrieb zu dem für Buchungen ohne KOST1. Ein IAB lässt sich nur einer Anlage seines Betriebs zuordnen (§ 7g Abs. 1 Satz 1 und Abs. 2 EStG); das gilt auch, wenn du später die KOST1 der Anlage änderst. Bei ausgeschalteten Betrieben prüft Haben den Betrieb beim Zuordnen nicht und rechnet die Grenzen gemeinsam; ein gespeicherter Betrieb bleibt erhalten.
+- **Betrieb ändern:** In der Liste wählst du einen anderen Betrieb, solange keine Anlage zugeordnet und kein Rest zurückgenommen ist. Bei einem neuen Abzug muss außerdem das Abzugsjahr offen sein, und dessen Anlage EÜR darf weder gemeinsam noch für den alten oder den neuen Betrieb abgegeben sein; er steht danach wieder unter **Zu prüfen**, und **Angaben ergänzen** prüft Gewinn, Bestand und Folgejahre des neuen Betriebs. Einen bereits erklärten Altbestand stellst du auf den Betrieb um, in dem du ihn erklärt hast; Haben prüft dann die Bestandsgrenze des neuen Betriebs.
+- **Nutzung:** Nutzt ein anderer deiner Betriebe die Anlage zu mehr als 10 %, ist das schädlich, außer bei Vermietung (Rz. 45). Unschädlich ist es auch, wenn ein einheitliches Unternehmen nur aus steuerlichen Gründen in zwei Betriebe geteilt ist und du die Anlage höchstens zu 10 % privat nutzt (Rz. 46); dann müssen Gewinngrenze und Höchstbetrag auch für beide Betriebe zusammen eingehalten sein (Rz. 47). Haben prüft weder die Nutzung noch die gemeinsamen Grenzen; die Bestätigung beim Zuordnen weist darauf hin.
+
 Bei einem Abgang vor Ende des Folgejahres verlangt Haben zuerst die Rücknahme der Zuordnung; steuerliche Ausnahmen für vorzeitige Abgänge klärst du außerhalb von Haben. Hebst du eine Zuordnung auf, ist der Betrag wieder frei; schon gebuchte AfA berichtigt Haben im Einzelunternehmen und in der GbR mit einer Differenzbuchung in den offenen Jahren, bei GmbH und UG ändert sich der steuerliche Abschreibungsplan.
 
 ## Sonder-AfA nach § 7g EStG
@@ -144,12 +151,32 @@ Beim Buchen eines Belegs mit der Kategorie **Anlagegut** bucht Haben den Nettobe
 - **Kaufpreis:** ist keine Ausgabe; er wirkt nur über die AfA.
 - **Innergemeinschaftlicher Erwerb:** Es gelten die [Grenzen der Belege aus dem Ausland](belege-ausland.md#grenzen).
 
-Die Anlage übernimmt Datum und Betrag vom Beleg. Art und Anlagekonto stehen damit fest.
+Die Anlage übernimmt Datum und Betrag vom Beleg, bei [mehreren Anlagegütern](#mehrere-anlagegüter-auf-einer-rechnung) den Betrag ihrer Positionen. Art und Anlagekonto stehen damit fest.
 
 - **Bis zur ersten gebuchten AfA** kannst du auf der Seite der Anlage noch Abschreibung (außer GWG und Sammelposten), Nutzungsdauer, degressiven Satz und Erinnerungswert ändern; bei degressiver AfA nimmt Haben zuerst den Höchstsatz.
 - **Verknüpft:** Von der Anlage führt ein Link zum Beleg und umgekehrt.
 
 Gutschriften zu Anlagen, etwa ein nachträglicher Rabatt, werden nicht unterstützt.
+
+### Mehrere Anlagegüter auf einer Rechnung
+
+Jedes Gerät, das für sich bewertet wird, ist ein eigenes Wirtschaftsgut mit eigener AfA und eigenem Abgang. Stehen zwei Notebooks auf einer Rechnung, erfasst du je Gerät eine Position mit der Kategorie **Anlagegut** und klickst unter den Positionen auf **Auf mehrere Anlagegüter aufteilen**. Jede Position wird damit ein Anlagegut mit eigenen Angaben.
+
+- **Zubehör zuordnen:** Unter der Position legst du bei **Gehört zu** fest, zu welchem Anlagegut sie zählt, etwa der Arbeitsspeicher zum ersten Notebook. **Weiteres Anlagegut** legt eines für diese Position an.
+- **Bezeichnung:** Lässt du sie leer, nimmt Haben den Text der ersten zugeordneten Position, ohne Text den Lieferanten. Schreib bei gleichen Geräten die Seriennummer dazu, etwa „Notebook 14 Zoll, SN 4711“, sonst heißen beide Anlagen gleich.
+- **Anschaffungskosten:** Die Summe der zugeordneten Positionen, dazu ihr Teil der nicht abziehbaren Vorsteuer ([§ 9b Abs. 1 EStG](https://www.gesetze-im-internet.de/estg/__9b.html)). Die GWG-Grenze prüft Haben je Anlagegut; ob es [allein nutzbar](#art-und-abschreibung) ist, entscheidest du ([§ 6 Abs. 2 EStG](https://www.gesetze-im-internet.de/estg/__6.html)).
+- **Gemeinsamer Versand:** Gehört er zu mehreren Geräten, teilst du ihn von Hand auf Positionen auf und ordnest jede ihrem Gerät zu.
+- **Entfernen:** Die Positionen eines entfernten Anlageguts gehören danach zum ersten.
+
+Beispiel: Notebook A für 1.200,00 € mit Arbeitsspeicher für 100,00 € und Notebook B für 1.200,00 € ergeben zwei Anlagen über 1.300,00 € und 1.200,00 €, zusammen 2.500,00 € netto und 475,00 € Vorsteuer. Der Beleg bleibt einer, mit einem offenen Posten und einer Zahlung.
+
+Grenzen:
+
+- **Nur ein Anlagegut je Beleg** geht bei innergemeinschaftlichem Erwerb, in Fremdwährung und bei einer [Abrechnung über einen Zeitraum](belege.md#abrechnung-über-einen-zeitraum); dort bucht Haben alle Positionen zusammen.
+- **Anschaffungsdatum:** Alle Anlagegüter eines Belegs haben dasselbe, in der Regel das Belegdatum. Einen eigenen Liefertag je Gerät ([§ 9a EStDV](https://www.gesetze-im-internet.de/estdv_1955/__9a.html)) kannst du nicht erfassen.
+- **Kostenstelle:** Die Positionen eines Anlageguts brauchen dieselbe.
+- **Rabatt auf die ganze Rechnung:** Du verteilst ihn anteilig auf die Positionen; eine Position mit Minus lässt sich nicht buchen.
+- **Andere Kategorien** auf derselben Rechnung, etwa Verbrauchsmaterial, erfasst du als eigenen Beleg.
 
 <a id="übernahme-aus-lexoffice"></a>
 ## Übernahme aus einer anderen Buchhaltung
@@ -162,6 +189,8 @@ Aus Lexoffice und den meisten anderen Programmen kommt kein Anlagenverzeichnis �
 | Anschaffungsdatum und Anschaffungskosten netto | aus dem Anlagenverzeichnis |
 | Erster Tag in Haben | in der Regel der 01.01. des ersten Jahres, das du in Haben buchst; ein Monatserster oder der Anschaffungstag |
 | Restbuchwert zum Vortag | Buchwert am Tag davor, beim 01.01. der 31.12. des Vorjahres laut bisheriger Buchhaltung |
+
+Anschaffungsdatum, erster Tag in Haben und Abgang gehen bis zum 31.12.2100. Ein späteres Datum ist fast immer ein Tippfehler, etwa 2206 statt 2026; Haben meldet es am Feld. Auch ein Beleg mit der Kategorie **Anlagegut** lässt sich mit einem späteren Tag nicht buchen. Eine schon übernommene Anlage, deren Anschaffungsdatum oder erster Tag in Haben danach liegt, steht in keinem Jahr der Liste: Öffne sie über die Suche und trag das richtige Datum ein.
 
 Ab dem Monat des ersten Tages in Haben schreibt Haben den Restbuchwert über die restliche Nutzungsdauer ab. Beispiel: Ein Auto für 36.000 € vom März 2024 mit sechs Jahren Nutzungsdauer hat zum 01.01.2026 noch 50 Monate. Bei einem Restbuchwert von 25.000 € sind das 6.000 € im Jahr.
 
@@ -184,7 +213,7 @@ Solange nichts gebucht ist, lässt sich eine übernommene Anlage ändern und lö
 
 ## AfA buchen
 
-**AfA … buchen** bucht für alle Anlagen die Abschreibung des Jahres, dazu die Privatnutzung [gemieteter und geleaster Fahrzeuge](#gemietete-und-geleaste-fahrzeuge). Das geht ab dem 1. Dezember des Jahres, für Vorjahre jederzeit. Frühere Jahre müssen zuerst gebucht sein. Die Rückfrage nennt die Zahl der Anlagen und die Summe der AfA. Denselben Knopf hat der Fehler zur fehlenden AfA auf der [Jahreserklärung](jahreserklaerung.md). Gebucht wird je Anlage zum 31.12., bei einem Abgang zum Abgangsdatum:
+**AfA … buchen** bucht für alle Anlagen die Abschreibung des Jahres, dazu die Privatnutzung [gemieteter und geleaster Fahrzeuge](#gemietete-und-geleaste-fahrzeuge). Das geht ab dem letzten Monat des Wirtschaftsjahres, im Kalenderjahr also ab dem 1. Dezember, für Vorjahre jederzeit. Frühere Jahre müssen zuerst gebucht sein. Die Rückfrage nennt die Zahl der Anlagen, die Summe der AfA und, bei Abgängen im Jahr, deren Restbuchwert. Denselben Knopf hat der Fehler zur fehlenden AfA auf der [Jahreserklärung](jahreserklaerung.md) und im [Jahresabschluss](gmbh-abschluss.md#fehlende-afa-mit-dem-abschluss-buchen), der sie auch mitbuchen kann. Gebucht wird je Anlage zum 31.12., bei einem Abgang zum Abgangsdatum:
 
 ```
 4832 Abschreibungen auf Kfz   6.000,00   an  0320 Pkw   6.000,00
@@ -230,7 +259,7 @@ Im Einzelunternehmen und in der GbR; in GmbH und UG wäre es eine verdeckte Gewi
 | Feld | Bedeutung |
 |---|---|
 | Entnahmewert netto | Was der Gegenstand zum Zeitpunkt der Entnahme im Einkauf kosten würde ([§ 10 Abs. 4 Satz 1 Nr. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__10.html), UStAE 10.6 Abs. 1). Für die EÜR gilt der Teilwert ([§ 6 Abs. 1 Nr. 4 Satz 1 EStG](https://www.gesetze-im-internet.de/estg/__6.html)), bei gebrauchten beweglichen Gegenständen in der Regel derselbe Betrag. |
-| Beim Kauf Vorsteuer gezogen | Auch bei teilweisem Abzug. Vorbelegt aus dem Anschaffungsbeleg, bei übernommenen Anlagen aus. |
+| Beim Kauf Vorsteuer gezogen | Auch bei teilweisem Abzug. Vorbelegt aus dem Anschaffungsbeleg, bei [mehreren Anlagegütern](#mehrere-anlagegüter-auf-einer-rechnung) aus den Positionen der Anlage, bei übernommenen Anlagen aus. |
 
 Die **Umsatzsteuer** fällt im Monat der Entnahme an, bei Ist- und Soll-Versteuerung gleich ([§ 13 Abs. 1 Nr. 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html): Sie entsteht mit Ablauf des Voranmeldungszeitraums, in dem entnommen wird):
 
@@ -345,7 +374,7 @@ Die Listenpreismethode gilt auch für ein Fahrzeug, das du mietest oder least un
 | Feld | Bedeutung |
 |---|---|
 | Leasing ab | Erster Tag der Nutzung, auch bei Miete. Danach richtet sich der Vorschlag für den Satz: Bei Leasing zählt der Beginn, nicht die Erstzulassung (BMF-Schreiben vom 05.11.2021, BStBl I S. 2205, Rdnr. 21). |
-| Leasing bis | Leer, solange du es nutzt |
+| Leasing bis | Leer, solange du es nutzt; wie die anderen Tage bis zum 31.12.2100 |
 | In Haben ab | Leer, wenn Haben ab **Leasing ab** rechnen soll. Lief das Leasing schon vor deinem ersten Jahr in Haben oder hast du die Privatnutzung bisher selbst als [freie Buchung](buchhaltung.md#manuelle-und-freie-buchungen) gebucht: der Monatserste, ab dem Haben rechnet. Ohne das Feld verlangt Haben beim Buchen erst die Jahre davor, und von Hand Gebuchtes zählt doppelt. Der Satz bleibt nach **Leasing ab**. |
 | Bruttolistenpreis, Antrieb, Satz je Monat | Wie beim [Firmenwagen](#private-nutzung-von-firmenwagen). Bei Miete und Leasing nennt der Hinweis am Satz nur die Bedingung für Plug-in-Hybride. |
 | Umsatzsteuer auf die Privatnutzung | An, wenn du die Vorsteuer aus Raten und laufenden Kosten voll ziehst (UStAE 15.23 Abs. 7 Satz 4). Teilst du sie nach der Nutzung auf, fällt keine Umsatzsteuer an: dann aus (Satz 3). Als Kleinunternehmer gilt die Wahl für Monate mit [Regelbesteuerung](einrichtung.md#wechsel-zur-regelbesteuerung). |

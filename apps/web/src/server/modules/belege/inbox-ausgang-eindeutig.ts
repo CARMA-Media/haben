@@ -1,6 +1,7 @@
 import { UserError } from "../../errors.ts";
 import { adoptForeignInvoiceFile, eindeutigeFremdrechnung, UmsatzgrenzeError, type UmsatzStand } from "../rechnungen/index.ts";
-import { markOutgoingAdopted, outgoingFile } from "./inbox-ausgang.ts";
+import { outgoingFile } from "./inbox-ausgang.ts";
+import { rechnungUebernommen } from "./rechnung-uebernommen.ts";
 
 /*
  * „Alle eindeutigen übernehmen“ unter „Zu übernehmen“ (#2628): erst prüfen, welche wartenden Ausgangsrechnungen eindeutig sind
@@ -12,7 +13,7 @@ import { markOutgoingAdopted, outgoingFile } from "./inbox-ausgang.ts";
 
 /** Ergebnis je Eintrag: eindeutig mit dem, was die Rückfrage nennt, oder der Grund, warum die Datei ins Formular gehört */
 export type EindeutigGeprueft =
-  | { id: string; eindeutig: true; nummer: string; kunde: string; steuer: string; brutto: number }
+  | { id: string; eindeutig: true; nummer: string; kunde: string; steuer: string; kostenstellen: string[]; brutto: number }
   | { id: string; eindeutig: false; nummer: string | null; grund: string };
 
 /** Ergebnis je Eintrag nach dem Übernehmen */
@@ -50,7 +51,8 @@ export async function eindeutigePruefen(ids: readonly string[]): Promise<Eindeut
       ergebnis.push({ id, eindeutig: false, nummer: geprueft.nummer, grund });
     } else {
       nummern.add(geprueft.nummer);
-      ergebnis.push({ id, eindeutig: true, nummer: geprueft.nummer, kunde: geprueft.kunde, steuer: geprueft.steuer, brutto: geprueft.brutto });
+      const { nummer, kunde, steuer, kostenstellen, brutto } = geprueft;
+      ergebnis.push({ id, eindeutig: true, nummer, kunde, steuer, kostenstellen, brutto });
     }
   }
   return ergebnis;
@@ -69,9 +71,8 @@ export async function eindeutigeUebernehmen(actor: string, ids: readonly string[
       continue;
     }
     try {
-      const { id: invoiceId } = await adoptForeignInvoiceFile(actor, geprueft.angaben, geprueft.file, umsatzStand, (tx, rechnung) =>
-        markOutgoingAdopted(actor, id, rechnung, tx),
-      );
+      const danach = rechnungUebernommen(actor, { postfach: id, art: geprueft.angaben.art });
+      const { id: invoiceId } = await adoptForeignInvoiceFile(actor, geprueft.angaben, geprueft.file, umsatzStand, danach);
       ergebnis.push({ id, nummer: geprueft.nummer, invoiceId });
     } catch (error) {
       if (error instanceof UmsatzgrenzeError) {

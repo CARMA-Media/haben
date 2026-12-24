@@ -11,7 +11,8 @@ export const JAHR_LAEUFT_ID = "jahr-laeuft";
  */
 function taxReturns(data: Data) {
   if (data.kapg) return [data.ust, data.kapg.kst, data.kapg.gewst];
-  return data.gewinnermittlung === "bilanz" ? [data.ust] : [data.ust, data.euer];
+  // Mit eingeschalteten Betrieben ist die Anlage EÜR erst mit der Abgabe jedes Betriebs erledigt (#484)
+  return data.gewinnermittlung === "bilanz" ? [data.ust] : [data.ust, ...(data.euer.betriebe ?? [data.euer])];
 }
 
 /** Status der ganzen Seite neben dem Titel (DESIGN.md › Seitenkopf): einmal statt an jeder Erklärung */
@@ -25,9 +26,19 @@ export function TaxYearStatus({ data }: { data: Data }) {
       </span>
     );
   }
+  const gewst = data.gbrGewerbesteuer;
+  if (
+    gewst &&
+    (!gewst.gespeichert || gewst.steuer?.erklaerungsgruende.length) &&
+    !data.history.some((h) => h.form === "gewst" && (h.kind === "vermerk" || h.kind === "send") && h.ok)
+  )
+    return null;
   if (!taxReturns(data).every((taxReturn) => filingState(taxReturn).done)) return null;
-  // Ob Feststellungs- und Einkommensteuererklärung abgegeben sind, erfährt Haben nicht
-  const detail = data.gbr ? "ohne Feststellung" : data.est ? "ohne Einkommensteuer" : undefined;
+  // Ob Feststellungs- und Einkommensteuererklärung abgegeben sind, erfährt Haben nicht, im Einzelunternehmen auch nicht bei der
+  // Gewerbesteuer (#3638). Ohne geprüfte Angaben und bei mehreren Betrieben kann sie trotzdem nötig sein
+  const einzelGewst = data.einzelGewerbesteuer;
+  const gewstPflicht = einzelGewst && (!einzelGewst.gespeichert || !einzelGewst.steuer || einzelGewst.steuer.erklaerungsgruende.length > 0);
+  const detail = data.gbr ? "ohne Feststellung" : data.est ? (gewstPflicht ? "ohne Einkommen- und Gewerbesteuer" : "ohne Einkommensteuer") : undefined;
   return (
     <Status tone="ok" inline detail={detail}>
       Alle abgegeben

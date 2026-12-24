@@ -6,6 +6,7 @@ import {
   PERSONENKONTO_LABEL,
   type PersonenkontoRolle,
   personenkontoProblem,
+  skontoProblem,
   sortSkonto,
   type TaxTreatment,
   telefonText,
@@ -15,13 +16,17 @@ import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
+import { contactHasAnyTag, writeContactTags } from "../tags/index.ts";
 import { melden } from "../webhooks/index.ts";
 import { assertBankverbindungWaehlbar } from "./bankverbindungen.ts";
+import { assertMarkenprofilWaehlbar } from "./markenprofile.ts";
 import type { ContactInput } from "./contact-input.ts";
+import type { ContactReference } from "./contact-reference.ts";
 import { contactSearchFilter } from "./contact-search.ts";
 import { assertIban, assertPlz, assertUstId, ContactError } from "./contact-feldpruefung.ts";
 import { takeCustomerNumber } from "./customer-numbers.ts";
 import { customerNumberLocked } from "./kundennummer-sperre.ts";
+import { personenkontenVergeben } from "./personenkonten-vergabe.ts";
 import { assertLedgerAccountsFree } from "./reserved-ledger-accounts.ts";
 
 export { contactSchema, type ContactInput } from "./contact-input.ts";
@@ -35,13 +40,23 @@ export { ContactError } from "./contact-feldpruefung.ts";
 /** Gesamtzahl für die Kontaktliste, einschließlich archivierter Kontakte. */
 export const contactCount = () => db.$count(schema.contacts);
 
-/** Kontakte nach Name; mit role nur Kunden bzw. nur Lieferanten (wer beides ist, steht in beiden) */
-export async function listContacts(includeArchived = false, role?: ContactRole, query = ""): Promise<Contact[]> {
+/**
+ * Kontakte nach Name; mit role nur Kunden bzw. nur Lieferanten (wer beides ist, steht in beiden), mit tagIds nur Kontakte
+ * mit mindestens einem dieser Tags
+ */
+export async function listContacts(includeArchived = false, role?: ContactRole, query = "", tagIds: readonly string[] = []): Promise<Contact[]> {
   const roleFilter = role === "kunde" ? eq(schema.contacts.isCustomer, true) : role === "lieferant" ? eq(schema.contacts.isSupplier, true) : undefined;
   return db
     .select()
     .from(schema.contacts)
-    .where(and(includeArchived ? undefined : isNull(schema.contacts.archivedAt), roleFilter, query ? contactSearchFilter(query, true) : undefined))
+    .where(
+      and(
+        includeArchived ? undefined : isNull(schema.contacts.archivedAt),
+        roleFilter,
+        query ? contactSearchFilter(query, true) : undefined,
+        tagIds.length > 0 ? contactHasAnyTag(schema.contacts.id, tagIds) : undefined,
+      ),
+    )
     .orderBy(asc(schema.contacts.name));
 }
 
@@ -123,7 +138,7 @@ export async function getContact(id: string) {
 /** Eine Vorschrift nach § 4 hat am Kontakt nur „steuerfrei“, wie die Auswahl am Entwurf (kontaktSteuerVorgabe) */
 const mitVorschrift = (treatment: TaxTreatment | null) => treatment === "steuerfrei";
 
-function clean(input: ContactInput, bisher: KommunikationEintrag[] = []) {
+function clean({ tags: _tags, ...input }: ContactInput, bisher: KommunikationEintrag[] = []) {
   const isCustomer = input.isCustomer ?? true;
   const isSupplier = input.isSupplier ?? false;
   if (!isCustomer && !isSupplier) throw new ContactError("Ein Kontakt ist Kunde oder Lieferant oder beides.");
@@ -156,12 +171,32 @@ function clean(input: ContactInput, bisher: KommunikationEintrag[] = []) {
   };
 }
 
-export async function createContact(actor: string, input: ContactInput): Promise<Contact> {
+/**
+ * Hat der Kunde ein eigenes Zahlungsziel, darf keine seiner Skontostufen länger sein (#2585); die Meldung nennt die Stufe.
+ * Was die Eingabe auslässt, zählt mit dem gespeicherten Wert. Ohne eigenes Ziel lässt erst die Rechnung zu lange Stufen weg.
+ */
+function assertSkontoImZiel(input: Pick<ContactInput, "paymentTermDays" | "skonto">, current?: Pick<Contact, "paymentTermDays" | "skonto">) {
+  const ziel = input.paymentTermDays === undefined ? current?.paymentTermDays : input.paymentTermDays;
+  const skonto = input.skonto === undefined ? current?.skonto : input.skonto;
+  const problem = ziel == null || !skonto ? null : skontoProblem(skonto, ziel);
+  if (problem) throw new ContactError(problem, { felder: ["skonto"] });
+}
+
+/**
+ * Mit `reference` die Referenz eines Dienstes (#3500); dieselbe Referenz liefert createContactForReference, nicht diese
+ * Funktion. `personenkonten`: Rollen, für die Haben die nächste freie Nummer vergibt (#1439, personenkontenVergeben)
+ */
+export async function createContact(
+  actor: string,
+  input: ContactInput,
+  reference?: ContactReference,
+  personenkonten: readonly PersonenkontoRolle[] = [],
+): Promise<Contact> {
   assertPlz(input);
   assertIban(input);
   assertUstId(input);
   return withActor(actor, async (tx) => {
-    const contact = await insertContact(tx, input);
+    const contact = await insertContact(tx, input, { reference, personenkonten });
     await melden(tx, "kontakt.angelegt", contact.id);
     return contact;
   });
@@ -172,9 +207,21 @@ export async function createContact(actor: string, input: ContactInput): Promise
  * `id` und `vergeben: false` nur für die Übernahme aus einer anderen Instanz (#488): Ansprechpartner und Textbausteine
  * behalten ihren Kontakt, und ein Kunde ohne Nummer bleibt ohne, wie er dort war.
  */
-export async function insertContact(tx: Tx, input: ContactInput, { id, vergeben = true }: { id?: string; vergeben?: boolean } = {}): Promise<Contact> {
-  const values = clean(input);
+export async function insertContact(
+  tx: Tx,
+  input: ContactInput,
+  {
+    id,
+    vergeben = true,
+    reference,
+    personenkonten = [],
+  }: { id?: string; vergeben?: boolean; reference?: ContactReference; personenkonten?: readonly PersonenkontoRolle[] } = {},
+): Promise<Contact> {
+  assertSkontoImZiel(input);
+  const eingabe = clean(input);
+  const values = { ...eingabe, ...(await personenkontenVergeben(tx, null, personenkonten, eingabe)) };
   await assertBankverbindungWaehlbar(tx, values.bankverbindungId);
+  await assertMarkenprofilWaehlbar(tx, values.letterheadProfileId);
   // Ohne eigene Nummer vergibt Haben die nächste, wenn in den Einstellungen ein Format steht; nur an Kunden,
   // ein reiner Lieferant hat keine Kundennummer (#224)
   // Eine eigene Nummer geht immer über die Sperre der Firmenzeile, damit keine gleichzeitige Vergabe sie doppelt nimmt
@@ -183,9 +230,10 @@ export async function insertContact(tx: Tx, input: ContactInput, { id, vergeben 
   const [created] = await samePersonenkonto(tx, () =>
     tx
       .insert(schema.contacts)
-      .values({ ...values, kundennummer, ...(id ? { id } : {}) })
+      .values({ ...values, kundennummer, ...reference, ...(id ? { id } : {}) })
       .returning(),
   );
+  if (input.tags?.length) await writeContactTags(tx, created!.id, input.tags);
   return created!;
 }
 
@@ -210,8 +258,17 @@ async function samePersonenkonto<T>(tx: Tx, write: () => Promise<T>): Promise<T>
   }
 }
 
-/** Änderungen erhöhen per Trigger die Version; alte Stände bleiben in contact_versions. */
-export async function updateContact(actor: string, id: string, input: ContactInput): Promise<Contact> {
+/**
+ * Änderungen erhöhen per Trigger die Version; alte Stände bleiben in contact_versions. `reference` setzt oder ersetzt die
+ * Referenz eines Dienstes (#3500), null entfernt sie, ohne Angabe bleibt sie. `personenkonten` wie bei createContact.
+ */
+export async function updateContact(
+  actor: string,
+  id: string,
+  input: ContactInput,
+  reference?: ContactReference | null,
+  personenkonten: readonly PersonenkontoRolle[] = [],
+): Promise<Contact> {
   return withActor(actor, async (tx) => {
     const { contacts } = schema;
     const [current] = await tx
@@ -224,15 +281,21 @@ export async function updateContact(actor: string, id: string, input: ContactInp
         debitorNr: contacts.debitorNr,
         kreditorNr: contacts.kreditorNr,
         kommunikation: contacts.kommunikation,
+        paymentTermDays: contacts.paymentTermDays,
+        skonto: contacts.skonto,
       })
       .from(contacts)
-      .where(eq(contacts.id, id));
+      .where(eq(contacts.id, id))
+      .for("update");
     if (!current) throw new ContactError("Kontakt nicht gefunden.");
-    const values = clean(input, current.kommunikation);
+    const eingabe = clean(input, current.kommunikation);
+    const values = { ...eingabe, ...(await personenkontenVergeben(tx, id, personenkonten, eingabe)) };
     assertPlz(input, current);
     assertIban(input, current.iban);
     assertUstId(input, current.ustId);
+    assertSkontoImZiel(input, current);
     await assertBankverbindungWaehlbar(tx, values.bankverbindungId);
+    await assertMarkenprofilWaehlbar(tx, values.letterheadProfileId);
     if (current.kundennummer !== values.kundennummer && (await customerNumberLocked(tx, id))) {
       throw new ContactError(
         `Die Kundennummer ${current.kundennummer} ist gesperrt, weil festgeschriebene Belege im Nummernkreis dieses Kunden sie in der Nummer tragen.`,
@@ -252,11 +315,16 @@ export async function updateContact(actor: string, id: string, input: ContactInp
     const [updated] = await samePersonenkonto(tx, () =>
       tx
         .update(contacts)
-        .set({ ...values, vatTerritory })
+        .set({ ...values, vatTerritory, ...(reference === undefined ? {} : (reference ?? { externalSource: null, externalId: null })) })
         .where(eq(contacts.id, id))
         .returning(),
-    );
+    ).catch((error: unknown) => {
+      // Die API prüft vorher und nennt den Kontakt; hier nur, wenn ein anderer die Referenz gleichzeitig bekommen hat
+      if (isUniqueViolation(error, "contacts_external_ref")) throw new ContactError("Diese Referenz trägt schon ein anderer Kontakt.");
+      throw error;
+    });
     if (!updated) throw new ContactError("Kontakt nicht gefunden.");
+    if (input.tags !== undefined) await writeContactTags(tx, id, input.tags);
     await melden(tx, "kontakt.geaendert", id);
     return updated;
   });

@@ -1,14 +1,20 @@
 import type { z } from "zod";
 import type { TokenScope } from "../mcp/index.ts";
 import { articleQuerySchema, createArticleHandler, getArticleHandler, listArticlesHandler, updateArticleHandler } from "./articles.ts";
-import { BANK_IMPORT_DESCRIPTION, createBankImportHandler, listBankSourcesHandler } from "./bankimporte.ts";
+import { BANK_ROUTES } from "./bankimporte.ts";
 import { createContactHandler, getContactHandler, listContactsHandler, updateContactHandler } from "./contacts.ts";
 import { ASSET_ROUTES } from "./anlagen.ts";
+import { DOCUMENT_EDIT_ROUTES } from "./belege-bearbeiten.ts";
+import { DOCUMENT_FILE_ROUTES } from "./belege-datei.ts";
 import { UPLOAD_LIMIT, type Handler } from "./http.ts";
 import { createDocumentHandler, getDocumentHandler, listDocumentsHandler } from "./documents.ts";
 import { createInvoiceHandler, deleteInvoiceHandler, getInvoiceHandler, listInvoicesHandler, updateInvoiceHandler } from "./invoices.ts";
 import { INVOICE_ATTACHMENT_ROUTES } from "./invoice-attachments.ts";
 import { INVOICE_FINALIZE_ROUTES } from "./invoice-finalize.ts";
+import { INVOICE_DUNNING_ROUTES } from "./invoice-dunning.ts";
+import { MANDATE_ROUTES } from "./mandate.ts";
+import { NUMBERING_ROUTES } from "./nummernkreise.ts";
+import { TAG_ROUTES } from "./tags.ts";
 import { EXTERNAL_INVOICE_ROUTES } from "./fremdrechnungen.ts";
 import { ORDER_CONFIRMATION_ROUTES } from "./order-confirmations.ts";
 import { CONFIRMATION_INVOICE_ROUTES } from "./confirmation-invoice.ts";
@@ -22,13 +28,11 @@ import { QUOTE_INVOICE_ROUTES } from "./quote-invoice.ts";
 import { RECURRING_INVOICE_ROUTES } from "./recurring-invoices.ts";
 import { OVERVIEW_ROUTES } from "./uebersicht.ts";
 import { DOCUMENT_MEDIA_TYPES, documentQuerySchema } from "./belege-schemas.ts";
-import { contactQuerySchema, invoiceQuerySchema } from "./schemas.ts";
+import { contactQuerySchema } from "./contacts-schemas.ts";
+import { invoiceQuerySchema } from "./schemas.ts";
 
-/*
- * Alle Endpunkte von /api/v1 an einer Stelle: Pfad, Recht, Handler und was die OpenAPI-Beschreibung über sie sagt.
- * router.ts verteilt danach, openapi.ts beschreibt danach; beides kann nicht auseinanderlaufen.
- */
-
+// Dieselben Routen bestimmen Rechte und Handler in router.ts sowie die API-Beschreibung in openapi.ts.
+// Im Nur-Lese-Modus lässt der Router nur GET zu.
 export type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 /** Datei-Upload: Grenze des Bodys und was der Endpunkt annimmt; Router und OpenAPI-Beschreibung lesen dasselbe */
@@ -44,10 +48,14 @@ export interface ApiRoute {
   /** Pfad unter /api/v1 in der Schreibweise von OpenAPI, Parameter wie {id} oder {anhangId} (immer eine UUID) */
   path: string;
   scope: TokenScope;
+  /** Rechte, die für diesen Endpunkt statt scope genügen */
+  alternativeScopes?: readonly TokenScope[];
   summary: string;
   description?: string;
   tag:
     | "Kontakte"
+    | "Tags"
+    | "Lastschriftmandate"
     | "Rechnungen"
     | "Angebote"
     | "Auftragsbestätigungen"
@@ -64,12 +72,15 @@ export interface ApiRoute {
   requestBody?: string;
   /** Body als multipart/form-data statt JSON */
   multipart?: Multipart;
-  /** Status → Name in responseSchemas (null: ohne Inhalt oder eine Datei vom Typ mediaType) und Beschreibung */
-  responses: Record<number, { schema: string | null; mediaType?: string; description: string }>;
+  /** Status → Name in responseSchemas (null: ohne Inhalt oder eine Datei von einem Typ aus mediaType) und Beschreibung */
+  responses: Record<number, { schema: string | null; mediaType?: string | readonly string[]; description: string }>;
   /** Fehler, die nur dieser Endpunkt kennt: Status → Beschreibung */
   errors?: Record<number, string>;
   handler: Handler;
 }
+
+/** Rechte eines Endpunkts; eines davon genügt */
+export const routeScopes = (route: ApiRoute): TokenScope[] => [route.scope, ...(route.alternativeScopes ?? [])];
 
 export const API_ROUTES: ApiRoute[] = [
   {
@@ -78,7 +89,8 @@ export const API_ROUTES: ApiRoute[] = [
     scope: "kontakte:lesen",
     tag: "Kontakte",
     summary: "Kontakte auflisten",
-    description: "Ohne archivierte Kontakte, nach Name sortiert. Mit q z. B. nach der E-Mail-Adresse eines Käufers suchen.",
+    description:
+      "Ohne archivierte Kontakte, nach Name sortiert. Mit q z. B. nach der E-Mail-Adresse eines Käufers suchen, mit externalSource und externalId den Kontakt zu einer Kennung aus einem anderen System finden.",
     query: contactQuerySchema,
     responses: { 200: { schema: "ContactList", description: "Eine Seite Kontakte" } },
     handler: listContactsHandler,
@@ -89,8 +101,13 @@ export const API_ROUTES: ApiRoute[] = [
     scope: "kontakte:schreiben",
     tag: "Kontakte",
     summary: "Kontakt anlegen",
+    description:
+      "Mit externalSource und externalId idempotent: Gibt es die Referenz schon, kommt der vorhandene Kontakt unverändert mit 200 zurück, auch ein archivierter.",
     requestBody: "ContactCreate",
-    responses: { 201: { schema: "Contact", description: "Angelegt; Location zeigt auf den Kontakt" } },
+    responses: {
+      201: { schema: "Contact", description: "Angelegt; Location zeigt auf den Kontakt" },
+      200: { schema: "Contact", description: "Zu dieser externen Referenz gibt es schon einen Kontakt, er bleibt unverändert" },
+    },
     handler: createContactHandler,
   },
   {
@@ -109,18 +126,23 @@ export const API_ROUTES: ApiRoute[] = [
     tag: "Kontakte",
     summary: "Kontakt ändern",
     description:
-      "Nur die genannten Felder ändern sich. Jede Änderung legt eine neue Version an; Rechnungen behalten den Stand, mit dem sie geschrieben wurden.",
+      "Nur die genannten Felder ändern sich. Jede Änderung legt eine neue Version an; Rechnungen behalten den Stand, mit dem sie geschrieben wurden. " +
+      "externalSource und externalId setzen oder ersetzen die Referenz, beide null entfernen sie.",
     requestBody: "ContactPatch",
     responses: { 200: { schema: "Contact", description: "Der geänderte Kontakt" } },
+    errors: { 409: "Die Referenz trägt schon ein anderer Kontakt; existingId nennt ihn" },
     handler: updateContactHandler,
   },
+  ...TAG_ROUTES,
+  ...MANDATE_ROUTES,
   {
     method: "GET",
     path: "/rechnungen",
     scope: "rechnungen:lesen",
     tag: "Rechnungen",
     summary: "Rechnungen auflisten",
-    description: "Entwürfe zuerst, dann nach Nummer absteigend. Mit externalSource und externalId die Rechnung zu einer Bestellung finden.",
+    description:
+      "Entwürfe zuerst, dann nach Nummer absteigend. Mit externalSource und externalId die Rechnung zu einer Bestellung finden, nach einem Storno die jüngste.",
     query: invoiceQuerySchema,
     responses: { 200: { schema: "InvoiceList", description: "Eine Seite Rechnungen" } },
     handler: listInvoicesHandler,
@@ -133,17 +155,19 @@ export const API_ROUTES: ApiRoute[] = [
     summary: "Rechnungsentwurf anlegen",
     description:
       "Legt einen Entwurf an; festgeschrieben wird in Haben. Nicht angegebene Felder nehmen die Vorgaben aus den Firmendaten, Format und Sprache die des Kontakts. " +
-      "Mit externalSource und externalId idempotent: Gibt es die Referenz schon, kommt die vorhandene Rechnung unverändert mit 200 zurück.",
+      "Mit externalSource und externalId idempotent: Gibt es die Referenz schon, kommt die vorhandene Rechnung unverändert mit 200 zurück; ist sie storniert, entsteht eine neue mit derselben Referenz.",
     requestBody: "InvoiceDraftCreate",
     responses: {
       201: { schema: "Invoice", description: "Entwurf angelegt; Location zeigt auf ihn" },
-      200: { schema: "Invoice", description: "Zu dieser externen Referenz gibt es schon eine Rechnung, sie bleibt unverändert" },
+      200: { schema: "Invoice", description: "Zu dieser externen Referenz gibt es schon eine nicht stornierte Rechnung, sie bleibt unverändert" },
     },
     handler: createInvoiceHandler,
   },
+  ...NUMBERING_ROUTES,
   ...RECURRING_INVOICE_ROUTES,
   ...QUOTE_INVOICE_ROUTES,
   ...INVOICE_FINALIZE_ROUTES,
+  ...INVOICE_DUNNING_ROUTES,
   ...EXTERNAL_INVOICE_ROUTES,
   ...INVOICE_ATTACHMENT_ROUTES,
   ...INVOICE_PDF_ROUTES,
@@ -284,7 +308,10 @@ export const API_ROUTES: ApiRoute[] = [
       201: { schema: "Document", description: "Beleg angelegt; Location zeigt auf ihn" },
       200: { schema: "Document", description: "Diese Referenz oder ohne Referenz diese Datei gibt es schon; der Beleg bleibt unverändert" },
     },
-    errors: { 409: "Dieselbe Datei liegt mit einer anderen oder ohne Referenz schon vor; existingId nennt den Beleg" },
+    errors: {
+      409: "Dieselbe Datei liegt mit einer anderen oder ohne Referenz schon vor; existingId nennt den Beleg",
+      422: "Die Kostenstelle in kost1 oder kost2 gibt es nicht, oder sie ist archiviert; es wird nichts angelegt",
+    },
     handler: createDocumentHandler,
   },
   {
@@ -293,10 +320,12 @@ export const API_ROUTES: ApiRoute[] = [
     scope: "belege:lesen",
     tag: "Belege",
     summary: "Beleg lesen",
-    description: "Stand der Prüfung: Status, ob gebucht, was vor dem Buchen noch fehlt, und der Link zur Seite in Haben.",
+    description: "Stand der Prüfung: Status, ob gebucht, was vor dem Buchen noch fehlt, die version zum Ändern und Buchen und der Link zur Seite in Haben.",
     responses: { 200: { schema: "Document", description: "Der Beleg" } },
     handler: getDocumentHandler,
   },
+  ...DOCUMENT_FILE_ROUTES,
+  ...DOCUMENT_EDIT_ROUTES,
   ...ASSET_ROUTES,
   {
     method: "GET",
@@ -343,36 +372,7 @@ export const API_ROUTES: ApiRoute[] = [
     handler: updateArticleHandler,
   },
   ...SERVICE_ENTRY_ROUTES,
-  {
-    method: "GET",
-    path: "/bankquellen",
-    scope: "bank:importieren",
-    tag: "Bank",
-    summary: "Freigegebene Quellen auflisten",
-    description: "Die am Konto freigegebenen externen Quellen mit Stichtag, Abrufstand und offenen Konflikten; daraus plant ein Dienst sein nächstes Fenster.",
-    responses: { 200: { schema: "BankSourceList", description: "Alle freigegebenen Quellen" } },
-    handler: listBankSourcesHandler,
-  },
-  {
-    method: "POST",
-    path: "/bankimporte",
-    scope: "bank:importieren",
-    tag: "Bank",
-    summary: "Bankumsätze liefern",
-    description: BANK_IMPORT_DESCRIPTION,
-    requestBody: "BankImport",
-    responses: {
-      201: { schema: "BankImportResult", description: "Angenommen; Umsätze angelegt" },
-      200: { schema: "BankImportResult", description: "Dieselbe Lieferung kam schon; nichts neu angelegt" },
-    },
-    errors: {
-      404: "Die Quelle (provider, externalAccountId) ist in Haben nicht freigegeben",
-      409: "Konflikt: eine schon übernommene Bewegung kommt mit anderem Betrag, Tag oder anderer Art, die Quelle hat noch einen offenen Konflikt, oder derselbe idempotencyKey kam mit anderem Inhalt. Klären in Haben unter Bank.",
-      413: "Mehr als 1.000 Bewegungen in einer Lieferung",
-      422: "Verstoß gegen den Importvertrag (Version, Feld, Fenster, Kontoart); eine Bewegung in anderer Währung oder vor dem Stichtag nimmt Haben nicht an und nennt sie in warnings",
-    },
-    handler: createBankImportHandler,
-  },
+  ...BANK_ROUTES,
   ...OVERVIEW_ROUTES,
   ...WEBHOOK_ROUTES,
 ];

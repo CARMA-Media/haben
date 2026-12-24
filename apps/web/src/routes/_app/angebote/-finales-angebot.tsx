@@ -3,16 +3,18 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { Icon } from "../../../components/Icon.tsx";
+import { AttachmentNames } from "../../../components/AttachmentNames.tsx";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
 import { QuoteChoices } from "../../../components/QuoteChoices.tsx";
 import { QuotePlan } from "../../../components/QuotePlan.tsx";
 import { QuoteStatus } from "../../../components/QuoteStatus.tsx";
+import { QuoteHead } from "./-angebot-kopf.tsx";
 import { SendMailForm } from "../../../components/SendMail.tsx";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../lib/use-action.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
-import { copyQuoteFn, decideQuote, type getQuoteDetail, invoiceFromQuote } from "../../../server/functions/quotes.ts";
+import { copyQuoteFn, decideQuote, type getQuoteDetail, invoiceFromQuote, reviseQuoteFn } from "../../../server/functions/quotes.ts";
 import { PdfVorschau } from "../../../components/PdfVorschau.tsx";
 import { OutcomeStatus } from "../../../components/Status.tsx";
 import { BillingCard } from "./-rechnungen-zum-angebot.tsx";
@@ -32,6 +34,7 @@ export function FinalQuote({ data }: { data: Detail }) {
   const decide = useServerFn(decideQuote);
   const toInvoice = useServerFn(invoiceFromQuote);
   const copy = useServerFn(copyQuoteFn);
+  const revise = useServerFn(reviseQuoteFn);
   const { busy, notice, run } = useAction();
   const schreiben = useBereichAktiv("rechnungserstellung");
   const lieferscheine = useBereichAktiv("/lieferscheine");
@@ -61,9 +64,9 @@ export function FinalQuote({ data }: { data: Detail }) {
       await navigate({ to: "/rechnungen/$id", params: { id: created.id } });
     });
 
-  const onCopy = () =>
+  const onCopy = (revision: boolean) =>
     run(async () => {
-      const created = await copy({ data: quote.id });
+      const created = await (revision ? revise : copy)({ data: quote.id });
       await navigate({ to: "/angebote/$id", params: { id: created.id } });
     });
 
@@ -102,7 +105,7 @@ export function FinalQuote({ data }: { data: Detail }) {
               plan={data.plan}
               currency={quote.currency}
               taxed={TAX_TREATMENTS[quote.taxTreatment].showsVat}
-              canBill={schreiben && quote.decision !== "abgelehnt" && !invoice}
+              canBill={schreiben && quote.decision !== "abgelehnt" && !invoice && !quote.replacedBy}
               busy={busy}
               onAbschlag={(row) => void onPlanRow(row)}
               onSchluss={() => void onInvoice("schluss")}
@@ -188,18 +191,14 @@ function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mai
       {mails.length > 0 ? (
         mails.map((m) => (
           <div key={m.id} className="history-row">
-            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+            <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
               An {m.recipient}
               <span className="small muted" style={{ display: "block" }}>
                 {formatDateTime(m.createdAt)}
                 {!m.ok && ` · ${m.error}`}
               </span>
-              {m.attachments.length > 0 && (
-                <span className="small muted" style={{ display: "block" }}>
-                  Anhang: {m.attachments.join(", ")}
-                </span>
-              )}
-            </span>
+              <AttachmentNames names={m.attachments} />
+            </div>
             <OutcomeStatus ok={m.ok}>{m.ok ? "Gesendet" : "Fehlgeschlagen"}</OutcomeStatus>
           </div>
         ))
@@ -213,7 +212,12 @@ function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mai
           {mailNotice}
         </div>
       )}
-      {mailing ? (
+      {quote.replacedBy ? (
+        // Nur die jüngste Fassung geht hinaus (#1570); der Server sperrt den Versand ebenso
+        <p className="small muted" style={{ margin: 0 }}>
+          {`Ersetzt durch ${quote.replacedBy}; gesendet wird die jüngste Revision.`}
+        </p>
+      ) : mailing ? (
         <SendMailForm
           kind="angebot"
           id={quote.id}
@@ -238,33 +242,6 @@ function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mai
         </div>
       )}
     </section>
-  );
-}
-
-/** Kopf der Seite: Überschrift mit Status, PDF-Download und Kopieren */
-function QuoteHead({ data, busy, onCopy }: { data: Detail; busy: boolean; onCopy: () => void }) {
-  const { quote, invoice, listStatus } = data;
-  return (
-    <div className="page-head">
-      <div>
-        <div className="eyebrow">
-          <Link to="/angebote">Angebote</Link> › Angebot
-        </div>
-        {/* Status neben der Überschrift wie bei der Rechnung: bleibt mit dem stehenden Kopf sichtbar */}
-        <div className="title-with-status">
-          <h1>Angebot {quote.number}</h1>
-          <QuoteStatus quote={{ listStatus, validUntil: quote.validUntil, invoiceNumber: invoice?.number ?? null }} />
-        </div>
-      </div>
-      <div className="actions">
-        <a className="btn" href={`/api/angebot/${quote.id}?download`}>
-          PDF herunterladen
-        </a>
-        <button type="button" className="btn" onClick={() => void onCopy()} disabled={busy}>
-          Kopieren
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -293,7 +270,11 @@ function AnswerCard({
       <h2 id="answer-heading">
         Antwort des Kunden <QuoteStatus inline quote={{ listStatus, validUntil: quote.validUntil }} />
       </h2>
-      {invoice ? (
+      {quote.replacedBy ? (
+        <p className="small muted" style={{ margin: 0 }}>
+          {`Ersetzt durch ${quote.replacedBy}. Antwort und Rechnung gehören zur jüngsten Revision.`}
+        </p>
+      ) : invoice ? (
         <p style={{ margin: 0 }}>
           Abgerechnet mit{" "}
           <RechnungLink id={invoice.id} entwurf={!invoice.number}>

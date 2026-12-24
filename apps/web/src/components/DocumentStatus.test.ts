@@ -21,6 +21,12 @@ describe("DocumentStatus bei Vorlagegrundlagen (#3298)", () => {
     expect(markup).not.toContain("In Vorlage übernommen");
   });
 
+  it("nennt bei einer übernommenen Datei, als was sie übernommen ist (#2584, #3543)", () => {
+    const abgelegtAm = "2026-12-16T10:00:00.000Z";
+    expect(html({ abgelegtAm, abgelegtGrund: "gutschrift" })).toContain(">als Gutschrift<");
+    expect(html({ abgelegtAm, abgelegtGrund: "ausgangsrechnung" })).toContain(">als Ausgangsrechnung<");
+  });
+
   it("lässt Gebuchtes und den übrigen Alltag unberührt", () => {
     const gebucht = html({ status: "gebucht", inVorlage: true });
     expect(gebucht).toContain("Gebucht");
@@ -40,5 +46,14 @@ describe("DocumentStatus bei Termin-Belegen aus einem Dauerbeleg (#3399)", () =>
     const markup = html({ uploadedAt: "2026-12-17T10:00:00.000Z" });
     expect(markup).toContain("hochgeladen 17.12.");
     expect(markup).not.toContain("angelegt");
+  });
+});
+
+describe("DocumentStatus ohne Auslesung (#3219)", () => {
+  it("nennt „nicht ausgelesen“, ohne den Beleg fehlgeschlagen zu nennen", () => {
+    const markup = html({ extractionStatus: "fehler" });
+    expect(markup).toContain("Prüfen");
+    expect(markup).toContain("nicht ausgelesen");
+    expect(markup).not.toContain("fehlgeschlagen");
   });
 });

@@ -1,11 +1,19 @@
 // Umsatzliste eines oder mehrerer Konten mit Filter, Suche und Sortierung
 
 import { ganzOffen, gebuehrReferenzen, zahlungsReferenz } from "@haben/core";
-import { and, asc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
-import { bankDuplicateConfirmedSql, bankDuplicatePendingSql, bankNeutralizedSql, bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
+import {
+  bankDuplicateConfirmedSql,
+  bankDuplicatePendingSql,
+  bankDuplicateProposalEligibleSql,
+  bankNeutralizedSql,
+  bankOpenAmountSql as openAmountSql,
+  bankOhneAuszugSql,
+} from "../../db/bank-open.ts";
 import { STANDARD_SORTIERUNG, umsatzReihenfolge, type UmsatzSortierung } from "./umsatzliste.ts";
 import { bankTransactionMatch } from "./search.ts";
+import { automatischZugeordnetSql } from "./auto-zuordnung-kennzeichen.ts";
 import { nichtPrivat, privat } from "./privat-kennzeichnung.ts";
 
 type TransactionFilter = "offen" | "zugeordnet" | "alle";
@@ -20,6 +28,8 @@ export type UmsatzSucheFelder = {
   bis?: string | undefined;
   richtung?: "zugang" | "abgang" | undefined;
   dublette?: boolean | undefined;
+  /** Nur Umsätze, die auf keinem nicht stornierten Kontoauszug stehen (#2546) */
+  ohneAuszug?: boolean | undefined;
 };
 
 export const UMSATZ_LISTENLIMIT = 500;
@@ -41,7 +51,7 @@ export async function countOpenTransactions(accountId: string): Promise<number> 
 
 /** Filter und Suche der Umsatzliste; mehrere Konten in „Alle Konten“ der Bankseite, wohin „Alle anzeigen“ der Schnellsuche führt (#617) */
 function bedingungen(accountIds: string | readonly string[], filter: TransactionFilter, suche: UmsatzSuche) {
-  const { text: search, von, bis, richtung, dublette }: UmsatzSucheFelder = typeof suche === "string" ? { text: suche } : suche;
+  const { text: search, von, bis, richtung, dublette, ohneAuszug }: UmsatzSucheFelder = typeof suche === "string" ? { text: suche } : suche;
   const conditions = [inArray(schema.bankTransactions.bankAccountId, typeof accountIds === "string" ? [accountIds] : [...accountIds])];
   if (filter === "offen") conditions.push(...offen());
   if (filter === "zugeordnet") conditions.push(sql`${openAmountSql} = 0`);
@@ -50,6 +60,7 @@ function bedingungen(accountIds: string | readonly string[], filter: Transaction
   if (richtung === "zugang") conditions.push(sql`${schema.bankTransactions.amount} > 0`);
   if (richtung === "abgang") conditions.push(sql`${schema.bankTransactions.amount} < 0`);
   if (dublette) conditions.push(bankDuplicatePendingSql);
+  if (ohneAuszug) conditions.push(bankOhneAuszugSql);
   if (search.trim()) {
     // Wie die Schnellsuche, dazu der Betrag als Text („19.9“ findet 19,90 €)
     conditions.push(
@@ -93,6 +104,7 @@ const spalten = () => ({
   bankAccountId: schema.bankTransactions.bankAccountId,
   bookingDate: schema.bankTransactions.bookingDate,
   amount: schema.bankTransactions.amount,
+  currency: schema.bankTransactions.currency,
   counterpartyName: schema.bankTransactions.counterpartyName,
   counterpartyIban: schema.bankTransactions.counterpartyIban,
   purpose: schema.bankTransactions.purpose,
@@ -103,6 +115,12 @@ const spalten = () => ({
   neutralized: bankNeutralizedSql.mapWith(Boolean),
   // Kennzeichen „von Hand“ in der Liste (#1867)
   vonHand: sql<boolean>`exists (select 1 from ${schema.bankManualEntries} m where m.transaction_id = ${schema.bankTransactions}.id)`.mapWith(Boolean),
+  /** Trägt eine nicht aufgehobene Zuordnung der Automatik (auto-zuordnung-kennzeichen.ts): „automatisch“ unter dem Status */
+  automatisch: sql<boolean>`exists (
+    select 1 from ${schema.allocations} a
+     where a.transaction_id = ${schema.bankTransactions}.id and a.reverses_id is null
+       and not exists (select 1 from ${schema.allocations} r where r.reverses_id = a.id)
+       and ${automatischZugeordnetSql(sql`a.id`)})`.mapWith(Boolean),
 });
 
 /** Höchstens 500 Umsätze, sortiert vor der Grenze (umsatzliste.ts); ohne Sortierung der neueste oben */
@@ -127,6 +145,33 @@ export async function listTransactions(
     .orderBy(...order)
     .limit(UMSATZ_LISTENLIMIT)
     .offset(offset ?? 0);
+}
+
+/**
+ * Alle offenen Umsätze der nicht ausgeschlossenen Konten mit einem dieser offenen Beträge, ohne Grenze und ohne die, für
+ * die es keine Vorschläge gibt (Dublettenverdacht, als privat gekennzeichnet): Sie teilen sich die Posten über diesen Betrag (#3739)
+ */
+export async function offeneMitBetrag(betraege: readonly number[]) {
+  if (betraege.length === 0) return [];
+  return db
+    .select(spalten())
+    .from(schema.bankTransactions)
+    .where(
+      and(
+        inArray(
+          schema.bankTransactions.bankAccountId,
+          db.select({ id: schema.bankAccounts.id }).from(schema.bankAccounts).where(isNull(schema.bankAccounts.excludedAt)),
+        ),
+        // Der offene Betrag weicht nur mit einer Zuordnung vom Umsatz ab; das spart die teurere Rechnung für alle übrigen
+        or(
+          inArray(schema.bankTransactions.amount, [...betraege]),
+          sql`exists (select 1 from ${schema.allocations} a where a.transaction_id = ${schema.bankTransactions}.id)`,
+        ),
+        inArray(openAmountSql, [...betraege]),
+        nichtPrivat(),
+        bankDuplicateProposalEligibleSql,
+      ),
+    );
 }
 
 /**

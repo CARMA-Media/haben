@@ -69,19 +69,26 @@ test("Einrichtung als GmbH mit SKR04", async () => {
   await expect(firma.getByLabel(/^Steuernummer/)).toHaveAccessibleDescription("Nötig für ELSTER. Wie auf dem Bescheid oder 13-stellig wie in ELSTER");
   await expect(firma.getByLabel("Name", { exact: true })).not.toHaveAttribute("aria-invalid");
   // Ein Hinweis nennt, was ELSTER fehlt; jeder Feldname springt ins Feld, bei der Anschrift ins erste leere
+  const anschrift = firma.getByRole("region", { name: "Anschrift", exact: true });
   const luecken = firma.locator(".banner", { hasText: "Für ELSTER fehlen noch" });
   await expect(luecken).toContainText("Firmenname, Anschrift, Bundesland");
   await luecken.getByRole("button", { name: "Steuernummer" }).click();
   await expect(firma.getByLabel(/^Steuernummer/)).toBeFocused();
   await luecken.getByRole("button", { name: "Anschrift" }).click();
-  await expect(firma.getByRole("region", { name: "Anschrift", exact: true }).getByLabel("Straße und Hausnummer")).toBeFocused();
+  await expect(anschrift.getByLabel("Straße und Hausnummer")).toBeFocused();
   await firma.getByLabel("Name", { exact: true }).fill("Nordlicht Software GmbH");
   await expect(firma.getByLabel("Name", { exact: true })).toHaveAccessibleDescription("");
   await firma.getByLabel("E-Mail", { exact: true }).fill("rechnung@nordlicht.example");
-  await firma.getByRole("region", { name: "Anschrift", exact: true }).getByLabel("Straße und Hausnummer").fill("Hafenallee 3");
-  await firma.getByRole("region", { name: "Anschrift", exact: true }).getByLabel("PLZ").fill("28217");
-  await firma.getByRole("region", { name: "Anschrift", exact: true }).getByLabel("Ort").fill("Bremen");
-  await firma.getByLabel("Bundesland").selectOption("HB");
+  await anschrift.getByLabel("Straße und Hausnummer").fill("Hafenallee 3");
+  await anschrift.getByLabel("PLZ").fill("28217");
+  await anschrift.getByLabel("Ort").fill("Bremen");
+  // Die erste Wahl mit einer Taste, nicht mit selectOption: Nur bei einer echten Eingabe zeichnet Redact zwischen input
+  // und change neu, und dabei darf die Wahl nicht verloren gehen (#3857)
+  const bundesland = firma.getByLabel("Bundesland");
+  await bundesland.press("T");
+  await expect(bundesland).toHaveValue("TH");
+  await expect(bundesland).toHaveAccessibleDescription("");
+  await bundesland.selectOption("HB");
   // Bremen druckt Leerzeichen statt Schrägstrichen; Finanzamt und Bundesland kommen aus der Nummer
   await firma.getByLabel(/^Steuernummer/).fill("60/145/12347");
   await expect(firma.getByLabel(/^Steuernummer/)).toHaveValue("60 145 12347");
@@ -582,7 +589,7 @@ test("Archiv: Abschluss eines alten Jahres aus dem DATEV-Stapel", async () => {
   ].join("\r\n");
 
   await go("/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Exporte ablegen");
   await page.getByLabel("Dateien für das Archiv").setInputFiles({ name: `EXTF_Buchungsstapel_${year}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("button", { name: "Ins Archiv legen" }).click();
@@ -636,7 +643,7 @@ test("Archiv: ein Jahr aus der Kanzlei in einem Upload, auch wenn sich die Stape
   };
 
   await go("/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Exporte ablegen");
   await hochladen(februar, januar, lohn);
   await expect(page.getByText("DTVF_SV_02.csv: archiviert, 2 Buchungen übernommen.")).toBeVisible();
@@ -668,7 +675,7 @@ test("Eröffnung aus der Schlussbilanz des DATEV-Stapels: prüfen, bestätigen, 
     `1190,00;"S";"EUR";;;;10000;4400;"";1503;"RE-7";"";;"Rechnung RE-7"`,
   ].join("\r\n");
   await go("/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Exporte ablegen");
   await page.getByLabel("Dateien für das Archiv").setInputFiles({ name: `EXTF_Buchungsstapel_${schluss}.csv`, mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("button", { name: "Ins Archiv legen" }).click();

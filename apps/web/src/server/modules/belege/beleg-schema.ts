@@ -6,17 +6,27 @@ import {
   parseExchangeRate,
   SELF_ASSESSED_TAX_KEYS,
   VOLLER_ABZUG,
+  MAX_BELEG_POSITIONEN,
   inBasisPoints,
   inCents,
   teilleistungenProblem,
 } from "@haben/core";
 import { z } from "zod";
+import { today } from "../../today.ts";
 import { MAX_POSITIONEN, positionInputSchema } from "./splits.ts";
 
 const isoDate = z.iso.date();
 const cents = inCents(z.number().int().min(-100_000_000_00).max(100_000_000_00));
 
 const ENTFALLEN = { error: "Kategorie, eigenes Konto, Kostenstellen und Privatanteil stehen in den Positionen. Lade die Seite neu und speichere noch einmal." };
+
+/** Angaben zu einer Anlage, die beim Buchen entsteht */
+const documentAssetSchema = z.object({
+  name: z.string().trim().min(1, "Bezeichnung der Anlage fehlt").max(200),
+  kind: z.enum(ASSET_KIND_KEYS),
+  method: z.enum(ASSET_METHOD_KEYS),
+  usefulLifeMonths: z.number().int().min(1).max(600).nullable(),
+});
 
 const documentFields = z.object({
   supplierName: z.string().trim().max(200),
@@ -41,6 +51,13 @@ const documentFields = z.object({
   privateShare: z.literal(0, ENTFALLEN).optional(),
   splits: z.array(z.unknown()).max(0, ENTFALLEN).optional(),
   payment: z.enum(["bank", "privat", "kasse"]),
+  /**
+   * „Bezahlt am“ bei „Privat bezahlt (Privateinlage)“ (#3625): der Tag des Abflusses (§ 11 Abs. 2 Satz 1 EStG), nicht
+   * vor dem Belegdatum und nicht in der Zukunft; null = Belegdatum wie bisher. Die Vorsteuer zählt im Monat des
+   * Belegdatums, soweit die Leistung bis dahin ausgeführt ist, sonst im Monat der Zahlung, wenn sie vor der Ausführung
+   * liegt.
+   */
+  paidAt: isoDate.nullable().default(null),
   note: z.string().max(2000),
   /** § 15 Abs. 4 UStG: wirtschaftlich zugeordneter Anteil in Basispunkten; null erbt die Firmendaten. */
   vorsteuerAnteil: inBasisPoints(z.number().int().min(0).max(VOLLER_ABZUG)).nullable().default(null),
@@ -62,13 +79,11 @@ const documentFields = z.object({
   /** § 13b oder innergemeinschaftlicher Erwerb: Steuer schuldest du selbst; die Beträge tragen die selbst berechnete Steuer */
   reverseCharge: z.enum(SELF_ASSESSED_TAX_KEYS).nullable().default(null),
   /** Nur bei Kategorie „anlage“ */
-  asset: z
-    .object({
-      name: z.string().trim().min(1, "Bezeichnung der Anlage fehlt").max(200),
-      kind: z.enum(ASSET_KIND_KEYS),
-      method: z.enum(ASSET_METHOD_KEYS),
-      usefulLifeMonths: z.number().int().min(1).max(600).nullable(),
-    })
+  asset: documentAssetSchema.nullable().default(null),
+  /** Weitere Anlagen desselben Belegs (#1469); die Positionen nennen ihre mit `assetNumber` */
+  furtherAssets: z
+    .array(documentAssetSchema)
+    .max(MAX_BELEG_POSITIONEN - 1)
     .nullable()
     .default(null),
   /** Währung des Belegs; bei Fremdwährung tragen die Zeilen die Originalbeträge, Euro rechnet Haben mit dem Kurs aus */
@@ -145,6 +160,20 @@ export const documentInputSchema = documentFields
     message: "Leistungszeitraum endet vor seinem Beginn",
     path: ["serviceTo"],
   })
+  // „Bezahlt am“ (#3625): nur bei privat bezahlt und nicht vor dem Belegdatum; leer heißt Belegdatum
+  .refine((d) => d.paidAt === null || d.payment === "privat", {
+    message: "„Bezahlt am“ gibt es nur bei „Privat bezahlt (Privateinlage)“",
+    path: ["paidAt"],
+  })
+  .refine((d) => d.paidAt === null || (d.documentDate !== null && d.paidAt >= d.documentDate), {
+    message: "„Bezahlt am“ darf nicht vor dem Belegdatum liegen",
+    path: ["paidAt"],
+  })
+  // Ein Tag in der Zukunft bucht die Zahlung sofort in ein künftiges Jahr und sperrt dort den Jahreswechsel (#3625)
+  .refine((d) => d.paidAt === null || d.paidAt <= today(), {
+    message: "„Bezahlt am“ darf nicht in der Zukunft liegen",
+    path: ["paidAt"],
+  })
   // Das Formular schickt das Häkchen nur, wo es gilt; ein gesetztes an einem Beleg, an dem es nichts ändern könnte, wäre ein Fehler
   .superRefine((d, ctx) => {
     const problem = d.teilleistungen13b ? teilleistungenProblem({ reverseCharge: d.reverseCharge, von: d.serviceFrom, bis: d.serviceTo }) : null;
@@ -153,3 +182,11 @@ export const documentInputSchema = documentFields
   .transform(({ category: _c, ownAccountId: _o, kost1Id: _k1, kost2Id: _k2, privateShare: _p, splits: _s, ...beleg }) => beleg);
 
 export type DocumentInput = z.input<typeof documentInputSchema>;
+
+/**
+ * „Bezahlt am“ bleibt beim Neuauslesen eines Belegs nur, wo es gilt: privat bezahlt und nicht vor dem (neuen) Belegdatum;
+ * sonst fällt es auf das Belegdatum zurück, wie ohne Angabe (#3625)
+ */
+export function gueltigesBezahltAm(payment: "bank" | "privat" | "kasse", paidAt: string | null, documentDate: string | null): string | null {
+  return payment === "privat" && paidAt !== null && documentDate !== null && paidAt >= documentDate ? paidAt : null;
+}

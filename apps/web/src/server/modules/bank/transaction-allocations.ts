@@ -3,6 +3,8 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import { formatDate } from "../../../lib/format.ts";
 import { db, schema } from "../../db/index.ts";
 import { allocationFiles } from "./allocation-files.ts";
+import { allocationNotes } from "./allocation-notes.ts";
+import { automatischZugeordnetSql } from "./auto-zuordnung-kennzeichen.ts";
 import { buchungenZu } from "../buchhaltung/index.ts";
 import { gbrPartnerDerBuchung, loadCompany } from "../stammdaten/index.ts";
 import { ustvaLabels } from "../umsatzsteuer/index.ts";
@@ -53,6 +55,8 @@ function allocationRowsForTransaction(id: string) {
       ownAccountNumber: schema.ownAccounts.account,
       ownAccountName: schema.ownAccounts.name,
       ownAccountParent: schema.ownAccounts.parentCategory,
+      /** Von der Automatik gebucht (auto-zuordnung-kennzeichen.ts) */
+      automatisch: automatischZugeordnetSql(sql`${schema.allocations.id}`).mapWith(Boolean),
     })
     .from(schema.allocations)
     .leftJoin(schema.invoices, eq(schema.invoices.id, schema.allocations.invoiceId))
@@ -75,6 +79,7 @@ export async function transactionAllocations(id: string) {
   const allocationRows = await allocationRowsForTransaction(id);
   const { kontenrahmen } = await loadCompany();
   const files = await allocationFiles(allocationRows.filter((a) => a.category === "steuerfrei" && !a.reversesId).map((a) => a.id));
+  const notes = await allocationNotes(allocationRows.map((a) => a.id));
   const reversed = new Set(allocationRows.filter((a) => a.reversesId).map((a) => a.reversesId));
   const vatLabels = await ustvaLabels(allocationRows.flatMap((a) => (a.vatReturnId ? [a.vatReturnId] : [])));
   // Buchung jeder Zuordnung und die Gegenbuchung ihrer Aufhebung: der Weg vom Umsatz ins Journal (#1855)
@@ -87,6 +92,7 @@ export async function transactionAllocations(id: string) {
     .map(({ taxExemption, serviceDate, ...a }) => ({
       ...a,
       reversed: reversed.has(a.id),
+      note: notes.get(a.id) ?? null,
       files: files.filter((f) => f.allocationId === a.id),
       buchungen: [a, ...allocationRows.filter((r) => r.reversesId === a.id)].flatMap((r) => buchungen.get(r.id) ?? []),
       vatReturnLabel: a.vatReturnId ? (vatLabels.get(a.vatReturnId) ?? null) : null,

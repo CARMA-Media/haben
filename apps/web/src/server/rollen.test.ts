@@ -29,7 +29,6 @@ const STEUERBERATUNG_LIEST = [
   "belegseiten.ts:getBelegSeitentext",
   "belegseiten.ts:sucheImBeleg",
   "eigene-konten.ts:getOwnAccounts",
-  "export.ts:getExportYears",
   "invoices.ts:getInvoiceSettlements",
   "journal.ts:getJournal",
   "kostenstellen.ts:getCostCenters",
@@ -70,6 +69,7 @@ const VERTRIEB = [
   "leistungen.ts:getContactServiceSummary",
   "leistungen.ts:getServiceEntries",
   "quotes.ts:copyQuoteFn",
+  "quotes.ts:reviseQuoteFn",
   "quotes.ts:decideQuote",
   "quotes.ts:finalizeQuoteDraft",
   "quotes.ts:getNewQuote",
@@ -112,10 +112,11 @@ const STEUERBERATUNG_LAEDT = [
 const MANIFEST = "../manifest[.]webmanifest.ts";
 const MARKENDATEIEN = ["betreiber.$datei.ts", MANIFEST];
 
-/** Ohne Sitzung: eigene Anmeldung, API-/OAuth-Token, geheimer Link, Healthcheck, signierter eBay-Empfang oder öffentliche Marke. */
+/** Ohne Sitzung: eigene Anmeldung, API-/OAuth-Token (auch als Passwort im Adressbuch), geheimer Link, Healthcheck, signierter eBay-Empfang oder öffentliche Marke. */
 const OHNE_SITZUNG = [
   ...MARKENDATEIEN,
   "auth/$.ts",
+  "carddav/$.ts",
   "eingang/ebay-kontoloeschung.ts",
   "fristen/kalender.ts",
   "health.ts",

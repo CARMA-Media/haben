@@ -1,101 +1,47 @@
 import { einzelBilanzgewinn } from "./bilanzgewinn.ts";
 import { abgabeNichtErsetzt } from "./abgabe-stand.ts";
 import { kleinunternehmerAbzuege } from "./euer-ku.ts";
-import { type Cents, type EuerResult, type ExpenseCategory, type PauschaleArt, isEinzelunternehmen, gewinnermittlungImJahr } from "@haben/core";
-import { euerTotals, euerUstUmgliedern, type AveuerAnlage, type ElsterClient, type ElsterResult, type EuerFigureKey, type EuerFigures } from "@haben/elster";
+import { isEinzelunternehmen, gewinnermittlungImJahr } from "@haben/core";
+import { euerTotals, euerUstUmgliedern, type ElsterClient, type ElsterResult, type EuerFigures } from "@haben/elster";
 import { and, desc, eq } from "drizzle-orm";
+import type { Betrieb } from "../kostenstellen/index.ts";
 import { afaBuchenStand, iabEuerWerte, jahrespauschaleBetrag, listAssets, pendingLeasedVehicles, tagespauschaleAusschluss } from "../buchhaltung/index.ts";
 import { kleinunternehmerForYear, missingAnnualFields, loadCompany, versteuerungForYear, type CompanyField } from "../stammdaten/index.ts";
-import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import {
+  betriebeZumFesthalten,
+  euerAbgegebeneJahre,
   euerForYear,
+  euerJeBetrieb,
   lohnZahlungenUmJahreswechsel,
   umsatzsteuerVorjahreUmJahreswechsel,
+  UST_ZAHLUNGEN_BETRIEBE,
+  ustZahlungenZumEinfrieren,
   vorauszahlungVorjahrHinweis,
   zehnTageKennzeichen,
 } from "../auswertungen/index.ts";
-import { uebermitteln } from "../elster/index.ts";
+import { SPERRE, uebermitteln } from "../elster/index.ts";
 
-export { AnnualError } from "./fehler.ts";
 import { AnnualError } from "./fehler.ts";
-import { EUER_CATEGORY_FIELDS, PAUSCHALE_FIELDS } from "./euer-feldzuordnung.ts";
 import { erklaerteZeilen } from "./zeilenwerte.ts";
-import { gesendeteEuerWerte, iabBerichtigungNoetig, submissions } from "./abgaben.ts";
+import { abgabeImVerlauf, gesendeteEuerWerte, iabBerichtigungNoetig, jahreserklaerungAbgabe, submissions } from "./abgaben.ts";
+import { abgabeBetrieb, euerAbgabeModus, imBetrieb } from "./euer-abgabe-betrieb.ts";
+import { euerBetriebeStand } from "./euer-betriebe-stand.ts";
 import { privateMovements } from "./entnahmen-einlagen.ts";
-import { abweichungHinweis, companyDataIssues, yearIssues } from "./erklaerung-hinweise.ts";
+import { aveuerAnlagen, euerFigures } from "./euer-figuren.ts";
+import { euerYearJeBetrieb } from "./euer-betriebe.ts";
+import { abweichungHinweis, betriebIssues, companyDataIssues, einkunftsartIssues, yearIssues } from "./erklaerung-hinweise.ts";
 import { annualXml, type Checked } from "./erklaerung-xml.ts";
 import { estGewinnIssues, type EstGewinn } from "./est-gewinn.ts";
 import { euerIssues } from "./euer-hinweise.ts";
-import type { AnnualForm, AnnualSubmitOptions, EuerYear } from "./typen.ts";
+import type { AnnualForm, AnnualSubmitOptions, EuerYear, Issue } from "./typen.ts";
 import { ustIssues, ustYear, type UstYear } from "./ust-erklaerung.ts";
-
-// Bleiben aus annual.ts importierbar für index.ts und mein-elster.ts, deren Importzeilen #3000 und #2978 berühren
-export { loadAnnualProtocol } from "./abgaben.ts";
-export { annualXml } from "./erklaerung-xml.ts";
-export { estGewinnIssues } from "./est-gewinn.ts";
-export type { AnnualForm } from "./typen.ts";
 
 // ------------------------------------------------------------------ Anlage EÜR
 
-/** Verteilt die EÜR von Haben auf die Zeilen der Anlage EÜR. Summen und Gewinn bleiben gleich. */
-function euerFigures(euer: EuerResult): EuerFigures {
-  const figures: EuerFigures = {};
-  const add = (key: EuerFigureKey, cents: Cents) => {
-    if (cents !== 0) figures[key] = (figures[key] ?? 0) + cents;
-  };
-  for (const line of [...euer.einnahmen, ...euer.ausgaben]) {
-    if (line.key.startsWith("ausgabe:")) {
-      const category = line.key.slice("ausgabe:".length) as ExpenseCategory;
-      add(category in EUER_CATEGORY_FIELDS ? EUER_CATEGORY_FIELDS[category as keyof typeof EUER_CATEGORY_FIELDS] : "uebrige", line.amount);
-      continue;
-    }
-    if (line.key.startsWith("pauschale:")) {
-      add(PAUSCHALE_FIELDS[line.key.slice("pauschale:".length) as PauschaleArt], line.amount);
-      continue;
-    }
-    const key = (
-      {
-        einnahmenKleinunternehmer: "kleinunternehmer",
-        einnahmenSteuerpflichtig: "steuerpflichtig",
-        einnahmenSteuerfrei: "steuerfrei",
-        // Zeile 19 „Veräußerung oder Entnahme von Anlagevermögen“ (E6000801), Entnahme einer Anlage (#1970)
-        anlagenabgang: "anlagenabgang",
-        privateKfz: "privateKfz",
-        sachentnahmen: "sachentnahmen",
-        vereinnahmteUst: "vereinnahmteUst",
-        ustEntnahmen: "vereinnahmteUst",
-        erstatteteUst: "erstatteteUst",
-        afa: "afaBeweglich",
-        sonderAfa: "sonderAfa",
-        gwg: "gwg",
-        sammelposten: "sammelposten",
-        restbuchwert: "restbuchwert",
-        personal: "personal",
-        // Zinsen und Zuschläge zu betrieblichen Steuern: übrige unbeschränkt abziehbare Betriebsausgaben, nicht die
-        // Schuldzinsen der Zeilen 55 und 56 (die rechnen für § 4 Abs. 4a EStG mit Darlehenszinsen)
-        steuerNebenleistungen: "uebrige",
-        schuldzinsenAnlage: "schuldzinsenAnlage",
-        schuldzinsen: "schuldzinsen",
-        vorsteuer: "vorsteuer",
-        gezahlteUst: "gezahlteUst",
-        // Kursgewinne sind nicht steuerbare Einnahmen, Kursverluste übrige Ausgaben
-        kursgewinne: "steuerfrei",
-        kursverluste: "uebrige",
-        // Nur bei GmbH und UG, die keine Anlage EÜR abgeben (#2650); hier nur, damit jede Zeile ein Feld hat
-        sonstigeEinnahmen: "steuerfrei",
-        sonstigeAusgaben: "uebrige",
-      } as const
-    )[line.key as Exclude<EuerResult["einnahmen"][number]["key"], `ausgabe:${string}` | `pauschale:${string}`>];
-    add(key, line.amount);
-  }
-  if (euer.bewirtungNichtAbziehbar !== 0) figures.bewirtungNichtAbziehbar = euer.bewirtungNichtAbziehbar;
-  if (euer.geschenkeNichtAbziehbar !== 0) figures.geschenkeNichtAbziehbar = euer.geschenkeNichtAbziehbar;
-  if (euer.gewerbesteuerNichtAbziehbar !== 0) figures.gewerbesteuerNichtAbziehbar = euer.gewerbesteuerNichtAbziehbar;
-  return figures;
-}
-
-export async function euerYear(year: number): Promise<EuerYear> {
+/** Die Anlage EÜR des Jahres; mit `betrieb` (id, nur bei eingeschalteten Betrieben, #484) die dieses Betriebs, sonst die gemeinsame */
+export async function euerYear(year: number, betrieb?: string): Promise<EuerYear> {
+  if (betrieb !== undefined) return euerYearJeBetrieb(year, betrieb);
   const [euer, movements, assets, lohnUmJahreswechsel, ustUmJahreswechsel, vorauszahlungHinweis, zehnTage, iab, ausschluss] = await Promise.all([
     euerForYear(year),
     privateMovements(year),
@@ -114,25 +60,7 @@ export async function euerYear(year: number): Promise<EuerYear> {
   const kuAbzuege = await kleinunternehmerAbzuege(year, euer.importKuAbzuege);
   if (kuAbzuege !== undefined) roheFiguren.kleinunternehmerAbzuege = kuAbzuege;
   const { figures, umgliederungen: ustUmgliederung } = euerUstUmgliedern(roheFiguren, year);
-  const anlagen: AveuerAnlage[] = assets
-    .filter((a) => a.year && a.method !== "gwg")
-    .map((a) => ({
-      gruppe: a.method === "sammelposten" ? "sammelposten" : a.kind === "kfz" ? "kfz" : a.kind === "buero" ? "buero" : "andere",
-      bezeichnung: a.name,
-      anschaffung: a.acquisitionDate,
-      // ELSTER-Hilfe zur AVEÜR: Anschaffungskosten und Zugänge nach Herabsetzung gemäß § 7g Abs. 2 EStG.
-      anschaffungskosten: a.steuerlicheAnschaffungskosten,
-      // Zugänge des Jahres stehen wie bei EasyCash&Tax im Buchwert zu Beginn
-      buchwertBeginn: a.year!.opening + a.year!.addition,
-      afa: a.year!.depreciation,
-      sonderAfa: a.year!.specialDepreciation,
-      abgang: a.year!.disposal,
-      buchwertEnde: a.year!.closing,
-      // Antrieb ist bei erfasster Privatnutzung und bei der AfA nach § 7 Abs. 2a EStG bekannt; sonst gilt das Kfz als Verbrenner
-      ...(a.kind === "kfz"
-        ? { elektro: a.method === "elektro" || (a.privateUse && a.privateUse.vehicle !== "fahrrad" ? a.privateUse.drive !== "verbrenner" : false) }
-        : {}),
-    }));
+  const anlagen = aveuerAnlagen(assets);
 
   const pendingAssets = assets.filter((a) => a.pending).length;
   const pendingVehicles = await pendingLeasedVehicles(year);
@@ -160,30 +88,42 @@ export async function euerYear(year: number): Promise<EuerYear> {
 
 export async function annualOverview(year: number, today: string) {
   const company = await loadCompany();
-  const [ust, euer, history] = await Promise.all([ustYear(year), euerYear(year), submissions(year)]);
+  const [ust, history] = await Promise.all([ustYear(year), submissions(year)]);
+  // Mit eingeschalteten Betrieben geht die Anlage EÜR je Betrieb; ein Jahr mit gemeinsamer Abgabe bleibt gemeinsam (euer-abgabe-betrieb.ts)
+  const modus = await euerAbgabeModus(year);
+  const bilanz = gewinnermittlungImJahr(company, year) === "bilanz";
+  const jeBetrieb = modus.gemeinsam || bilanz ? null : await euerJeBetrieb(year);
+  // Ein Jahr, das je Betrieb abgegeben ist, bleibt je Betrieb; sind die Betriebe danach ausgeschaltet, gibt es keine Abgabe mehr dafür.
+  // Ist es nach dem Stand der Abgaben vollständig abgegeben (euerAbgegebeneJahre), bleibt nichts zu tun, und die Karte gilt als abgegeben.
+  const betriebeAus = !bilanz && modus.jeBetrieb && !jeBetrieb;
+  const alleAbgegeben = betriebeAus && (await euerAbgegebeneJahre(db, year)).has(year);
+  const betriebeAusIssues: Issue[] = !betriebeAus
+    ? []
+    : alleAbgegeben
+      ? [{ tone: "hinweis", text: `Die Anlage EÜR ${year} ist je Betrieb abgegeben; die Anlagen der Betriebe stehen im Verlauf.` }]
+      : [
+          {
+            tone: "fehler",
+            text: `Die Anlage EÜR ${year} gibst du je Betrieb ab, für mindestens einen ist sie schon abgegeben. Schalte mehrere Betriebe wieder ein, um die übrigen abzugeben.`,
+            link: "/einstellungen",
+            bereich: "konten",
+          },
+        ];
+  const euer = await euerYear(year);
   const steuergewinn = isEinzelunternehmen(company.rechtsform) && gewinnermittlungImJahr(company, year) === "bilanz" ? await einzelBilanzgewinn(year) : euer;
   // Eine Zeile für alles, was in den Firmendaten fehlt; die Anlage EÜR nennt dazu Einkunftsart und Art des Betriebs
   const base = (weitere: CompanyField[] = []) => [...yearIssues(year, today), ...companyDataIssues(company, weitere)];
-  const ersetzt = new Set(history.filter((h) => h.kind === "send" && h.ok).map((h) => h.correctsId));
-  const sent = (form: AnnualForm) => history.find((h) => h.form === form && h.kind === "send" && h.ok && !ersetzt.has(h.id)) ?? null;
   // Eine außerhalb von Haben abgegebene Erklärung zählt als erledigt und trägt ihren Betrag (Umsatzsteuer: Abschlusszahlung, EÜR: Gewinn)
-  const euerAbgabe = sent("euer");
+  const { sent: ustAbgabe, submitted: ustVermerk } = abgabeImVerlauf(history, "ust", null);
+  const { sent: euerAbgabe, submitted: euerVermerk } = abgabeImVerlauf(history, "euer", null);
+  // Je Betrieb vollständig abgegeben, Betriebe ausgeschaltet: Der Stand der Karte ist der der letzten Abgabe (mit Habens Gewinn des Jahres statt des Betrags des Betriebs)
+  const letzteAbgabe = alleAbgegeben ? history.find((h) => h.form === "euer" && h.betriebId && h.ok && (h.kind === "send" || h.kind === "vermerk")) : undefined;
+  const letzte = letzteAbgabe && abgabeImVerlauf(history, "euer", letzteAbgabe.betriebId);
+  const euerStand = letzte
+    ? { sent: letzte.sent, submitted: letzte.submitted && { ...letzte.submitted, amount: euer.gewinn } }
+    : { sent: euerAbgabe, submitted: euerVermerk };
   const iabBerichtigung = euerAbgabe ? iabBerichtigungNoetig(await gesendeteEuerWerte(euerAbgabe.id), euer.figures) : false;
-  const submitted = (form: AnnualForm) => {
-    const vermerk = history.find((h) => h.form === form && h.kind === "vermerk" && h.ok);
-    if (!vermerk) return null;
-    return {
-      id: vermerk.id,
-      filedOn: vermerk.filedOn,
-      transferTicket: vermerk.transferTicket,
-      note: vermerk.note,
-      amount: vermerk.amount,
-      hasPdf: vermerk.hasPdf,
-    };
-  };
   // Ein Vermerk „außerhalb von Haben abgegeben“ nimmt den Meldungen zu Habens leerem Jahr den Grund (#869)
-  const ustVermerk = submitted("ust");
-  const euerVermerk = submitted("euer");
   const [ustZeilen, euerZeilen] = await Promise.all([erklaerteZeilen(ustVermerk?.id ?? null), erklaerteZeilen(euerVermerk?.id ?? null)]);
   const kleinunternehmer = await kleinunternehmerForYear(year);
   /*
@@ -196,6 +136,8 @@ export async function annualOverview(year: number, today: string) {
     abschluss: ustZeilen.abschluss ?? ust.abschluss,
     ausVermerk: { vorauszahlungen: ustZeilen.vorauszahlungen !== undefined, abschluss: ustZeilen.abschluss !== undefined },
   };
+  // Je Betrieb trägt die Gesamtzeile keine Abgabe: Übermittlung und Vermerk gehören zu den Betrieben
+  const betriebe = jeBetrieb ? await euerBetriebeStand(year, today, jeBetrieb, history, base()) : null;
   return {
     year,
     ust: {
@@ -203,7 +145,7 @@ export async function annualOverview(year: number, today: string) {
       issues: [...base(), ...ustIssues(kleinunternehmer, ust, year, { vermerkt: ustVermerk !== null }), ...abweichungHinweis("ust", ustZeilen, ustVermerk)],
       // Kleinunternehmer geben ab 2024 keine Umsatzsteuererklärung mehr ab (§ 18 Abs. 3 UStG), wie in den Fristen
       geschuldet: !kleinunternehmer || year < 2024,
-      sent: sent("ust"),
+      sent: ustAbgabe,
       submitted: ustVermerk,
       erklaert: ustZeilen,
       anzeige: ustAnzeige,
@@ -211,16 +153,18 @@ export async function annualOverview(year: number, today: string) {
     euer: {
       ...euer,
       issues: [
-        ...base(missingAnnualFields(company)),
+        ...base(betriebe ? [] : missingAnnualFields(company)),
+        ...betriebeAusIssues,
         ...euerIssues(euer, { vermerkt: euerVermerk !== null }),
         ...abweichungHinweis("euer", euerZeilen, euerVermerk),
       ],
-      sent: euerAbgabe,
+      sent: euerStand.sent,
       // Für den Knopf am Fehler zur fehlenden AfA (#2884)
       afaBuchen: euer.pendingAssets + euer.pendingVehicles > 0 ? await afaBuchenStand(year, today) : null,
       iabBerichtigung,
-      submitted: euerVermerk,
+      submitted: euerStand.submitted,
       erklaert: euerZeilen,
+      betriebe,
     },
     // Nur im Einzelunternehmen: Der Gewinn einer GbR steht in der Feststellung, eine GmbH oder UG zahlt keine Einkommensteuer
     est: isEinzelunternehmen(company.rechtsform)
@@ -230,7 +174,11 @@ export async function annualOverview(year: number, today: string) {
           gewinn: steuergewinn.gewinn,
           gewinnermittlung: gewinnermittlungImJahr(company, year),
           uebergang: "uebergang" in steuergewinn ? steuergewinn.uebergang : 0,
-          issues: estGewinnIssues(company, steuergewinn, year, today),
+          betriebe: betriebe?.map((b) => ({ name: b.betrieb.name, einkunftsart: b.betrieb.einkunftsart, gewinn: b.gewinn })) ?? null,
+          issues: [
+            ...estGewinnIssues(company, steuergewinn, year, today, betriebe !== null),
+            ...(jeBetrieb?.zuordnung.betriebe.filter((b) => betriebe?.some((s) => s.betrieb.id === b.id)).flatMap(einkunftsartIssues) ?? []),
+          ],
         } satisfies EstGewinn)
       : null,
     history,
@@ -240,59 +188,43 @@ export async function annualOverview(year: number, today: string) {
   };
 }
 
-/** Prüft oder übermittelt eine Jahreserklärung über das ELSTER-Gateway; jeder Versuch wird mit XML und Werten gespeichert. */
+/**
+ * Prüft oder übermittelt eine Jahreserklärung über das ELSTER-Gateway; jeder Versuch wird mit XML und Werten gespeichert.
+ * Mit eingeschalteten Betrieben geht die Anlage EÜR je Betrieb (`options.betriebId`), unter einer Sperre je Formular und Jahr,
+ * nicht je Betrieb: Sonst sähe eine gemeinsame Abgabe die laufende oder unklare eines Betriebs nicht.
+ */
 export function submitAnnual(actor: string, form: AnnualForm, year: number, client: ElsterClient, options: AnnualSubmitOptions): Promise<ElsterResult> {
   return uebermitteln(client, {
-    sperre: `haben.jahreserklaerung.${form}.${year}`,
+    actor,
+    sperre: SPERRE.jahreserklaerung(form, year),
     vorgang: options.kind,
     herstellerId: options.herstellerId,
     pin: options.pin,
     vorbereiten: ({ test, herstellerId }) => prepare(form, year, options, test, herstellerId),
-    protokollieren: (result, xml, { figures, correctsId }) =>
-      withActor(actor, (tx) =>
-        tx.insert(schema.annualSubmissions).values({
-          form,
-          year,
-          kind: options.kind,
-          ok: result.ok,
-          code: result.code,
-          message: result.message,
-          transferTicket: result.transferTicket ?? null,
-          figures,
-          correctsId,
-          requestXml: xml,
-          responseXml: result.responseXml,
-          serverResponseXml: result.serverResponseXml,
-          protocolPdf: result.pdf ? Buffer.from(result.pdf) : null,
-        }),
-      ),
+    abgabe: jahreserklaerungAbgabe,
   });
 }
 
 /** Unter der Sendesperre: Prüfungen, schon übermittelt?, XML und die gespeicherten Werte */
 async function prepare(form: AnnualForm, year: number, options: AnnualSubmitOptions, test: boolean, herstellerId: string) {
+  const betrieb = await abgabeBetrieb(form, year, options.betriebId);
+  const betriebId = betrieb?.id ?? null;
+  const s = schema.annualSubmissions;
+  const dieseAbgabe = and(eq(s.form, form), eq(s.year, year), imBetrieb(betriebId));
   // Eine außerhalb von Haben abgegebene Erklärung ersetzt die Echtübermittlung; beides zugleich wäre eine doppelte Abgabe
   if (options.kind === "send") {
     const [vermerkt] = await db
-      .select({ id: schema.annualSubmissions.id })
-      .from(schema.annualSubmissions)
-      .where(and(eq(schema.annualSubmissions.form, form), eq(schema.annualSubmissions.year, year), eq(schema.annualSubmissions.kind, "vermerk")));
+      .select({ id: s.id })
+      .from(s)
+      .where(and(dieseAbgabe, eq(s.kind, "vermerk")));
     if (vermerkt) throw new AnnualError("Die Erklärung ist außerhalb von Haben abgegeben; eine Übermittlung aus Haben ist nicht mehr vorgesehen.");
   }
-  const checked = await checkAnnual(form, year, options.today);
+  const checked = await checkAnnual(form, year, options.today, betrieb);
   const [already] = await db
-    .select({ id: schema.annualSubmissions.id })
-    .from(schema.annualSubmissions)
-    .where(
-      and(
-        eq(schema.annualSubmissions.form, form),
-        eq(schema.annualSubmissions.year, year),
-        eq(schema.annualSubmissions.kind, "send"),
-        eq(schema.annualSubmissions.ok, true),
-        abgabeNichtErsetzt,
-      ),
-    )
-    .orderBy(desc(schema.annualSubmissions.createdAt), desc(schema.annualSubmissions.id))
+    .select({ id: s.id })
+    .from(s)
+    .where(and(dieseAbgabe, eq(s.kind, "send"), eq(s.ok, true), abgabeNichtErsetzt))
+    .orderBy(desc(s.createdAt), desc(s.id))
     .limit(1);
   if (options.berichtigung) {
     if (form !== "euer" || !already) throw new AnnualError("Es gibt keine übermittelte Anlage EÜR für diese Berichtigung.");
@@ -302,12 +234,17 @@ async function prepare(form: AnnualForm, year: number, options: AnnualSubmitOpti
   } else if (already && options.kind === "send") {
     throw new AnnualError("Diese Erklärung ist schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal.");
   }
-  const { xml, daten: figures } = await annualXml(form, year, checked, test, herstellerId);
-  return { xml, daten: { figures, correctsId: options.berichtigung ? already!.id : null } };
+  const { xml, daten } = await annualXml(form, year, checked, test, herstellerId);
+  // Mit eingeschalteten Betrieben hält die Anlage EÜR fest, wie die Zahlungen ans Finanzamt verteilt sind (betriebe-ust-einfrieren.ts)
+  // und, außer bei einer Berichtigung, welche Betriebe für das Jahr zählen (betriebe-des-jahres.ts)
+  const betriebe = form === "euer" ? await ustZahlungenZumEinfrieren(year) : null;
+  const stand = options.berichtigung ? {} : await betriebeZumFesthalten(db, year, betriebId);
+  const figures = { ...daten, ...(betriebe && { [UST_ZAHLUNGEN_BETRIEBE]: betriebe }), ...stand };
+  return { xml, daten: { form, year, betriebId, betriebName: betrieb?.name, figures, correctsId: options.berichtigung ? already!.id : null } };
 }
 
-/** Firmendaten und Werte des Jahres; Fehler aus den Prüfungen brechen ab */
-export async function checkAnnual(form: AnnualForm, year: number, today: string): Promise<Checked> {
+/** Firmendaten und Werte des Jahres (mit `betrieb`: die Anlage EÜR dieses Betriebs); Fehler aus den Prüfungen brechen ab */
+export async function checkAnnual(form: AnnualForm, year: number, today: string, betrieb: Betrieb | null = null): Promise<Checked> {
   const company = await loadCompany();
   if (form !== "ust" && company.rechtsform === "gbr") {
     throw new AnnualError("Für die GbR stehen die Anlage EÜR und der Gewinn je Gesellschafter unter Feststellung zur Übernahme nach Mein ELSTER bereit.");
@@ -316,10 +253,11 @@ export async function checkAnnual(form: AnnualForm, year: number, today: string)
   if (form !== "ust" && gewinnermittlungImJahr(company, year) === "bilanz") {
     throw new AnnualError("Im Bilanzjahr gibt es keine Anlage EÜR.");
   }
-  const data = form === "ust" ? await ustYear(year) : await euerYear(year);
+  const data = form === "ust" ? await ustYear(year) : await euerYear(year, betrieb?.id);
   const formIssues = form === "ust" ? ustIssues(await kleinunternehmerForYear(year), data as UstYear, year) : euerIssues(data as EuerYear);
-  const firma = companyDataIssues(company, form === "euer" ? missingAnnualFields(company) : []);
-  const issues = [...yearIssues(year, today), ...firma, ...formIssues].filter((i) => i.tone === "fehler");
+  // Einkunftsart und Art des Betriebs stehen mit Betrieben am Betrieb, nicht in den Firmendaten
+  const firma = companyDataIssues(company, form === "euer" && !betrieb ? missingAnnualFields(company) : []);
+  const issues = [...yearIssues(year, today), ...firma, ...(betrieb ? betriebIssues(betrieb) : []), ...formIssues].filter((i) => i.tone === "fehler");
   if (issues.length > 0) throw new AnnualError(issues.map((i) => i.text).join(" "));
-  return { company, data };
+  return { company, data, betrieb };
 }

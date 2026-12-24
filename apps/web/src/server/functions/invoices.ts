@@ -1,5 +1,5 @@
-import { listCostCenters } from "../modules/kostenstellen/index.ts";
-import { inCents, previousMonthKey } from "@haben/core";
+import { kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
+import { previousMonthKey } from "@haben/core";
 import { notFound } from "@tanstack/react-router";
 import {
   correctionDetails,
@@ -11,12 +11,12 @@ import {
   mailsForInvoice,
 } from "../modules/rechnungen/index.ts";
 import { createServerFn } from "@tanstack/react-start";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { bankkontoStand } from "../../lib/kontenkarten.ts";
 import { ausbuchbarerRest, invoicePaymentList, listAccounts, listWriteOffs, zahlungVonHandMoeglich } from "../modules/bank/index.ts";
 import { buchungenZu } from "../modules/buchhaltung/index.ts";
-import { kleinunternehmerStand, openPositions, umsatzImMonat } from "../modules/auswertungen/index.ts";
+import { openPositions, umsatzImMonat } from "../modules/auswertungen/index.ts";
 import { deliverSoon, deliveryForInvoice } from "../modules/ablage/index.ts";
 import { serviceEntriesOfInvoice } from "../modules/leistungen/index.ts";
 import { siehtPruefhinweise, siehtRechnung } from "../../lib/rollen.ts";
@@ -31,8 +31,6 @@ import {
   documentPreview,
   documentPreviewSchema,
   draftSchema,
-  finalizeInvoice,
-  UmsatzgrenzeError,
   finalizeIssues,
   type getInvoice,
   invoiceSummary,
@@ -52,7 +50,7 @@ import {
   updateDraft,
 } from "../modules/rechnungen/index.ts";
 import { db, schema } from "../db/index.ts";
-import { dunningsFor, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
+import { dunningsFor, invoiceEditorQuotes, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
 import { today } from "../today.ts";
 import { detailId, draftVersionSchema, textSucheSchema } from "./schemas.ts";
 
@@ -128,12 +126,8 @@ async function invoiceEditorContext(role: string, status: "draft" | "final") {
     editorContext("rechnung", status, role),
     openAbschlaege(),
     lastFinalizedByCircle(),
-    db
-      .select({ id: schema.quotes.id, contactId: schema.quotes.contactId, number: schema.quotes.number, issueDate: schema.quotes.issueDate })
-      .from(schema.quotes)
-      .where(eq(schema.quotes.status, "final"))
-      .orderBy(asc(schema.quotes.issueDate)),
-    listCostCenters(),
+    invoiceEditorQuotes(),
+    kostenstellenZurWahl(),
   ]);
   return {
     ...context,
@@ -303,36 +297,6 @@ export const removeInvoiceDraft = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const finalizeInvoiceDraft = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator(
-    z.object({
-      id: z.uuid(),
-      /** Stand, den der Editor gespeichert oder geladen hat (draft-version.ts) */
-      version: draftVersionSchema,
-      bestaetigt: z
-        .object({ umsatz: inCents(z.int()), rechnung: inCents(z.int()), grenze: inCents(z.int()), vorjahresumsatz: inCents(z.int()).optional() })
-        .optional(),
-    }),
-  )
-  .handler(async ({ data, context }) => {
-    try {
-      const invoice = await finalizeInvoice(context.user.id, data.id, kleinunternehmerStand, data.bestaetigt, data.version);
-      deliverSoon();
-      return { status: "final" as const, id: invoice.id };
-    } catch (error) {
-      if (!(error instanceof UmsatzgrenzeError)) throw error;
-      return {
-        status: "umsatzgrenze" as const,
-        id: data.id,
-        umsatz: error.umsatz,
-        rechnung: error.rechnung,
-        grenze: error.grenze,
-        vorjahresumsatz: error.vorjahresumsatz,
-      };
-    }
-  });
-
 export const cancelFinalInvoice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.uuid())
@@ -366,13 +330,18 @@ export const copyInvoiceAsReplacementDraft = createServerFn({ method: "POST" })
     return { id: draft.id };
   });
 
-/** Nummernkreise für Rechnungen und Angebote, heute: im Jahr oder durchlaufend */
+/** Nummernkreise für Rechnungen, Angebote, Auftragsbestätigungen und Lieferscheine, heute: im Jahr oder durchlaufend */
 export const getNumbering = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
     const date = today();
-    const [invoice, quote] = await Promise.all([numbering(date, "rechnung"), numbering(date, "angebot")]);
-    return { invoice, quote };
+    const [invoice, quote, orderConfirmation, deliveryNote] = await Promise.all([
+      numbering(date, "rechnung"),
+      numbering(date, "angebot"),
+      numbering(date, "auftragsbestaetigung"),
+      numbering(date, "lieferschein"),
+    ]);
+    return { invoice, quote, orderConfirmation, deliveryNote };
   });
 
 /** Die Nummernkreise eines Kunden (#1426): je Art nur, wenn deren Zähler je Kunde läuft, sonst null */
@@ -386,7 +355,7 @@ export const saveNextNumber = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(
     z.object({
-      kind: z.enum(["rechnung", "angebot"]).default("rechnung"),
+      kind: z.enum(["rechnung", "angebot", "auftragsbestaetigung", "lieferschein"]).default("rechnung"),
       next: z.number().int().min(1).max(999_999),
       contactId: z.string().uuid().nullable().optional(),
     }),

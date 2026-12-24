@@ -15,6 +15,7 @@ function collect(value: unknown, key: string, found: unknown[] = []): unknown[] 
 describe("OpenAPI-Beschreibung der REST-API", () => {
   let doc: ReturnType<typeof import("./openapi.ts").openApiDocument>;
   let routes: typeof import("./routes.ts").API_ROUTES;
+  let routeScopes: typeof import("./routes.ts").routeScopes;
 
   beforeAll(async () => {
     Object.assign(process.env, {
@@ -24,16 +25,16 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
       HABEN_ENCRYPTION_KEY: process.env.HABEN_ENCRYPTION_KEY ?? Buffer.alloc(32).toString("base64"),
     });
     doc = (await import("./openapi.ts")).openApiDocument();
-    routes = (await import("./routes.ts")).API_ROUTES;
+    ({ API_ROUTES: routes, routeScopes } = await import("./routes.ts"));
   });
 
-  it("ist OpenAPI 3.1 mit Bearer-Token und einem Recht je Endpunkt", () => {
+  it("ist OpenAPI 3.1 mit Bearer-Token und den Rechten je Endpunkt", () => {
     expect(doc.openapi).toBe("3.1.0");
     expect(doc.servers).toEqual([{ url: "/api/v1" }]);
     expect(doc.components.securitySchemes.token).toMatchObject({ type: "http", scheme: "bearer" });
     for (const route of routes) {
       const op = (doc.paths[route.path] as Record<string, { security: unknown; operationId: string }>)[route.method.toLowerCase()]!;
-      expect(op.security, `${route.method} ${route.path}`).toEqual([{ token: [route.scope] }]);
+      expect(op.security, `${route.method} ${route.path}`).toEqual(routeScopes(route).map((scope) => ({ token: [scope] })));
     }
     const ids = collect(doc.paths, "operationId");
     expect(new Set(ids).size).toBe(routes.length);
@@ -48,6 +49,13 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     }
     expect(collect(doc.components, "$schema")).toEqual([]);
     expect(collect(doc.components, "$id")).toEqual([]);
+  });
+
+  it("nennt die Instanzsperre bei 403 für jede schreibende Methode, auch bei eigenen Fehlern", () => {
+    for (const route of routes) {
+      const op = (doc.paths[route.path] as Record<string, { responses: { 403: { description: string } } }>)[route.method.toLowerCase()]!;
+      expect(op.responses[403].description.includes("Nur-Lese-Modus"), route.path).toBe(route.method !== "GET");
+    }
   });
 
   it("beschreibt Artikelabruf, Anlage und Teiländerung mit den passenden Rechten", () => {
@@ -200,6 +208,16 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(contact.required).toEqual(["name"]);
   });
 
+  it("eine stornierte Rechnung gibt ihre externe Referenz frei: neue Rechnung mit 201, kein 409, der Zähler bleibt intern (#1315)", () => {
+    for (const path of ["/rechnungen", "/angebote/{id}/rechnung", "/auftragsbestaetigungen/{id}/rechnung"]) {
+      const responses = (doc.paths[path] as { post: { responses: Record<string, { description: string }> } }).post.responses;
+      expect(responses["200"]!.description, path).toMatch(/nicht stornierte Rechnung/);
+      expect(responses["409"]?.description ?? "", path).not.toMatch(/storniert/);
+    }
+    expect((doc.paths["/rechnungen"] as { post: { responses: object } }).post.responses).not.toHaveProperty("409");
+    expect(JSON.stringify(doc)).not.toMatch(/externalSequence|external_sequence/);
+  });
+
   it("beschreibt den Beleg-Upload als multipart/form-data mit genau einer Datei", () => {
     const post = (doc.paths["/belege"] as Record<string, { requestBody: { content: Record<string, { schema: { $ref: string } }> }; responses: object }>).post!;
     expect(Object.keys(post.requestBody.content)).toEqual(["multipart/form-data"]);
@@ -221,6 +239,12 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(Object.keys(encoding).sort()).toEqual(["datei", "file"]);
     expect(upload.properties).toHaveProperty("externalSource");
     expect(upload.properties).not.toHaveProperty("supplierName");
+    // Die Kostenstelle als Kennung (#3501); die Position nennt sie wie die Anlage
+    expect(upload.properties.kost1!.description).toMatch(/Kennung/);
+    expect(upload.properties.kost2!.description).toMatch(/Kennung/);
+    expect((post.responses as Record<string, { description: string }>)["422"]!.description).toMatch(/Kostenstelle/);
+    const position = (doc.components.schemas.Document as { properties: { lines: { items: { properties: Record<string, unknown> } } } }).properties.lines.items;
+    expect(position.properties).toHaveProperty("costCenters");
     const get = (doc.paths["/belege/{id}"] as Record<string, { security: unknown }>).get!;
     expect(get.security).toEqual([{ token: ["belege:lesen"] }]);
     expect(post).toMatchObject({ security: [{ token: ["belege:anlegen"] }] });
@@ -283,11 +307,59 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     }
   });
 
+  it("beschreibt Lastschriftmandate mit eigenen Rechten, Stichtag und Wiederholung (#2637)", () => {
+    expect(doc.paths["/kontakte/{id}/mandate"]).toMatchObject({
+      get: { security: [{ token: ["mandate:lesen"] }], tags: ["Lastschriftmandate"] },
+      post: {
+        security: [{ token: ["mandate:schreiben"] }],
+        requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateCreate" } } } },
+        responses: {
+          201: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateCreated" } } } },
+          200: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateCreated" } } } },
+          409: { description: expect.stringContaining("existingId") },
+        },
+      },
+    });
+    const list = (doc.paths["/kontakte/{id}/mandate"] as { get: { parameters: { name: string }[] } }).get;
+    expect(list.parameters.map((p) => p.name)).toEqual(expect.arrayContaining(["id", "am", "limit", "offset"]));
+    expect(doc.paths["/mandate/{id}"]).toMatchObject({ get: { security: [{ token: ["mandate:lesen"] }] } });
+    expect(doc.paths["/mandate/{id}/widerruf"]).toMatchObject({
+      post: {
+        security: [{ token: ["mandate:schreiben"] }],
+        requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateRevocation" } } } },
+        responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/MandateRevoked" } } } } },
+      },
+    });
+    expect(doc.components.schemas.MandateCreate).toMatchObject({
+      additionalProperties: false,
+      required: expect.arrayContaining(["reference", "signedOn", "scheme", "firstSequence", "debtorName", "debtorIban"]),
+    });
+    expect(doc.components.securitySchemes.token.description).toContain("mandate:schreiben");
+  });
+
   it("Listen haben Query-Parameter mit Grenzen", () => {
     const list = (doc.paths["/rechnungen"] as { get: { parameters: { name: string; in: string; schema: Record<string, unknown> }[] } }).get;
     const names = list.parameters.map((p) => p.name);
     expect(names).toEqual(expect.arrayContaining(["status", "externalSource", "externalId", "limit", "offset"]));
     expect(list.parameters.find((p) => p.name === "limit")!.schema).toMatchObject({ type: "integer", minimum: 1, maximum: 500, default: 100 });
+  });
+
+  it("beschreibt das Mahnen mit eigenem Recht, den Mahnstand und das PDF der Mahnung mit dem Leserecht (#3562)", () => {
+    const schema = (name: string) => ({ content: { "application/json": { schema: { $ref: `#/components/schemas/${name}` } } } });
+    expect(doc.paths["/rechnungen/{id}/mahnungen"]).toMatchObject({
+      get: { security: [{ token: ["rechnungen:lesen"] }], responses: { 200: schema("DunningStatus") } },
+      post: {
+        security: [{ token: ["rechnungen:mahnen"] }],
+        requestBody: schema("DunningCreate"),
+        responses: { 200: schema("DunningCreated"), 403: {}, 422: {} },
+      },
+    });
+    expect(doc.paths["/rechnungen/{id}/mahnungen/{mahnungId}/pdf"]).toMatchObject({
+      get: { security: [{ token: ["rechnungen:lesen"] }], responses: { 200: { content: { "application/pdf": {} } } } },
+    });
+    const dunning = doc.components.schemas.DunningCreate as { required: string[]; properties: Record<string, unknown> };
+    expect(dunning.required).toEqual(["level"]);
+    expect(Object.keys(dunning.properties).sort()).toEqual(["flatFee", "interest", "level", "senden"]);
   });
 
   it("nennt Schadensersatz bei der Umsatzsteuer-Vorgabe des Kontakts nicht als erlaubten Wert (#2512)", () => {
@@ -307,5 +379,84 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     expect(contact.properties.isCustomer!.type).toBe("boolean");
     expect(contact.properties.isSupplier!.type).toBe("boolean");
     expect(contact.required).toEqual(expect.arrayContaining(["isCustomer", "isSupplier"]));
+  });
+
+  it("beschreibt die Nummernkreise als Vorschau ohne Reservierung, den der Rechnungen mit einem von zwei Rechten (#3689)", () => {
+    type Operation = {
+      description: string;
+      security: unknown;
+      parameters: { name: string; required: boolean }[];
+      responses: Record<string, { description: string; content: Record<string, { schema: { $ref: string } }> }>;
+    };
+    const get = (path: string) => (doc.paths[path] as { get: Operation }).get;
+    const invoices = get("/rechnungen/nummernkreis");
+    // Mehrere Einträge in security heißen in OpenAPI: einer davon genügt
+    expect(invoices.security).toEqual([{ token: ["rechnungen:lesen"] }, { token: ["rechnungen:extern"] }]);
+    expect(invoices.responses[403]!.description).toBe("Dem Token fehlt das Recht rechnungen:lesen oder rechnungen:extern");
+    expect(invoices.responses[422]!.description).toContain("contactId");
+    expect(invoices.parameters.map((p) => [p.name, p.required])).toEqual([
+      ["date", false],
+      ["contactId", false],
+    ]);
+    const contacts = get("/kontakte/nummernkreis");
+    expect(contacts.security).toEqual([{ token: ["kontakte:lesen"] }]);
+    expect(contacts.parameters).toEqual([]);
+    for (const op of [invoices, contacts]) expect(op.description).toMatch(/Vorschau.*reserviert nichts/);
+
+    const felder = (op: Operation) => {
+      const name = op.responses[200]!.content["application/json"]!.schema.$ref.split("/").pop()!;
+      return Object.keys((doc.components.schemas as Record<string, { properties: object }>)[name]!.properties);
+    };
+    expect(felder(invoices)).toEqual(["date", "format", "running", "perCustomer", "circle", "last", "next", "lastInvoice"]);
+    expect(felder(contacts)).toEqual(["format", "next", "preview", "highest"]);
+  });
+
+  it("Belege ändern und buchen: je eigenes Recht, version im Body (#439)", () => {
+    const operation = (path: string, method: string) => (doc.paths[path] as Record<string, { security: unknown; responses: Record<string, unknown> }>)[method]!;
+    expect(operation("/belege/{id}", "patch").security).toEqual([{ token: ["belege:bearbeiten"] }]);
+    // Die Vorschau nennt Konten und mögliche Dubletten: nur für das Programm, das bucht, nicht für jedes Lese-Token
+    expect(operation("/belege/{id}/buchungsvorschau", "get").security).toEqual([{ token: ["belege:buchen"] }]);
+    expect(operation("/belege/{id}/buchen", "post").security).toEqual([{ token: ["belege:buchen"] }]);
+    expect(Object.keys(operation("/belege/{id}", "patch").responses)).toEqual(expect.arrayContaining(["200", "409", "422"]));
+    expect(Object.keys(operation("/belege/{id}/buchen", "post").responses)).toEqual(expect.arrayContaining(["200", "409", "422"]));
+
+    const schemas = doc.components.schemas as Record<string, { required?: string[]; additionalProperties?: unknown }>;
+    for (const name of ["DocumentPatch", "DocumentBook"]) {
+      expect(schemas[name]!.required, name).toEqual(["version"]);
+      expect(schemas[name]!.additionalProperties, name).toBe(false);
+    }
+  });
+
+  it("Belegdatei: eigenes Recht, jeder erkannte Dateityp und unbekannter Inhalt, sha256 in Liste und Einzelansicht (#3872)", () => {
+    type Op = { security: unknown; responses: Record<string, { content?: Record<string, unknown> }> };
+    const get = (doc.paths["/belege/{id}/datei"] as Record<string, Op>).get!;
+    expect(get.security).toEqual([{ token: ["belege:dateien"] }]);
+    expect(get.responses["200"]!.content).toEqual({
+      "application/pdf": {},
+      "image/jpeg": {},
+      "image/png": {},
+      "image/webp": {},
+      "image/heic": {},
+      "application/xml": {},
+      "application/octet-stream": {},
+    });
+    expect(Object.keys(get.responses)).toEqual(expect.arrayContaining(["401", "403", "404"]));
+    const schemas = doc.components.schemas as Record<string, { required?: string[] }>;
+    for (const name of ["DocumentSummary", "Document"]) expect(schemas[name]!.required, name).toContain("sha256");
+  });
+
+  it("die eigenen Rechte an Belegen schließen nur belege:lesen ein, nicht Hochladen oder einander (#439, #3872)", async () => {
+    const { hasScope } = await import("../mcp/index.ts");
+    expect(hasScope(["belege:bearbeiten"], "belege:lesen")).toBe(true);
+    expect(hasScope(["belege:buchen"], "belege:lesen")).toBe(true);
+    expect(hasScope(["belege:buchen"], "belege:bearbeiten")).toBe(false);
+    expect(hasScope(["belege:bearbeiten"], "belege:buchen")).toBe(false);
+    expect(hasScope(["belege:buchen"], "belege:anlegen")).toBe(false);
+    expect(hasScope(["belege:anlegen"], "belege:buchen")).toBe(false);
+    expect(hasScope(["belege:dateien"], "belege:lesen")).toBe(true);
+    for (const scope of ["belege:anlegen", "belege:bearbeiten", "belege:buchen"] as const) {
+      expect(hasScope(["belege:dateien"], scope), scope).toBe(false);
+      expect(hasScope([scope], "belege:dateien"), scope).toBe(false);
+    }
   });
 });

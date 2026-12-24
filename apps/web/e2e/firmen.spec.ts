@@ -1,9 +1,11 @@
 import { strFromU8, unzipSync } from "fflate";
 import { type BrowserContext, expect, type Locator, test, type Page } from "@playwright/test";
 import { firmenServer, PRODUKTNAME } from "./firmen-server.ts";
-import { ANONYMOUS } from "./daten.ts";
-import { ANDERE_FIRMEN, BETREIBER } from "./durchlaeufe.ts";
-import { axeVerstoesse, durchlaufSeite, einrichten } from "./einrichtung.ts";
+import { freierPort, starteEigenenServer, warteAufServer } from "./eigener-server.ts";
+import { ANONYMOUS, USER, YEAR } from "./daten.ts";
+import { ANDERE_FIRMEN, BETREIBER, appDatabaseUrlFuer } from "./durchlaeufe.ts";
+import { bezeichnungFeld } from "./positionen.ts";
+import { axeVerstoesse, durchlaufSeite, einrichten, CUSTOMERS, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 
 /**
@@ -71,6 +73,16 @@ test("Inhaber klappt die Zeile auf und sieht nur die anderen Firmen", async () =
   // Bei wenigen Firmen kein Suchfeld, der Fokus steht auf der ersten Firma
   await expect(auswahl().getByRole("searchbox")).toHaveCount(0);
   await expect(auswahl().getByRole("link", { name: SUED.name })).toBeFocused();
+});
+
+test("Systemversand prüft den Zugang des Betreibers ohne eigene Zugangsdaten", async () => {
+  await gehe(page, "/einstellungen?bereich=email");
+  const card = page.getByRole("form", { name: "E-Mail-Versand" });
+  await expect(card).toContainText("Dein Betreiber sendet Prüfwert, Fristen und Test-Mail an max@example.com");
+  await expect(card.getByRole("button", { name: "Entfernen" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Test-Mail senden" }).click();
+  await expect(card).toContainText("Der Systemversand ist fehlgeschlagen.");
+  await expect(card).not.toContainText("127.0.0.1");
 });
 
 test("geöffnet ohne Verstöße gegen WCAG, hell und dunkel", async () => {
@@ -344,6 +356,29 @@ test("Betreiber: die Anmeldeseite zeigt Name und Links, hell und dunkel, am Hand
 test.describe("mit 20 anderen Firmen", () => {
   const adresse = firmenServer();
 
+  test("E-Mail-Zugänge der Instanz bleiben verborgen, Empfänger und Abrufregeln lassen sich ändern", async () => {
+    await gehe(page, `${adresse}/einstellungen?bereich=email`);
+    const card = page.getByRole("region", { name: "E-Mail-Versand" });
+    await expect(card).toContainText("Der E-Mail-Zugang steht in der Konfiguration der Instanz.");
+    await expect(card.locator("input, select")).toHaveCount(0);
+    await card.getByRole("button", { name: "Test-Mail senden" }).click();
+    await expect(card).toContainText("Bitte die Konfiguration der Instanz prüfen.");
+    const replies = page.getByRole("form", { name: "Antworten, Ablage und Erinnerungen" });
+    await replies.getByLabel("Erinnerungen an", { exact: true }).fill("erinnerung@example.org");
+    await replies.getByRole("button", { name: "Speichern" }).click();
+    await expect(replies).toContainText("E-Mail-Einstellungen gespeichert.");
+    const inbox = page.getByRole("form", { name: "Belege per E-Mail" });
+    await expect(inbox).toContainText("Der Zugang zum Belegpostfach steht in der Konfiguration der Instanz.");
+    await expect(inbox.locator('input[name="host"],input[name="username"],input[name="password"],input[name="folder"]')).toHaveCount(0);
+    await inbox.getByLabel("Stündlich abrufen").uncheck();
+    await inbox.getByRole("button", { name: "Speichern" }).click();
+    await expect(inbox).toContainText("Postfach gespeichert.");
+    await gehe(page, `${adresse}/einstellungen?bereich=email`);
+    await expect(replies.getByLabel("Erinnerungen an", { exact: true })).toHaveValue("erinnerung@example.org");
+    await expect(inbox.getByLabel("Stündlich abrufen")).not.toBeChecked();
+    expect(await page.content()).not.toMatch(/nutzer-(smtp|imap)-2758|ausgang@beispiel|Eingang-2758|(smtp|imap)-test-2758/);
+  });
+
   test("zeigt die Marke der Instanz schon bei der Anmeldung und behält sie beim Seitenwechsel", async ({ browser }) => {
     const anonym = await browser.newContext(ANONYMOUS);
     try {
@@ -464,6 +499,47 @@ test.describe("mit 20 anderen Firmen", () => {
     ]);
   });
 
+  test("Link mit mode trägt die aktuelle Wahl, auch nach einem Wechsel; ohne mode bleibt die Adresse (#3394)", async () => {
+    const fehler: string[] = [];
+    const melden = (meldung: { type(): string; text(): string }) => meldung.type() === "error" && fehler.push(meldung.text());
+    page.on("console", melden);
+    try {
+      // Das Server-HTML kennt die Wahl nicht und trägt die nackte Adresse
+      const html = await (await page.request.get(`${adresse}/`)).text();
+      expect(html).toContain('href="https://portal.example/"');
+      // Kein Link nach außen trägt im Server-HTML einen Modus; „modus“ allein steht auch im Skript im <head>
+      expect(html).not.toMatch(/href="https:\/\/[^"]*[?&]modus=/);
+
+      await gehe(page, `${adresse}/`);
+      const portal = nav().getByRole("link", { name: "Zum Kundenportal" });
+      // Der Test davor stellt die Darstellung zurück auf „System“
+      await expect(portal).toHaveAttribute("href", "https://portal.example/?modus=system");
+      await expect(nav().getByRole("link", { name: "Hilfeseite" })).toHaveAttribute("href", "https://hilfe.example/");
+      await expect(nav().getByRole("link", { name: "Archiv der Kanzlei" })).not.toHaveAttribute("href", /modus=/);
+
+      const feld = nav().getByRole("combobox", { name: "Darstellung" });
+      await feld.click();
+      await feld.press("ArrowLeft");
+      await page.getByRole("option", { name: "Dunkel" }).click();
+      await feld.press("Escape");
+      await expect(portal).toHaveAttribute("href", "https://portal.example/?modus=dunkel");
+
+      await page.route("https://portal.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Kundenportal</h1>" }));
+      await nav().getByRole("button", { name: "Suche", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Befehlspalette" });
+      await dialog.getByRole("combobox").fill("Zum Kundenportal");
+      await dialog.getByRole("option", { name: /Zum Kundenportal/ }).click();
+      await expect(page).toHaveURL("https://portal.example/?modus=dunkel");
+      expect(fehler.filter((text) => /hydrat|#418|#423|#425/i.test(text))).toEqual([]);
+    } finally {
+      page.off("console", melden);
+      await page.unroute("https://portal.example/**");
+      // Zurück auf „System“ für die folgenden Tests
+      await gehe(page, `${adresse}/`);
+      await page.evaluate(() => localStorage.setItem("haben-modus", "system"));
+    }
+  });
+
   test("Betreiberlinks für denselben oder einen neuen Tab haben beim direkten Aufruf keine Rahmenseite (#3242)", async () => {
     for (const id of ["betreiber-1", "betreiber-2"]) {
       const antwort = await page.request.get(`${adresse}/seiten/${id}`);
@@ -485,7 +561,14 @@ test.describe("mit 20 anderen Firmen", () => {
     try {
       await stb.route("https://archiv.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Archiv</h1>" }));
       await gehe(stb, `${adresse}/steuerberatung`);
-      await expect(nav(stb).getByRole("link", { name: "Zum Kundenportal" })).toHaveAttribute("href", "https://portal.example/");
+      // mode = true (#3394): Auch die Steuerberatung gibt einen gültigen Modus mit; welcher, hängt von ihrem Browser ab
+      await expect(nav(stb).getByRole("link", { name: "Zum Kundenportal" })).toHaveAttribute(
+        "href",
+        /^https:\/\/portal\.example\/\?modus=(system|hell|dunkel)$/,
+      );
+      // Ein Rücklink auf die Startseite landet mit dem Modus auf der Seite der Steuerberatung (#3394)
+      const weiter = await stb.request.get(`${adresse}/?modus=dunkel`, { maxRedirects: 0 });
+      expect(weiter.headers().location).toMatch(/\/steuerberatung\?modus=dunkel$/);
       await expect(nav(stb).getByRole("link", { name: "Ablage" })).toHaveCount(0);
       await nav(stb).getByRole("button", { name: "Suche", exact: true }).click();
       const dialog = stb.getByRole("dialog", { name: "Befehlspalette" });
@@ -561,4 +644,79 @@ test.describe("mit 20 anderen Firmen", () => {
     await page.keyboard.press("Escape");
     await nav().getByRole("button", { name: "Seitenleiste ausklappen" }).click();
   });
+});
+
+async function schreibversuche(seite: Page, adresse: string, hinweis: string) {
+  await gehe(seite, `${adresse}/buchungen/neu`);
+  const buchung = seite.getByRole("form", { name: "Manuelle Buchung" });
+  await buchung.getByLabel("Buchungstext").fill("Testbuchung");
+  await buchung.getByLabel("Konto Zeile 1").fill("1800");
+  await buchung.getByLabel("Soll Zeile 1").fill("119,00");
+  await buchung.getByLabel("Steuerschlüssel Zeile 2").selectOption("USt19");
+  await buchung.getByLabel("Haben Zeile 2").fill("119,00");
+  await buchung.getByRole("button", { name: "Buchen" }).click();
+  await expect(seite.getByText(hinweis, { exact: true })).toHaveCount(2);
+
+  await gehe(seite, `${adresse}/rechnungen/neu`);
+  await kundeWaehlen(seite);
+  await bezeichnungFeld(seite, 1).fill("Probe");
+  await seite.getByLabel("Menge Position 1").fill("1");
+  await seite.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("100,00");
+  await seite.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(seite.getByText(hinweis, { exact: true })).toHaveCount(2);
+}
+
+test("Nur-Lese-Modus der Instanz: Anmeldung und Export gelingen, Buchung, Rechnung und Einstellung bleiben gesperrt (#947)", async ({ browser }) => {
+  const command = process.env.E2E_SERVER_COMMAND;
+  test.skip(!command, "nur gegen den gebauten Server");
+  await kontaktAnlegen(page, CUSTOMERS[0]!);
+  await gehe(page, "/einstellungen?bereich=export");
+  const card = page.getByRole("form", { name: "DATEV-Export" });
+  await card.getByLabel("Beraternummer").fill("29098");
+  await card.getByLabel("Mandantennummer").fill("55003");
+  await card.getByRole("button", { name: "Speichern" }).click();
+  await expect(card.getByRole("status")).toHaveText("Gespeichert.");
+  const port = await freierPort();
+  const adresse = `http://localhost:${port}`;
+  const server = starteEigenenServer(command!, {
+    port,
+    datenbank: appDatabaseUrlFuer("firmen", "firmen-lesen"),
+    umgebung: { HABEN_READONLY: "true", HABEN_READONLY_HINWEIS: "Die Firma zieht um." },
+  });
+  const kontext = await browser.newContext(ANONYMOUS);
+  try {
+    await warteAufServer(server, `${adresse}/login`);
+    const seite = await kontext.newPage();
+    await gehe(seite, `${adresse}/login`);
+    await seite.getByRole("button", { name: "Passwort verwenden" }).click();
+    await seite.getByLabel("E-Mail").fill(USER.email);
+    await seite.getByLabel("Passwort").fill(USER.password);
+    await seite.getByRole("button", { name: "Mit Passwort anmelden" }).click();
+    await seite.waitForURL((url) => !url.pathname.startsWith("/login"));
+    await gehe(seite, `${adresse}/einstellungen?bereich=seiten`);
+    const hinweis = "Diese Instanz ist nur lesbar. Die Firma zieht um.";
+    await expect(seite.getByRole("note").filter({ hasText: hinweis })).toBeVisible();
+    const archiv = await kontext.request.get(`${adresse}/api/export/${YEAR}`);
+    expect(archiv.status()).toBe(200);
+    expect(unzipSync(new Uint8Array(await archiv.body()))["LIESMICH.txt"]).toBeDefined();
+    const form = seite.getByRole("form", { name: "Neue eigene Seite" });
+    await form.getByLabel("Name im Menü").fill("Probe");
+    await form.getByLabel("Adresse").fill("https://probe.example/");
+    await form.getByRole("button", { name: "Seite hinzufügen" }).click();
+    await expect(seite.getByText(hinweis, { exact: true }).last()).toBeVisible();
+    await expect(seite.getByText(hinweis, { exact: true })).toHaveCount(2);
+    await seite.reload();
+    await expect(nav(seite).getByRole("link", { name: /Probe/ })).toHaveCount(0);
+    for (const pfad of ["bank/callback", "etsy/callback", "zahlungsdienstleister/callback", "belege/teilen"]) {
+      const antwort = await kontext.request.fetch(`${adresse}/api/${pfad}`, { method: pfad === "belege/teilen" ? "POST" : "GET" });
+      expect(antwort.status()).toBe(403);
+      expect(await antwort.text()).toBe(hinweis);
+    }
+    expect((await kontext.request.post(`${adresse}/api/hochladen`)).status()).toBe(403);
+    expect((await kontext.request.get(`${adresse}/api/datev/${YEAR}`)).status()).toBe(200);
+    await schreibversuche(seite, adresse, hinweis);
+  } finally {
+    await kontext.close();
+    server.prozess.kill("SIGTERM");
+  }
 });

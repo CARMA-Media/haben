@@ -38,11 +38,36 @@ export function bankSachkonten(kontenrahmen: Kontenrahmen): string[] {
   return [null, ...Array.from({ length: BANK_SACHKONTO_MAX }, (_, i) => i + 1)].map((i) => bankSachkonto(kontenrahmen, i));
 }
 
+/** Die Spalten eines Kontos aus „Bank“, aus denen sein Geldkonto folgt */
+export type Geldkontowahl = { ledgerIndex: number | null; bankLedgerIndex: number | null; cardClearingAccount: boolean };
+
 /**
- * Das Geldkonto, auf das ein Konto aus „Bank“ bucht: das Verrechnungskonto eines Zahlungsdienstleisters (ledgerIndex),
- * sonst sein Bank-Sachkonto (bankLedgerIndex, ohne die Bank). Höchstens eins von beiden ist gesetzt (CHECK in der Datenbank).
+ * Das Geldkonto, auf das ein Konto aus „Bank“ bucht: die Kreditkartenabrechnung einer Kreditkarte (cardClearingAccount,
+ * #2615), das Verrechnungskonto eines Zahlungsdienstleisters oder einer Kreditkarte (ledgerIndex), sonst sein Bank-Sachkonto
+ * (bankLedgerIndex, ohne die Bank). Höchstens eins davon ist gesetzt (CHECK in der Datenbank).
  */
-export function geldkonto(kontenrahmen: Kontenrahmen, konto: { ledgerIndex: number | null; bankLedgerIndex: number | null }): string {
+export function geldkonto(kontenrahmen: Kontenrahmen, konto: Geldkontowahl): string {
+  if (konto.cardClearingAccount) return ACCOUNTS[kontenrahmen].kreditkartenabrechnung;
   if (konto.ledgerIndex !== null) return paymentProviderAccount(kontenrahmen, konto.ledgerIndex);
   return bankSachkonto(kontenrahmen, konto.bankLedgerIndex);
+}
+
+/**
+ * Name je Geldkonto aus „Bank“ (#3761): eigenes Bank-Sachkonto, Verrechnungskonto oder Kreditkartenabrechnung, jedes gehört
+ * höchstens einem Konto (Unique-Index in der Datenbank). Auf der Bank 1200 bzw. 1800 buchen alle Konten ohne eigenes
+ * Geldkonto, auch private; sie bleibt ohne Namen.
+ */
+export function geldkontoNamen(kontenrahmen: Kontenrahmen, konten: readonly (Geldkontowahl & { name: string })[]): Map<string, string> {
+  const bank = ACCOUNTS[kontenrahmen].bank;
+  return new Map(
+    konten.flatMap((konto) => {
+      const account = geldkonto(kontenrahmen, konto);
+      return account === bank ? [] : [[account, konto.name] as const];
+    }),
+  );
+}
+
+/** Kontobezeichnung zur Anzeige, etwa „Bank (Rücklage)“; ohne Namen die Bezeichnung allein */
+export function mitGeldkontoName(bezeichnung: string, name: string | undefined): string {
+  return name === undefined ? bezeichnung : `${bezeichnung} (${name})`;
 }

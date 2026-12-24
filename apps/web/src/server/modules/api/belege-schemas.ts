@@ -1,6 +1,7 @@
-import { inBasisPoints, inCents } from "@haben/core";
+import { ASSET_KIND_KEYS, ASSET_METHOD_KEYS, EXCHANGE_RATE_SOURCE_KEYS, inBasisPoints, inCents, SELF_ASSESSED_TAX_KEYS } from "@haben/core";
 import { z } from "zod";
 import { documentReferenceSchema } from "../belege/index.ts";
+import { kennungAngabe } from "../kostenstellen/index.ts";
 import { MAX_DOCUMENT_MB } from "./http.ts";
 import { documentTaxShape } from "./document-tax-schema.ts";
 import { CENTS, isoDate, page, pageQuery, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
@@ -9,6 +10,11 @@ import { CENTS, isoDate, page, pageQuery, requestSchemas, responseSchemas, times
 
 /** Formate wie beim Upload unter Belege; Haben erkennt sie am Inhalt, nicht am Namen oder am angegebenen Typ */
 export const DOCUMENT_MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "application/xml", "text/xml"] as const;
+
+const kostenstelle = (dimension: "KOST1" | "KOST2") =>
+  kennungAngabe(
+    `Kennung einer Kostenstelle in ${dimension}, z. B. KFZ_A, Groß- und Kleinschreibung zählt; belegt alle betrieblichen Positionen vor. Unbekannt oder archiviert: 422; leer: keine`,
+  );
 
 /**
  * Neuer Beleg als multipart/form-data. Lieferant, Nummer, Datum und Beträge nimmt die API bewusst nicht an: Sie kommen
@@ -33,6 +39,8 @@ export const documentUploadSchema = z
         "Anzeigename des Belegs, wenn die Quelle ihn kennt und die Datei unter einem festen Namen schickt, etwa die Webhook-Aktion von Paperless-ngx mit „document.pdf“ (#1904); ohne Endung ergänzt Haben die des erkannten Dateityps, leer gilt der Name aus dem Upload",
       ),
     note: z.string().max(2000).optional().describe("Notiz am Beleg, z. B. woher er kommt"),
+    kost1: kostenstelle("KOST1"),
+    kost2: kostenstelle("KOST2"),
     externalSource: documentReferenceSchema.shape.externalSource
       .optional()
       .describe("Quelle des Belegs, z. B. archiv, scanner oder mail; nur zusammen mit externalId"),
@@ -54,6 +62,11 @@ const documentSummaryShape = {
   id: z.uuid(),
   filename: z.string().describe("Anzeigename des Belegs, aus dem Upload oder dem Feld dateiname"),
   mimeType: z.string().describe("Erkannter Dateityp"),
+  sha256: z
+    .string()
+    .describe(
+      "SHA-256 der Datei (hex); erkennt eine schon geladene Datei. Keine Kennung: Eine Neuerfassung und Belege aus einem Dauerbeleg können dieselbe Datei haben",
+    ),
   status: z
     .enum(["neu", "gebucht", "wartend"])
     .describe(
@@ -61,11 +74,15 @@ const documentSummaryShape = {
     ),
   abgelegtAm: timestamp
     .nullable()
-    .describe("Abgelegt am (#3298), als kein Buchungsbeleg oder als übernommene Gutschrift; status bleibt neu; null, solange nicht abgelegt"),
+    .describe(
+      "Abgelegt am (#3298), als kein Buchungsbeleg oder weil die Datei als Ausgangsrechnung übernommen ist; status bleibt neu; null, solange nicht abgelegt",
+    ),
   abgelegtGrund: z
     .string()
     .nullable()
-    .describe("Grund der Ablage, fester Wert kein_buchungsbeleg mit optionalem Freitext, oder gutschrift für eine übernommene Gutschrift; null ohne Ablage"),
+    .describe(
+      "Grund der Ablage: kein_buchungsbeleg mit optionalem Freitext; gutschrift oder ausgangsrechnung, wenn dieselbe Datei als Gutschrift oder eigene Rechnung übernommen ist; null ohne Ablage",
+    ),
   inVorlage: z
     .boolean()
     .describe(
@@ -81,8 +98,8 @@ const documentSummaryShape = {
   invoiceNumber: z.string(),
   documentDate: isoDate.nullable().describe("Belegdatum"),
   category: z.string().nullable().describe("Kategorie der Ausgabe, z. B. software; null bei mehreren Kategorien (siehe lines in der Einzelansicht)"),
-  currency: z.string(),
-  gross: inCents(z.number().int()).describe(`Brutto in Euro; ${CENTS}`),
+  currency: z.string().describe("Währung des Belegs als dreistelliger Code"),
+  gross: inCents(z.number().int()).describe(`Brutto in Euro, bei Fremdwährung 0, solange der Kurs fehlt; ${CENTS}`),
   externalSource: z.string().nullable(),
   externalId: z.string().nullable(),
   uploadedAt: timestamp,
@@ -92,11 +109,18 @@ const documentSummaryShape = {
     .describe(
       "Storniert: Datum der Gegenbuchung, die die Buchung aufhebt (im noch nicht gemeldeten Zeitraum der Belegbuchung deren Datum, sonst der Tag des Stornos); der Beleg bleibt gebucht und unveränderlich",
     ),
-  url: z.url().describe("Seite des Belegs in Haben, dort wird geprüft und gebucht"),
+  url: z.url().describe("Seite des Belegs in Haben"),
 };
 
 export const documentSummarySchema = z.object(documentSummaryShape).register(responseSchemas, { id: "DocumentSummary" });
 export const documentListSchema = page(documentSummarySchema).register(responseSchemas, { id: "DocumentList" });
+
+const documentAsset = z.object({
+  name: z.string(),
+  kind: z.enum(ASSET_KIND_KEYS),
+  method: z.enum(ASSET_METHOD_KEYS),
+  usefulLifeMonths: z.number().int().nullable(),
+});
 
 export const documentSchema = z
   .object({
@@ -105,9 +129,33 @@ export const documentSchema = z
     extractedBy: z.enum(["zugferd", "xrechnung", "ki", "manuell"]).nullable().describe("Woher die Felder stammen"),
     extractionError: z.string().nullable().describe("Hinweis oder Fehler der Auslesung"),
     supplierUstId: z.string(),
+    supplierContactId: z.uuid().nullable().describe("Lieferant aus den Kontakten (GET /kontakte/{id}); null = frei eingetragen"),
     dueDate: isoDate.nullable(),
+    serviceFrom: isoDate.nullable().describe("Beginn des Leistungszeitraums laut Beleg"),
+    serviceTo: isoDate.nullable().describe("Ende des Leistungszeitraums laut Beleg; „ausgeführt am“ ist der letzte Tag"),
     payment: z.enum(["bank", "privat", "kasse"]),
+    paidAt: isoDate.nullable().describe("„Bezahlt am“ bei payment privat; null = Belegdatum"),
+    reverseCharge: z
+      .enum(SELF_ASSESSED_TAX_KEYS)
+      .nullable()
+      .describe("Steuer schuldest du selbst: eu, drittland oder bau nach § 13b UStG, ig_erwerb beim innergemeinschaftlichen Erwerb; null ohne"),
+    erstattetBezahltes: z.boolean().describe("Gutschrift über die Bank, die bereits Bezahltes erstattet (§ 17 UStG)"),
+    teilleistungen13b: z.boolean().describe("Bei § 13b für eine EU-Leistung: Teilleistungen je Monat des Leistungszeitraums"),
     note: z.string(),
+    statedGross: inCents(z.number().int())
+      .nullable()
+      .describe(`Gesamt laut Beleg in Belegwährung, nur zum Abgleich mit den Positionen; null ohne Abgleich; ${CENTS}`),
+    exchangeRate: z
+      .string()
+      .nullable()
+      .describe("Bei Fremdwährung 1 EUR = Kurs, z. B. 1.0812; null in Euro und solange der Kurs fehlt, dann sind alle Beträge in Euro 0"),
+    exchangeRateSource: z
+      .enum(EXCHANGE_RATE_SOURCE_KEYS)
+      .nullable()
+      .describe(
+        "Woher der Kurs stammt: ust = USt-Umrechnungskurs des BMF, ust_vorlaeufig = von Hand eingetragener Monatskurs, tageskurs = Tageskurs mit Genehmigung, manuell = eigener Kurs am Beleg",
+      ),
+    exchangeRateDate: isoDate.nullable().describe("Tag des Kurses; beim USt-Umrechnungskurs der erste Tag seines Monats"),
     net: inCents(z.number().int()).describe(`Netto in Euro; ${CENTS}`),
     tax: inCents(z.number().int()).describe(`Steuer in Euro; ${CENTS}`),
     ...documentTaxShape,
@@ -119,24 +167,38 @@ export const documentSchema = z
             .nullable()
             .describe("Kategorie der Position, z. B. software; privatentnahme für einen Privatanteil; null, solange nicht zugeordnet"),
           description: z.string().describe("Freie Beschreibung der Position; leer ohne"),
+          ownAccountId: z.uuid().nullable().describe("Eigenes Sachkonto der Kategorie; null = das Konto der Kategorie"),
+          costCenters: z
+            .object({ kost1: z.string().nullable(), kost2: z.string().nullable() })
+            .describe("Kostenstellen (Kennungen) der Position; null ohne Zuordnung, immer an einem Privatanteil"),
           taxRate: inBasisPoints(z.number().int()).describe("Steuersatz in Basispunkten, 1900 = 19 %"),
           net: inCents(z.number().int()).describe(`Netto in Euro; ${CENTS}`),
           tax: inCents(z.number().int()).describe(`Anteil an der Steuer des Satzes in Euro; ${CENTS}`),
+          originalNet: inCents(z.number().int()).nullable().describe("Netto laut Beleg in currency; null bei Belegen in Euro"),
           vorsteuerAnteil: inBasisPoints(z.number().int().min(0).max(10_000))
             .nullable()
             .describe(
               "Abziehbarer Anteil der Position in Basispunkten, beim Buchen festgehalten (bei Positionen in mehreren Betrieben 0 oder 10000); null im Entwurf und bei Altbelegen: dann gilt der Anteil am Satz oder Beleg; null auch an Entnahmen, sie tragen keine Vorsteuer",
             ),
+          assetNumber: z
+            .number()
+            .int()
+            .nullable()
+            .describe("Nur bei der Kategorie anlage: Anlage, zu der die Position gehört, 1 = asset, ab 2 furtherAssets; null = die erste"),
         }),
       )
       .describe(
-        "Positionen des Belegs (Kontierung); je Satz ergeben sie Netto und Steuer aus amounts. Ein gebuchter Beleg aus der Zeit vor den Positionen hat eine je Satz",
+        "Positionen des Belegs (Kontierung); je Satz ergeben sie Netto und Steuer aus amounts. Ein gebuchter Beleg aus der Zeit vor den Positionen hat eine je Satz; mit kost1 oder kost2 hochgeladen steht bis zu den Beträgen eine leere mit den Kostenstellen da",
       ),
     issues: z.array(z.string()).describe("Was vor dem Buchen noch fehlt; leer, wenn bereit oder gebucht"),
     replacedById: z.uuid().nullable().describe("Bei einem stornierten Beleg: der neu erfasste Beleg mit derselben Datei"),
     replacesId: z.uuid().nullable().describe("Bei einer Neuerfassung: der stornierte Beleg, den dieser ersetzt"),
-    assetId: z.uuid().nullable().describe("Anlage, die beim Buchen aus dem Beleg entstand (GET /anlagen/{id}); sonst null"),
+    asset: documentAsset.nullable().describe("Angaben zur Anlage bei der Kategorie anlage; sonst null"),
+    furtherAssets: z.array(documentAsset).describe("Weitere Anlagen desselben Belegs, Nummer 2 aufwärts; assetNumber in lines ordnet ihnen Positionen zu"),
+    assetId: z.uuid().nullable().describe("Anlage, die beim Buchen aus dem Beleg entstand (GET /anlagen/{id}), bei mehreren die zu asset; sonst null"),
+    assetIds: z.array(z.uuid()).describe("Alle Anlagen, die beim Buchen aus dem Beleg entstanden, in der Reihenfolge von asset und furtherAssets; leer ohne"),
     updatedAt: timestamp,
+    version: z.string().describe("Stand des Belegs; Ändern und Buchen verlangen ihn und lehnen mit 409 ab, wenn sich der Beleg seither geändert hat"),
   })
   .register(responseSchemas, { id: "Document" });
 

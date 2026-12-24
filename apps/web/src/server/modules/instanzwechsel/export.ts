@@ -1,9 +1,10 @@
-import { asc } from "drizzle-orm";
+import { asc, ne } from "drizzle-orm";
 import { ausblendungLesen } from "../../../lib/bereiche.ts";
 import { readAppVersion } from "../../db/app-version.ts";
 import { db, schema } from "../../db/index.ts";
 import { loadFile } from "../../storage.ts";
 import { today } from "../../today.ts";
+import { tagsOfContacts } from "../tags/index.ts";
 import { auswahl, FELDER } from "./felder.ts";
 import { SETTINGS_EXPORT_FORMAT, SETTINGS_EXPORT_VERSION } from "./format.ts";
 import { fileRef, withChecksum } from "./integritaet.ts";
@@ -48,8 +49,6 @@ export async function exportSettings(now = new Date()) {
       const [firma] = await tx.select(auswahl(f.company)).from(schema.company);
       const [einrichtung] = await tx.select(auswahl(f.einrichtung)).from(schema.einrichtung);
       const profile = await tx.select(auswahl(f.letterheadProfiles)).from(schema.letterheadProfiles).orderBy(asc(schema.letterheadProfiles.name));
-      const [logo] = await tx.select(auswahl(f.companyLogo)).from(schema.companyLogo);
-      const [briefpapier] = await tx.select(auswahl(f.letterheadBackground)).from(schema.letterheadBackground);
       const schriften = await tx.select(auswahl(f.customFonts)).from(schema.customFonts).orderBy(asc(schema.customFonts.filename), asc(schema.customFonts.id));
       const layouts = await tx.select(auswahl(f.belegLayouts)).from(schema.belegLayouts).orderBy(asc(schema.belegLayouts.name));
       const units = await tx.select(auswahl(f.units)).from(schema.units).orderBy(asc(schema.units.label));
@@ -59,13 +58,19 @@ export async function exportSettings(now = new Date()) {
         .from(schema.bankverbindungen)
         .orderBy(asc(schema.bankverbindungen.bezeichnung), asc(schema.bankverbindungen.id));
       const contacts = await tx.select(auswahl(f.contacts)).from(schema.contacts).orderBy(asc(schema.contacts.name), asc(schema.contacts.id));
+      // Tags je Kontakt als Namen (#2377); der Import legt sie über das Kontaktformular wieder an
+      const tagsJeKontakt = await tagsOfContacts(
+        contacts.map((contact) => contact.id),
+        tx,
+      );
       const contactPersons = await tx
         .select(auswahl(f.contactPersons))
         .from(schema.contactPersons)
         .orderBy(asc(schema.contactPersons.contactId), asc(schema.contactPersons.name), asc(schema.contactPersons.id));
       const textBlocks = await tx.select(auswahl(f.textBlocks)).from(schema.textBlocks).orderBy(asc(schema.textBlocks.name), asc(schema.textBlocks.id));
       const ownAccounts = await tx.select(auswahl(f.ownAccounts)).from(schema.ownAccounts).orderBy(asc(schema.ownAccounts.account));
-      const [mail] = await tx.select(auswahl(f.mailSettings)).from(schema.mailSettings);
+      // Das Austauschformat setzt einen eigenen Absender voraus. Die Absenderadresse der Instanz wird nie exportiert.
+      const [mail] = await tx.select(auswahl(f.mailSettings)).from(schema.mailSettings).where(ne(schema.mailSettings.transport, "instance"));
       const anhaenge = await tx
         .select(auswahl(f.quoteDefaultAttachments))
         .from(schema.quoteDefaultAttachments)
@@ -84,15 +89,21 @@ export async function exportSettings(now = new Date()) {
         company: firma ?? null,
         // Wie es gilt, auch wenn die Zeile noch die Namen eines älteren Stands trägt (lib/bereiche.ts)
         einrichtung: einrichtung ? { ...einrichtung, ausgeblendeteBereiche: ausblendungLesen(einrichtung.ausgeblendeteBereiche) } : null,
-        letterheadProfiles: profile,
-        logo: logo ? { format: logo.format, ...ablegen(`logo.${logo.format}`, logo.logo) } : null,
-        background: briefpapier ? { format: briefpapier.format, ...ablegen(`briefpapier.${briefpapier.format}`, briefpapier.background) } : null,
+        // Logo und Briefpapier je Profil als Datei daneben (#245); logo und background nennen ältere Dateien
+        letterheadProfiles: profile.map(({ logo, logoFormat, background, backgroundFormat, ...profil }, i) => ({
+          ...profil,
+          logo: logo && logoFormat ? { format: logoFormat, ...ablegen(`profil-${i + 1}-logo.${logoFormat}`, logo) } : null,
+          background:
+            background && backgroundFormat ? { format: backgroundFormat, ...ablegen(`profil-${i + 1}-briefpapier.${backgroundFormat}`, background) } : null,
+        })),
+        logo: null,
+        background: null,
         fonts: schriften.map(({ filename, font }, i) => ({ filename, ...ablegen(schriftPfad(i + 1, filename), font) })),
         layouts,
         units,
         articles,
         bankverbindungen,
-        contacts,
+        contacts: contacts.map((contact) => ({ ...contact, tags: (tagsJeKontakt.get(contact.id) ?? []).map((tag) => tag.name) })),
         contactPersons,
         textBlocks,
         ownAccounts,

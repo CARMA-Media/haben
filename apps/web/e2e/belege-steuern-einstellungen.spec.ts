@@ -301,14 +301,17 @@ test("Belege per E-Mail: Postfach einrichten, Fehler beim Abruf sichtbar", async
   await card.getByLabel("Ordner für Eingangsrechnungen").fill("Belege");
   await card.getByLabel("Freigegebene Absender").fill("rechnung@funknetz.example, @lieferant.example");
   await card.getByLabel("Ordner für Ausgangsrechnungen").fill("Ausgang");
+  await card.getByLabel("Mail im Postfach").selectOption({ label: "Unverändert lassen" });
+  await expect(card.getByText("Die Mail bleibt ungelesen im selben Ordner")).toBeVisible();
   await card.getByRole("button", { name: "Speichern" }).click();
   await expect(card.getByRole("status")).toHaveText("Postfach gespeichert.");
   await card.getByRole("button", { name: "Jetzt abrufen" }).click();
   await expect(card.getByRole("alert")).toContainText("Abruf fehlgeschlagen");
-  // Freigegebene Absender und Ausgangsordner sind gespeichert
+  // Freigegebene Absender, Ausgangsordner und „Unverändert lassen“ sind gespeichert
   await go("/einstellungen?bereich=email");
   await expect(card.getByLabel("Freigegebene Absender")).toHaveValue("rechnung@funknetz.example\n@lieferant.example");
   await expect(card.getByLabel("Ordner für Ausgangsrechnungen")).toHaveValue("Ausgang");
+  await expect(card.getByLabel("Mail im Postfach")).toHaveValue("keep");
 
   await go("/belege");
   await expect(page.getByText(/Belege per E-Mail: Anhänge an belege@mustermann\.example \(Ordner Belege\)/)).toBeVisible();
@@ -1353,6 +1356,35 @@ test("Zeilenwerte aus dem Übermittlungsprotokoll ersetzen Habens Rechnung (#997
   await expect(nachtragen).toBeVisible();
   await nachtragen.locator("summary").first().click();
   await expect(nachtragen.getByLabel("Vereinnahmte Umsatzsteuer sowie Umsatzsteuer auf unentgeltliche Wertabgaben (vereinnahmteUst)")).toBeVisible();
+});
+
+// #484: Das Feld KOST1 erscheint erst, wenn es KOST1-Kostenstellen gibt; die Kostenstelle steht an der Aufwandszeile
+test("Pauschalen: KOST1 am Homeoffice in Liste und Journal", async () => {
+  await go("/pauschalen?jahr=2024");
+  await expect(page.getByRole("region", { name: "Pauschale eintragen" }).getByLabel("Kostenstelle", { exact: true })).toHaveCount(0);
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-pauschale-kost', true)`;
+      await tx`insert into cost_centers (dimension, code, name, created_by) values ('kost1', 'BETRIEB_A', 'Betrieb A', 'e2e-pauschale-kost')`;
+    });
+    await go("/pauschalen?jahr=2024");
+    const neu = page.getByRole("region", { name: "Pauschale eintragen" });
+    await pickOption(neu.getByLabel("Kostenstelle", { exact: true }), "BETRIEB_A Betrieb A");
+    const homeoffice = neu.getByRole("form", { name: "Homeoffice-Pauschale" });
+    await homeoffice.getByLabel("Tage im Homeoffice", { exact: true }).fill("6");
+    await homeoffice.getByRole("button", { name: "36,00\u00a0€ buchen" }).click();
+    await expect(neu.getByRole("status")).toHaveText("Homeoffice-Pauschale über 36,00\u00a0€ gebucht.");
+
+    const liste = page.getByRole("region", { name: /^Eingetragen in/ });
+    await expect(liste.getByRole("columnheader", { name: "KOST1" })).toBeVisible();
+    await expect(liste.getByRole("row").filter({ hasText: "Homeoffice" })).toContainText("BETRIEB_A");
+    const zeilen =
+      await sql`select l.kost1 from journal_lines l join pauschalen p on p.journal_entry_id = l.entry_id where p.date between '2024-01-01' and '2024-12-31' order by l.debit desc`;
+    expect(zeilen.map((z) => z.kost1)).toEqual(["BETRIEB_A", null]);
+  } finally {
+    await sql.end();
+  }
 });
 
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {

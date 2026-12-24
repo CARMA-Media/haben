@@ -1,3 +1,4 @@
+import { nurLeseHinweis } from "./nur-lesen.ts";
 import { isNotFound, isRedirect } from "@tanstack/react-router";
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequestHeaders, setResponseHeader, setResponseStatus } from "@tanstack/react-start/server";
@@ -25,7 +26,9 @@ function toClientError(error: unknown): unknown {
   }
   if (error instanceof ForbiddenError || error instanceof ReadOnlyError) {
     setResponseStatus(403);
-    return clientError(error.message === VERKAUF_GESPERRT ? VERKAUF_GESPERRT : "Das darf nur der Inhaber. Die Steuerberatung hat nur Lesezugriff.");
+    return clientError(
+      nurLeseHinweis() ?? (error.message === VERKAUF_GESPERRT ? VERKAUF_GESPERRT : "Das darf nur der Inhaber. Die Steuerberatung hat nur Lesezugriff."),
+    );
   }
   const fachfehler = userClientError(error);
   if (fachfehler) return fachfehler;
@@ -33,11 +36,11 @@ function toClientError(error: unknown): unknown {
 }
 
 /**
- * Sitzung und Rolle prüfen, dann den Handler ausführen. Für die Steuerberatung läuft er in `runReadOnly`: Jede Transaktion
+ * Sitzung und Rolle prüfen, dann den Handler ausführen. Für die Steuerberatung oder bei gesperrter Instanz läuft er in `runReadOnly`: Jede Transaktion
  * mit Audit-Akteur wird dann abgelehnt, auch wenn eine lesende Funktion aus Versehen etwas schreibt.
  */
 function withAccess(zugriff: Zugriff) {
-  return createMiddleware({ type: "function" }).server(({ next }) =>
+  return createMiddleware({ type: "function" }).server(({ next, method }) =>
     // Jede Logzeile der Server Function trägt den Bereich server (log-kontext.ts), auch die eines unerwarteten Fehlers
     withLogComponent("server", async () => {
       try {
@@ -48,8 +51,11 @@ function withAccess(zugriff: Zugriff) {
           throw new UnauthorizedError();
         }
         if (!darf(user.role, zugriff)) throw new ForbiddenError(user.role === "vertrieb" ? VERKAUF_GESPERRT : undefined);
+        // Vor dem Handler stoppen, auch wenn er nur eine Mail verschickt oder eine Datei speichert.
+        const gesperrt = nurLeseHinweis() !== null;
+        if (gesperrt && method !== "GET") throw new ReadOnlyError();
         const run = () => next({ context: { user } });
-        return await (user.role === "steuerberatung" ? runReadOnly(run) : run());
+        return await (user.role !== "steuerberatung" && !gesperrt ? run() : runReadOnly(run));
       } catch (error) {
         throw toClientError(error);
       }

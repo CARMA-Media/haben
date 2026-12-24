@@ -1,9 +1,10 @@
 import { formatiereUstId, gruppierteIban } from "@haben/core";
-import { useId, useRef, useState } from "react";
+import { type ComponentProps, useId, useRef } from "react";
 import type { ContactInput } from "../server/modules/stammdaten/index.ts";
 import { Field } from "./Field.tsx";
 import { IbanInput } from "./IbanInput.tsx";
 import { ContactKommunikation } from "./ContactKommunikation.tsx";
+import { ContactTagsField } from "./ContactTagsField.tsx";
 import type { KommunikationEintrag } from "@haben/core";
 
 // Abschnitte des Kontaktformulars (ContactForm): Allgemein, Anschrift, Steuer und Zahlung, Rechnungen
@@ -17,6 +18,8 @@ export interface IbanSuggestion {
   valid: boolean;
 }
 
+export type Kontaktrollen = Required<Pick<ContactInput, "isCustomer" | "isSupplier">>;
+
 /** Abschnitt „Allgemein“: Name, Rolle, Kontaktwege und Nummern; isNew: beim Anlegen nennt das Feld Kundennummer die voraussichtlich nächste (nextNumber) */
 export function ContactBasics({
   initial,
@@ -24,14 +27,21 @@ export function ContactBasics({
   nextNumber,
   kommunikation,
   onKommunikation,
+  rollen,
+  onRollen,
+  tags,
 }: {
   initial: ContactInput;
   isNew: boolean;
   nextNumber: string | null;
   kommunikation: KommunikationEintrag[];
   onKommunikation: (liste: KommunikationEintrag[]) => void;
+  /** Gewählte Rollen; die Seite hält sie, weil die DATEV-Personenkonten ihnen folgen (#1439) */
+  rollen: Kontaktrollen;
+  onRollen: (rollen: Kontaktrollen) => void;
+  /** Feld „Tags“ (#2377); ohne, etwa im Dialog aus einem Beleg, fehlt es und die Tags bleiben, wie sie sind */
+  tags?: ComponentProps<typeof ContactTagsField> | undefined;
 }) {
-  const [kunde, setKunde] = useState(initial.isCustomer ?? true);
   const sammelHinweisId = useId();
   return (
     <section className="form-section" aria-labelledby="contact-basics">
@@ -41,13 +51,25 @@ export function ContactBasics({
       </Field>
       <fieldset className="field-group" style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="small">Rolle</legend>
+        {/* defaultChecked, nicht checked: Eine Rolle, die jemand vor der Hydration wählt, steht nicht in rollen, und das nächste
+            Neuzeichnen nähme sie zurück. Gespeichert wird, was im Formular steht. */}
         <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
           <label className="checkbox">
-            <input type="checkbox" name="isCustomer" defaultChecked={initial.isCustomer ?? true} onChange={(e) => setKunde(e.target.checked)} />
+            <input
+              type="checkbox"
+              name="isCustomer"
+              defaultChecked={initial.isCustomer ?? true}
+              onChange={(e) => onRollen({ ...rollen, isCustomer: e.target.checked })}
+            />
             Kunde
           </label>
           <label className="checkbox">
-            <input type="checkbox" name="isSupplier" defaultChecked={initial.isSupplier ?? false} />
+            <input
+              type="checkbox"
+              name="isSupplier"
+              defaultChecked={initial.isSupplier ?? false}
+              onChange={(e) => onRollen({ ...rollen, isSupplier: e.target.checked })}
+            />
             Lieferant
           </label>
         </div>
@@ -59,7 +81,7 @@ export function ContactBasics({
               type="checkbox"
               name="isSammelkontakt"
               defaultChecked={initial.isSammelkontakt ?? false}
-              disabled={!kunde}
+              disabled={!rollen.isCustomer}
               aria-describedby={sammelHinweisId}
             />
             Sammelkontakt
@@ -70,6 +92,7 @@ export function ContactBasics({
           </span>
         </div>
       </fieldset>
+      {tags && <ContactTagsField {...tags} />}
       <ContactKommunikation value={kommunikation} onChange={onKommunikation} />
       <div className="form-row cols-2">
         <Field label="Kundennummer" hint={isNew && nextNumber ? `Leer lassen: Haben vergibt die nächste Nummer, voraussichtlich ${nextNumber}.` : undefined}>
@@ -156,7 +179,7 @@ export function ContactTax({
   );
 }
 
-/** Abschnitt „Rechnungen“: die Sprache */
+/** Abschnitt „Rechnungen“: Sprache und Anrede (#3847) */
 export function ContactInvoices({ initial }: { initial: ContactInput }) {
   return (
     <section className="form-section" aria-labelledby="contact-invoices">
@@ -169,6 +192,9 @@ export function ContactInvoices({ initial }: { initial: ContactInput }) {
               <option value="en">Englisch</option>
             </select>
           )}
+        </Field>
+        <Field label="Anrede" hint="Für {anrede} ohne gewählten Ansprechpartner, etwa „Sehr geehrte Frau Muster“. Leer steht dort „Guten Tag“.">
+          {(control) => <input {...control} name="anrede" maxLength={100} defaultValue={initial.anrede ?? ""} autoComplete="off" />}
         </Field>
       </div>
     </section>

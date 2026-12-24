@@ -171,6 +171,18 @@ test("Kontaktformular: ohne Eingaben keine Rückfrage, mit Eingaben Abbrechen un
   await page.waitForURL(/\/rechnungen$/);
 });
 
+test("Kontaktformular: Eine Auswahl als erste Änderung bleibt stehen und zählt (#3857)", async () => {
+  await go("/kontakte/neu");
+  await weitereAngabenOeffnen(page);
+  // Mit einer Taste statt selectOption: Nur bei einer echten Eingabe zeichnet Redact zwischen input und change neu
+  const format = page.getByLabel("Standardformat für Rechnungen");
+  await format.press("X");
+  await expect(format).toHaveValue("xrechnung-cii");
+  await navigation("Rechnungen").click();
+  await bestaetigen(page, "Ohne Speichern verlassen");
+  await page.waitForURL(/\/rechnungen$/);
+});
+
 test("Kontaktformular: Land und Skontostufen zählen als Änderung, Anlegen und Speichern nicht", async () => {
   await go("/kontakte/neu");
   await landWaehlen(page, "AT");
@@ -215,6 +227,36 @@ test("Kontaktformular: Land und Skontostufen zählen als Änderung, Anlegen und 
   await navigation("Rechnungen").click();
   await expect(rueckfrage()).toBeVisible();
   await rueckfrage().getByRole("button", { name: "Abbrechen" }).click();
+});
+
+test("Kontaktformular: „Nummer vergeben“ zählt als Änderung und vergibt auch am vorhandenen Kontakt, Rolle hin und zurück ändert nichts (#1439)", async () => {
+  await go("/kontakte/neu");
+  await page.getByLabel("Name oder Firma").fill("Nummer Verlassen GmbH");
+  await page.getByLabel("Lieferant", { exact: true }).check();
+  await page.getByRole("button", { name: "Kontakt anlegen" }).click();
+  await page.waitForURL(/\/kontakte\/[0-9a-f-]{36}/);
+  await expect(page.getByRole("heading", { name: "Versionen" })).toBeVisible();
+  await warteAufSeite(page);
+  // Nach dem Umschalten steht die Rolle wieder wie gespeichert
+  await page.getByLabel("Lieferant", { exact: true }).uncheck();
+  await page.getByLabel("Lieferant", { exact: true }).check();
+  await ohneRueckfrageNach("Rechnungen", /\/rechnungen$/);
+
+  await page.goBack();
+  await page.waitForURL(/\/kontakte\/[0-9a-f-]{36}/);
+  await weitereAngabenOeffnen(page);
+  const kreditor = page.getByLabel("DATEV-Kreditor", { exact: true });
+  await expect(kreditor).toHaveAttribute("placeholder", /^nächste freie: 7\d{4}$/);
+  const vorschlag = (await kreditor.getAttribute("placeholder"))!.replace(/\D/g, "");
+  await page.getByRole("button", { name: "Nummer vergeben: Kreditor" }).click();
+  await navigation("Rechnungen").click();
+  await expect(rueckfrage()).toBeVisible();
+  await rueckfrage().getByRole("button", { name: "Abbrechen" }).click();
+  await expect(kreditor).toHaveValue(vorschlag);
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByText("Gespeichert.")).toBeVisible();
+  await expect(page.locator("details.weitere-angaben > summary")).toContainText(`DATEV-Kreditor ${vorschlag}`);
+  await ohneRueckfrageNach("Rechnungen", /\/rechnungen$/);
 });
 
 // Der Browser fragt, wenn die Seite beforeunload abbricht; Chromium zeigt den Dialog in einem Test nicht verlässlich, das Abbrechen schon

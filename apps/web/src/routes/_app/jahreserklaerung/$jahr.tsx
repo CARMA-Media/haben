@@ -5,8 +5,11 @@ import { GewstSection, KapgAngaben, KstSection } from "../../../components/KapgE
 import { EricHinweis } from "../../../components/EricHinweis.tsx";
 import { getAnnualReturns } from "../../../server/functions/annual.ts";
 import styles from "../../../styles/auswertungen.css?url";
+import bankStyles from "../../../styles/bank.css?url";
 import { TaxYearStatus } from "../../../components/jahreserklaerung/TaxYearStatus.tsx";
+import { EinzelGewerbesteuer } from "./-einzel-gewerbesteuer.tsx";
 import { EstSection } from "./-jahr-est.tsx";
+import { GbrGewerbesteuer } from "./-gbr-gewerbesteuer.tsx";
 import { GbrSection } from "./-gbr.tsx";
 import { GbrKapitalSection } from "./-gbr-kapital.tsx";
 import { GbrZuordnungSection } from "./-gbr-zuordnung.tsx";
@@ -20,7 +23,18 @@ export const Route = createFileRoute("/_app/jahreserklaerung/$jahr")({
     if (!Number.isInteger(year) || year < 2000 || year > 2100) throw notFound();
     return getAnnualReturns({ data: year });
   },
-  head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Jahreserklärung ${loaderData?.year ?? ""}`) }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: ({ loaderData }) => ({
+    meta: [{ title: tabTitel(`Jahreserklärung ${loaderData?.year ?? ""}`) }],
+    links: [
+      { rel: "stylesheet", href: styles },
+      // Die Betriebe der Anlage EÜR stehen als Kacheln wie die Konten der Bankseite
+      { rel: "stylesheet", href: bankStyles },
+    ],
+  }),
+  // betrieb: Die Wahl in der Liste „Anlage EÜR für“ mit eingeschalteten Betrieben (#484): ein Betrieb oder „gesamt“
+  validateSearch: (search: Record<string, unknown>): { betrieb?: string } => ({
+    ...(typeof search.betrieb === "string" && /^([0-9a-f-]{36}|gesamt)$/i.test(search.betrieb) ? { betrieb: search.betrieb } : {}),
+  }),
   component: AnnualPage,
   // Jedes Jahr fängt neu an: Eingaben und Aufgeklapptes gehören zu seinem Stand
   remountDeps: ({ params }) => params.jahr,
@@ -28,6 +42,7 @@ export const Route = createFileRoute("/_app/jahreserklaerung/$jahr")({
 
 function AnnualPage() {
   const data = Route.useLoaderData();
+  const { betrieb } = Route.useSearch();
   const navigate = useNavigate();
   const zurueck = jahrSchritt(data.year, -1, IM_KALENDERJAHR);
   const vor = jahrSchritt(data.year, 1, IM_KALENDERJAHR);
@@ -71,9 +86,15 @@ function AnnualPage() {
 
       <div className="stack">
         <UstSection data={data} />
-        {data.gewinnermittlung !== "bilanz" && <EuerSection data={data} />}
-        {data.est && <EstSection year={data.year} est={data.est} laufend={data.laufend} />}
+        {data.gewinnermittlung !== "bilanz" && (
+          <EuerSection data={data} gewaehlt={betrieb} onWahl={(wahl) => void navigate({ to: ".", search: { betrieb: wahl }, resetScroll: false })} />
+        )}
+        {data.est && data.einzelGewerbesteuer && (
+          <EinzelGewerbesteuer key={data.year} year={data.year} gewinnermittlung={data.est.gewinnermittlung} daten={data.einzelGewerbesteuer} />
+        )}
+        {data.est && <EstSection year={data.year} est={data.est} gewst={data.einzelGewerbesteuer} laufend={data.laufend} />}
         {data.gbr && <GbrSection report={data.gbr} vermerkt={data.euer.submitted !== null} />}
+        {data.gbrGewerbesteuer && <GbrGewerbesteuer key={data.year} data={data} daten={data.gbrGewerbesteuer} />}
         {data.gbrKapital && <GbrKapitalSection kapital={data.gbrKapital} />}
         {data.gbr && data.gbrZuordnung && (
           <GbrZuordnungSection year={data.year} buchungen={data.gbrZuordnung} partners={data.gbr.rows} vermerkt={data.euer.submitted !== null} />

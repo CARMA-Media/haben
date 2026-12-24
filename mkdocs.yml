@@ -103,6 +103,7 @@ nav:
       - Anlagen und AfA: anlagen.md
   - Bank:
       - Bankimport und Abgleich: bank.md
+      - Kontoauszüge als Datei: bank-kontoauszuege.md
       - Zahlungsdienstleister:
           - Alle Anbieter: bank-zahlungsdienstleister.md
           - eBay-Kontolöschungen: bank-ebay-kontoloeschungen.md
@@ -133,6 +134,8 @@ nav:
   - Rechtsformen:
       - Bilanzierung im Einzelunternehmen: einzelunternehmen-bilanz.md
       - "GbR: Feststellung und Kapitalkonten": gbr-kapitalkonten.md
+      - "GbR: Sonderbetrieb": gbr-sonderbetrieb.md
+      - "GbR: Gewerbesteuer": gbr-gewerbesteuer.md
       - GmbH und UG:
           - Ablauf eines Jahres: gmbh.md
           - Abschluss: gmbh-abschluss.md
@@ -144,6 +147,8 @@ nav:
       - KI-Assistenten (MCP): ki-assistenten.md
       - REST-API: api.md
       - REST-API, Übersicht: api-uebersicht.md
+      - REST-API, Belege buchen: api-buchen.md
+      - REST-API, Mahnen: api-mahnen.md
       - Webhooks: webhooks.md
       - Dokumentenarchiv: dokumentenarchiv.md
       - Eigene Seiten: eigene-seiten.md
@@ -155,6 +160,7 @@ nav:
       - Roadmap: roadmap.md
       - Releases: releases.md
       - Mitwirken: mitwirken.md
+      - Regeln, die ein Skript prüft: regeln-skripte.md
       - Agentic Engineering: agentic-engineering.md
   - Entwicklung:
       - Umgebung und Regeln: entwicklung.md

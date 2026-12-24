@@ -3,6 +3,7 @@ import { Link, useNavigate, useRouter, getRouteApi } from "@tanstack/react-route
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
+import { AttachmentNames } from "../../../components/AttachmentNames.tsx";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
 import { RechnungVerrechnung } from "../../../components/RechnungVerrechnung.tsx";
 import { SendMailForm } from "../../../components/SendMail.tsx";
@@ -52,7 +53,7 @@ export function FinalInvoice({ data }: { data: Detail }) {
   const cancelled = correctedBy.find((c) => c.kind === "storno" && c.status === "final");
   const canAmend = inhaber && invoice.kind === "rechnung" && !cancelled;
   // Die Steuerberatung hat keinen nächsten Schritt: Sie sendet und mahnt nicht
-  const schritt = inhaber ? naechsterSchritt({ listStatus: data.listStatus, beimKunden: beimKunden(data), mahnwesen }) : null;
+  const schritt = inhaber ? naechsterSchritt({ listStatus: data.listStatus, beimKunden: beimKunden(data), mahnwesen: mahnwesen && !invoice.factoring }) : null;
 
   return (
     <>
@@ -141,7 +142,7 @@ function MailKarte({
       {data.mails.length > 0 ? (
         data.mails.map((m) => (
           <div key={m.id} className="history-row">
-            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+            <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
               {m.kind === "mahnung" ? "Mahnung" : titleOf(invoice)} an {m.recipient}
               <span className="small muted" style={{ display: "block" }}>
                 {formatDateTime(m.createdAt)}
@@ -149,12 +150,8 @@ function MailKarte({
                 {m.ok && m.sentFolder && ` · abgelegt in „${m.sentFolder}“`}
                 {m.ok && m.sentFolderError && ` · ${m.sentFolderError}`}
               </span>
-              {m.attachments.length > 0 && (
-                <span className="small muted" style={{ display: "block" }}>
-                  Anhang: {m.attachments.join(", ")}
-                </span>
-              )}
-            </span>
+              <AttachmentNames names={m.attachments} />
+            </div>
             <OutcomeStatus ok={m.ok}>{m.ok ? "Gesendet" : "Fehlgeschlagen"}</OutcomeStatus>
           </div>
         ))
@@ -279,7 +276,10 @@ function Mahnverlauf({
         </div>
       ))}
       {mahnwesen && mailingId && <SendMailForm key={mailingId} kind="mahnung" id={mailingId} onDone={onMailDone} />}
-      {inhaber && mahnwesen && data.overdue && (
+      {inhaber && mahnwesen && data.overdue && data.invoice.factoring && (
+        <p className="small muted">Die Forderung ist abgetreten. Kläre die Mahnung mit dem Zahlungsempfänger.</p>
+      )}
+      {inhaber && mahnwesen && data.overdue && !data.invoice.factoring && (
         <div className="actions">
           <Link to="/rechnungen/mahnwesen/$id" params={{ id: data.invoice.id }} className={primaer ? "btn btn-primary" : "btn"}>
             {data.dunnings.length === 0 ? "Zahlungserinnerung erstellen" : "Nächste Mahnstufe"}

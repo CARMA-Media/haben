@@ -1,5 +1,5 @@
 {
-  "id": "7f4b4810-1aec-40f0-b22f-39262db45090",
+  "id": "91eaf640-8b7f-460e-b1f0-027653c7e866",
   "prevId": "37dee13f-f195-468e-86a5-430b1171f183",
   "version": "7",
   "dialect": "postgresql",
@@ -13101,7 +13101,7 @@
       "checkConstraints": {
         "invitations_role": {
           "name": "invitations_role",
-          "value": "\"invitations\".\"role\" in ('steuerberatung', 'vertrieb')"
+          "value": "\"invitations\".\"role\" = 'steuerberatung'"
         }
       },
       "isRLSEnabled": false
@@ -14341,6 +14341,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "factoring": {
+          "name": "factoring",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "recurring_id": {
           "name": "recurring_id",
           "type": "uuid",
@@ -14858,6 +14864,10 @@
         "invoices_bankverbindung_entwurf": {
           "name": "invoices_bankverbindung_entwurf",
           "value": "\"invoices\".\"status\" = 'draft' or \"invoices\".\"bankverbindung_id\" is null"
+        },
+        "invoices_factoring_ueberweisung": {
+          "name": "invoices_factoring_ueberweisung",
+          "value": "\"invoices\".\"factoring\" is null or (\"invoices\".\"kind\" = 'rechnung' and \"invoices\".\"payment_method\" = 'ueberweisung')"
         },
         "invoices_paid_payment": {
           "name": "invoices_paid_payment",
@@ -24838,7 +24848,7 @@
       "checkConstraints": {
         "sso_roles_role": {
           "name": "sso_roles_role",
-          "value": "\"sso_roles\".\"role\" in ('inhaber', 'steuerberatung', 'vertrieb')"
+          "value": "\"sso_roles\".\"role\" in ('inhaber', 'steuerberatung')"
         }
       },
       "isRLSEnabled": false
@@ -25836,7 +25846,7 @@
       "checkConstraints": {
         "user_role": {
           "name": "user_role",
-          "value": "\"user\".\"role\" in ('inhaber', 'steuerberatung', 'vertrieb')"
+          "value": "\"user\".\"role\" in ('inhaber', 'steuerberatung')"
         }
       },
       "isRLSEnabled": false

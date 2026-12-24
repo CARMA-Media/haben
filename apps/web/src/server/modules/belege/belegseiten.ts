@@ -17,6 +17,12 @@ function seiten(nutzer: string) {
   return pdfDienst().fuerNutzer(nutzer);
 }
 
+/** Seiten eines PDF, das noch kein Beleg ist, mit seiner Prüfsumme als Schlüssel (Vorschau beim Übernehmen, #3753) */
+export const dateiSeiten = seiten;
+
+/** Erste Seite eines gespeicherten PDF in lesbarer Größe, etwa einer Rechnung im Panel der Bankseite; null: nicht lesbar */
+export const ersteSeite = (nutzer: string, schluessel: string, laden: () => Promise<Buffer>) => seiten(nutzer).bild(schluessel, laden, 1, 1000);
+
 type ArchivSeitenzugriff = { quelle: ArchivSeitenquelle; rolle: Rolle };
 
 const archivDateien = { altbeleg: schema.lexofficeVoucherFiles, auftrag: schema.legacyOrderFiles };

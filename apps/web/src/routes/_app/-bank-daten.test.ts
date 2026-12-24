@@ -4,7 +4,6 @@ import {
   type Allocation,
   type Data,
   filterGesetzt,
-  fortschrittText,
   type Detail,
   fortschrittArt,
   hatMarktplatzKonto,
@@ -12,6 +11,7 @@ import {
   naechsteSchritte,
   naechstenOffenenZiel,
   nextOpenAfter,
+  sprungZiel,
   offenText,
   type Posten,
   restAngebot,
@@ -277,13 +277,6 @@ describe("Filterleiste der Umsatzliste (#1974)", () => {
     );
   });
 
-  it("nennt die offenen nicht noch einmal im Filter „Offen“, dort stehen sie schon im Chip und im Zähler", () => {
-    expect(fortschrittText(undefined, 9)).toBeNull();
-    expect(fortschrittText("offen", 9)).toBeNull();
-    expect(fortschrittText("alle", 9)).toBe("9 Umsätze noch offen");
-    expect(fortschrittText("zugeordnet", 1)).toBe("1 Umsatz noch offen");
-  });
-
   it("hält „Offen“ ohne Suche für ungefiltert, wie die Seite ohne Adresse startet", () => {
     expect(filterGesetzt(undefined, undefined)).toBe(false);
     expect(filterGesetzt("offen", "")).toBe(false);
@@ -319,5 +312,32 @@ describe("hatMarktplatzKonto", () => {
   it("ohne Marktplatz gibt es nichts zu fragen", () => {
     expect(hatMarktplatzKonto(konten, "paypal", null)).toBe(false);
     expect(hatMarktplatzKonto(konten, "ebay", undefined)).toBe(false);
+  });
+});
+
+describe("J und K (#1631)", () => {
+  const liste = [{ id: "a" }, { id: "b" }, { id: "p" }, { id: "z" }];
+
+  it("springen vom gewählten Umsatz aus und an den Enden nicht weiter", () => {
+    expect(sprungZiel(liste, 1, 1, "")).toBe("p");
+    expect(sprungZiel(liste, 1, -1, "")).toBe("a");
+    expect(sprungZiel(liste, 3, 1, "")).toBeUndefined();
+    expect(sprungZiel(liste, 0, -1, "")).toBeUndefined();
+  });
+
+  it("gehen von der Zeile mit Fokus aus, wenn sie nicht die gewählte ist: Nach dem Buchen liegt der nächste Vorschlag woanders", () => {
+    // Im Filter „Alle“ bleibt der gebuchte Umsatz in der Liste; dazwischen liegt einer ohne Vorschlag
+    expect(sprungZiel(liste, 0, 1, "tx-p")).toBe("p");
+    // Nach dem letzten geht es vorn weiter
+    expect(sprungZiel(liste, 3, 1, "tx-a")).toBe("a");
+    expect(sprungZiel(liste, 1, 1, "tx-b")).toBe("p");
+  });
+
+  it("gehen von der Zeile mit Fokus aus, wenn der gewählte Umsatz nach dem Buchen fehlt: J wählt sie selbst", () => {
+    expect(sprungZiel(liste, -1, 1, "tx-p")).toBe("p");
+    expect(sprungZiel(liste, -1, -1, "tx-p")).toBe("b");
+    // Ohne Fokus in der Liste wie bisher von vorn
+    expect(sprungZiel(liste, -1, 1, "")).toBe("a");
+    expect(sprungZiel(liste, -1, -1, "")).toBeUndefined();
   });
 });

@@ -2,7 +2,17 @@ import { mitArbeitskostenHinweis } from "./arbeitskosten-hinweis.ts";
 import { join } from "node:path";
 import type { RenderJob } from "./render-protocol.ts";
 import { compileWith, getCompiler, PACKAGE_DIR } from "./typst-compiler.ts";
-import { accountHolder, belegText, collectedByDirectDebit, formatIban, paidInvoicePayment, paymentSentence, referenceMeta } from "./format.ts";
+import {
+  accountHolder,
+  activeFactoring,
+  belegText,
+  collectedByDirectDebit,
+  formatIban,
+  invoicePaymentAccount,
+  paidInvoicePayment,
+  pdfPaymentText,
+  referenceMeta,
+} from "./format.ts";
 import { fileSafe } from "./dateiname.ts";
 import { invoiceKindTitle, texts, TEXTS, type Texts } from "./i18n.ts";
 import { columnAmount, discountText, sheetLines } from "./positionen.ts";
@@ -27,7 +37,7 @@ import {
   type LegalInfo,
 } from "@haben/core";
 import type { InvoiceDocument, InvoiceDocumentLine, Letterhead, Logo } from "./types.ts";
-import { addressLines, deliveryAddressData, recipientLines, senderLine } from "./anschrift.ts";
+import { authorData, deliveryAddressData, recipientLines, sellerLines, senderData, senderLine } from "./anschrift.ts";
 
 const TEMPLATE = join(PACKAGE_DIR, "templates", "rechnung.typ");
 const DUNNING_TEMPLATE = join(PACKAGE_DIR, "templates", "mahnung.typ");
@@ -117,9 +127,10 @@ export function documentPdfData<L extends InvoiceDocumentLine>(
     { label: t.vat(t.rate(tax.rate)), value: t.money(tax.tax) },
   ]);
   return {
-    author: seller.name,
+    ...authorData(seller),
     labels: templateLabels(t, gross),
     senderLine: senderLine(seller),
+    sender: senderData(seller),
     recipient: recipientLines(buyer, seller.land, t),
     deliveryAddress: deliveryAddressData(doc.deliveryAddress, seller.land, t).deliveryAddress,
     ...itemNumberColumn(doc.lines, doc.options),
@@ -137,7 +148,7 @@ export function documentPdfData<L extends InvoiceDocumentLine>(
 
 /** Druckfertige Texte für das Typst-Template; formatiert wird ausschließlich hier. */
 export function pdfData(doc: InvoiceDocument) {
-  const { seller, buyer } = doc;
+  const { buyer } = doc;
   const t = texts(doc.language, doc.currency);
   const title = invoiceKindTitle(t, doc);
 
@@ -160,7 +171,10 @@ export function pdfData(doc: InvoiceDocument) {
   if (buyer.ustId) meta.push({ label: t.buyerVatId, value: buyer.ustId });
 
   const paid = paidInvoicePayment(doc);
-  const { totalRows, included, grossLabel, ...body } = documentPdfData(doc, t, !paid);
+  const factoring = activeFactoring(doc);
+  const account = invoicePaymentAccount(doc);
+  const note = factoring ? [factoring.notice, doc.note].filter(Boolean).join("\n\n") : doc.note;
+  const { totalRows, included, grossLabel, ...body } = documentPdfData({ ...doc, note }, t, !paid && !factoring);
   // Fremdwährung: die Umsatzsteuer zusätzlich in Euro (§ 14 Abs. 4 Nr. 8 UStG, Abschn. 14.5 UStAE)
   const euroTax = doc.euroTax
     ? {
@@ -180,21 +194,21 @@ export function pdfData(doc: InvoiceDocument) {
     reference: doc.corrects ? t.reference(doc.corrects.number, t.date(doc.corrects.issueDate)) : null,
     meta,
     totals: { rows: totalRows, gross: { label: grossLabel(t.totalGross), value: t.money(doc.totals.gross) }, included, euroTax },
-    payment: paymentSentence(doc, t),
-    // GiroCode nur für Rechnungen mit Zahlbetrag in Euro und Konto des Verkäufers (SEPA kennt nur Euro); nicht bei
+    payment: pdfPaymentText(doc, t),
+    // GiroCode nur für Rechnungen mit Zahlbetrag in Euro und Überweisungskonto (SEPA kennt nur Euro); nicht bei
     // Lastschrift, sonst zahlt der Kunde doppelt
     qr:
       doc.kind === "rechnung" &&
       doc.currency === "EUR" &&
       doc.totals.gross > 0 &&
-      seller.iban &&
+      account.iban &&
       doc.options?.giroCode !== false &&
       !paid &&
       !collectedByDirectDebit(doc)
         ? girocodeSvg({
-            name: accountHolder(seller),
-            iban: seller.iban,
-            ...(seller.bic ? { bic: seller.bic } : {}),
+            name: account.name,
+            iban: account.iban,
+            ...(account.bic ? { bic: account.bic } : {}),
             amount: doc.totals.gross,
             text: t.girocodeText(doc.number),
           })
@@ -279,7 +293,7 @@ export function renderLohnPdf(
 
 /** Fußzeile wie auf der Rechnung: Kontakt, Bank, Steuernummern und WEEE-Reg.-Nr. */
 export function footerColumns(seller: InvoiceDocument["seller"], t: Texts = TEXTS.de): string[][] {
-  const contact = [seller.name, ...addressLines(seller, seller.land, t), seller.email];
+  const contact = [...sellerLines(seller, t), seller.email];
   if (seller.telefon) contact.push(`${t.phone} ${seller.telefon}`);
   const bank: string[] = [];
   if (seller.bank) bank.push(seller.bank);

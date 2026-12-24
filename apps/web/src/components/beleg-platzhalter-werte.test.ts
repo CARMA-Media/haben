@@ -78,8 +78,27 @@ describe("belegPlatzhalter", () => {
     expect(werte(editor("de", "angebot")).anrede).toBe("Sehr geehrte Frau Beispiel");
   });
 
+  it("setzt {anrede} ohne gewählte Person aus dem Kontakt, mit Person nur aus ihr (#3847)", () => {
+    const anrede = (contactPersonId: string, kind: "rechnung" | "angebot" = "rechnung") =>
+      werte({ ...editor("de", kind), contact: { name: "Musterhof Ltd", anrede: "Hallo Musterhof" }, contactPersonId } as InvoiceEditorModel).anrede;
+    expect(anrede("")).toBe("Hallo Musterhof");
+    expect(anrede("", "angebot")).toBe("Hallo Musterhof");
+    expect(anrede("p1")).toBe("Sehr geehrte Frau Beispiel");
+    expect(anrede("p2")).toBe("Guten Tag");
+  });
+
   it("lässt die IBAN ohne gewähltes Zahlungskonto weg", () => {
     expect(werte(editor("de")).iban).toBeUndefined();
+  });
+
+  it("zeigt bei einer abgetretenen Rechnung die IBAN des Zahlungsempfängers", () => {
+    const rechnung: InvoiceEditorModel = {
+      ...editor("de"),
+      paymentMethod: "ueberweisung",
+      factoring: { name: "Muster Factoring", iban: "DE89370400440532013000", notice: "Forderung abgetreten." },
+    };
+    expect(werte(rechnung).iban).toBe("DE89 3704 0044 0532 0130 00");
+    expect(werte({ ...rechnung, paymentMethod: "lastschrift" }).iban).toBeUndefined();
   });
 
   it("zählt {gueltig} in der Rechnung nicht als unbekannt: Die Ersetzung setzt es leer ein, statt es stehen zu lassen", () => {

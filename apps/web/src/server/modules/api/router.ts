@@ -1,3 +1,5 @@
+import { runReadOnly } from "../../db/actor.ts";
+import { nurLeseHinweis } from "../../nur-lesen.ts";
 import { env } from "../../env.ts";
 import { readBodyLimited } from "../../body-limit.ts";
 import { reportInternalError, userMessage } from "../../errors.ts";
@@ -6,7 +8,7 @@ import { today } from "../../today.ts";
 import { authenticateMcp, hasScope, rateLimited, recordMcpCall, type McpAccess } from "../mcp/index.ts";
 import { fail, toResponse, type ApiRequest, type ApiResult } from "./http.ts";
 import { openApiDocument } from "./openapi.ts";
-import { API_ROUTES, type ApiRoute, type Multipart } from "./routes.ts";
+import { API_ROUTES, routeScopes, type ApiRoute, type Multipart } from "./routes.ts";
 
 /*
  * Einstieg der REST-API (#199): Pfad zuordnen, Token und Recht prüfen, Rate begrenzen, Body lesen (JSON, für Belege und
@@ -115,23 +117,30 @@ const apiActor = (access: Pick<McpAccess, "tokenId" | "clientName">) => `api:${a
 
 /** Ab hier ist das Token gültig: Rate, Recht, Body, Handler */
 async function authorized(route: ApiRoute, access: McpAccess, params: Record<string, string>, request: Request, url: URL): Promise<ApiResult> {
-  if (!hasScope(access.scopes, route.scope)) {
-    return fail("forbidden", `Diesem Token fehlt das Recht „${route.scope}“. In Haben unter Einstellungen › KI-Assistenten und API ein Token damit anlegen.`);
+  const scopes = routeScopes(route);
+  if (!scopes.some((scope) => hasScope(access.scopes, scope))) {
+    const names = scopes.map((scope) => `„${scope}“`).join(" oder ");
+    return fail("forbidden", `Diesem Token fehlt das Recht ${names}. In Haben unter Einstellungen › KI-Assistenten und API ein Token damit anlegen.`);
   }
+  const hinweis = nurLeseHinweis();
+  if (hinweis && route.method !== "GET") return fail("forbidden", hinweis);
   const body = await readBody(route, request);
   if ("failure" in body) return body.failure;
-  return runHandler(route, {
-    actor: apiActor(access),
-    tokenName: access.clientName,
-    params,
-    query: firstValues(url.searchParams),
-    body: body.body,
-    baseUrl: env().BETTER_AUTH_URL.replace(/\/$/, ""),
-    today: today(),
-    finalizeSource: access.finalizeSource,
-    tokenId: access.tokenId,
-    scopes: access.scopes,
-  });
+  const run = () =>
+    runHandler(route, {
+      actor: apiActor(access),
+      tokenName: access.clientName,
+      params,
+      query: firstValues(url.searchParams),
+      body: body.body,
+      baseUrl: env().BETTER_AUTH_URL.replace(/\/$/, ""),
+      today: today(),
+      finalizeSource: access.finalizeSource,
+      finalizeUnpaid: access.finalizeUnpaid,
+      tokenId: access.tokenId,
+      scopes: access.scopes,
+    });
+  return hinweis ? runReadOnly(run) : run();
 }
 
 async function dispatch(request: Request): Promise<ApiResult> {

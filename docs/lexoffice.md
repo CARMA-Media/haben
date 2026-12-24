@@ -22,6 +22,7 @@ Buchungen, Bankumsätze und ELSTER-Protokolle liefert keiner der Wege; die legst
 | So geht es | API-Schlüssel in Haben eintragen, **Alles abrufen** | Skript aus Haben in der Browser-Konsole von `app.lexware.de` starten, die ZIP-Dateien in Haben hochladen | DATEV-Buchungsstapel und Belegexport aus Lexware Office hochladen |
 | Schritte | 1 bis 5 | 2 bis 5 | 4 und 5 |
 | Kontakte | ✓ | ✓ | – |
+| Artikel | ✓ | ✓ | per [CSV-Import](csv-import.md#artikel) |
 | Rechnungen und Belege mit Positionen, Zahlungen und Steuerart | ✓ | ✓, Steuer je Position nachgerechnet | – |
 | Original-PDF und E-Rechnungs-XML je Beleg | ✓ | ✓ | nur als ZIP im Archiv, ohne Suche nach Nummer |
 | [Buchungen ohne Beleg](#buchungen-ohne-beleg) | – | ✓ | nur im DATEV-Stapel |
@@ -32,7 +33,7 @@ Buchungen, Bankumsätze und ELSTER-Protokolle liefert keiner der Wege; die legst
 
 Im Umzug fragt Haben zuerst, ob du die Public API hast, und zeigt dann die Schritte dieses Wegs; „Nein oder weiß ich nicht“ führt zur Sicherung aus der Web-Oberfläche. Hast du Tarif XL, nimm die Public API. Sonst ist die Sicherung aus der Web-Oberfläche der Weg, der dieselben Daten bringt. Nur über die Exporte bleibt, wenn das Skript scheitert.
 
-Bei jedem Weg gilt: Anlagen trägst du mit dem Restbuchwert ein, einzeln oder als CSV-Liste ([Anlagen](anlagen.md#übernahme-aus-lexoffice), [CSV-Import](csv-import.md#anlagen)), Artikel kommen per [CSV-Import](csv-import.md#artikel). Angebote, Aufträge, Lieferscheine und Mahnungen übernimmt Haben nicht.
+Bei jedem Weg gilt: Anlagen trägst du mit dem Restbuchwert ein, einzeln oder als CSV-Liste ([Anlagen](anlagen.md#übernahme-aus-lexoffice), [CSV-Import](csv-import.md#anlagen)). Angebote, Aufträge, Lieferscheine und Mahnungen übernimmt Haben nicht.
 
 Unter **Archiv › Belege** öffnest du die PDFs und Bilder übernommener Belege in der [Seitenansicht](belege.md#seitenansicht-im-archiv).
 
@@ -44,7 +45,7 @@ Unter **Archiv › Belege** öffnest du die PDFs und Bilder übernommener Belege
 
 ## Umzug ohne Public API (Tarife S, M und L)
 
-Ein Skript läuft in deinem angemeldeten Lexware Office, liest Kontakte, Rechnungen, Gutschriften und Belege mit Zahlungen, Original-PDF und E-Rechnungs-XML sowie die [Buchungen ohne Beleg](#buchungen-ohne-beleg) und lädt sie als ZIP-Dateien herunter. Haben übernimmt diese Sicherung wie einen Abruf über die API; Schritt 2 bis 5 laufen danach unverändert. Was für Skripte im Browser gilt und warum wir sie für zulässig halten, steht unter [Skripte im Browser](umzug.md#skripte-im-browser).
+Ein Skript läuft in deinem angemeldeten Lexware Office, liest Kontakte, Artikel, Rechnungen, Gutschriften und Belege mit Zahlungen, Original-PDF und E-Rechnungs-XML sowie die [Buchungen ohne Beleg](#buchungen-ohne-beleg) und lädt sie als ZIP-Dateien herunter. Haben übernimmt diese Sicherung wie einen Abruf über die API; Schritt 2 bis 5 laufen danach unverändert. Was für Skripte im Browser gilt und warum wir sie für zulässig halten, steht unter [Skripte im Browser](umzug.md#skripte-im-browser).
 
 ### Sicherung aus der Web-Oberfläche
 
@@ -66,10 +67,10 @@ In Lexware Office kannst du einen Bankumsatz direkt einer Kategorie zuordnen, oh
 
 - Als Einnahme- bzw. Ausgabebeleg ohne Nummer und ohne Datei, mit dem Namen aus dem Bankumsatz als Kontakt und dem Verwendungszweck in der Notiz „Buchung ohne Beleg“. Bezahlt ist er am Buchungstag des Bankumsatzes.
 - Eine Ausgabe bestätigst du in der Belegansicht mit **Buchung ohne Beleg bestätigen** ([Dateistand](umzug.md#dateistand)). Die Bestätigung ersetzt keinen Eigenbeleg; für den Vorsteuerabzug braucht es die Rechnung.
-- Die Steuer rechnet Haben aus Betrag und Satz wie Lexware Office aus dem Bruttobetrag heraus (250,00 € zu 19 % → 39,92 €).
+- Die Steuer rechnet Haben aus Betrag und Satz wie Lexware Office aus dem Bruttobetrag heraus (250,00 € zu 19 % → 39,92 €), außer bei [§ 13b und innergemeinschaftlichem Erwerb](#eingangsbelege-nach-13b).
 - **Privat und Geldtransit:** Buchungen, deren Kategorien alle „privat“, „Geldtransit“, „Einkommensteuer“, „Kirchensteuer“ oder „Solidaritätszuschlag“ im Namen tragen, sind archiviert, zählen aber weder in Einnahmen und Ausgaben noch in der Umsatzsteuer; der Abgleich weist sie getrennt aus. Bei GmbH und UG gilt die [Einordnung bei GmbH und UG](#einordnung-bei-gmbh-und-ug).
 
-Hast du per API umgezogen, fehlen diese Buchungen. Entferne dann den API-Schlüssel mit **Schlüssel entfernen**, damit Haben den Kasten für die Sicherung zeigt, lass das Skript laufen und lade die Sicherung hoch: Haben überspringt die Belege, die schon da sind, und übernimmt nur die Buchungen ohne Beleg.
+Hast du per API umgezogen, fehlen diese Buchungen. Entferne dann den API-Schlüssel mit **Schlüssel entfernen**, damit Haben den Kasten für die Sicherung zeigt, lass das Skript laufen und lade die Sicherung hoch: Haben überspringt, was schon da ist, und übernimmt, was fehlt, etwa die Buchungen ohne Beleg.
 
 ### Nur über die Exporte
 
@@ -89,8 +90,9 @@ Die Prüfungen „Belege und Rechnungen per API abgerufen“ und „Jeder Beleg 
 Füge den API-Schlüssel ein und klicke **Prüfen und speichern**; klappt das, steht der Firmenname aus Lexware Office da. Nach dem Umzug löschst du ihn mit **Schlüssel entfernen** und widerrufst ihn in Lexware Office. **Alles abrufen** holt dann:
 
 1. **Kontakte** mit Rolle (ohne Rolle als Kunde), Kunden- und Lieferantennummer, Rechnungsadresse, erster E-Mail-Adresse und USt-IdNr.; weitere Lieferadressen als [Lieferanschriften](kontakte.md#lieferanschriften). Archivierte Kontakte kommen archiviert an. Einen gleichnamigen Kontakt verknüpft Haben, ohne Lieferadressen dazuzunehmen.
-2. **Belegliste:** Ausgangsrechnungen, Gutschriften und Abschlagsrechnungen aus dem Rechnungsmodul sowie Einnahme- und Ausgabebelege samt Gutschriften aus der Buchhaltung, archiviert und nicht archiviert.
-3. **Belege und Dateien:** Details, Zahlungen, Original-PDF, bei E-Rechnungen das XML und bei Buchhaltungsbelegen alle Anhänge, dazu die Namen der Kategorien.
+2. **Artikel** in den Artikelkatalog, archivierte archiviert. Einen Artikel mit gleicher Artikelnummer (ohne Nummer: gleicher Bezeichnung) verknüpft Haben, statt ihn zu ändern. Artikel mit unbekannter [Einheit](csv-import.md#artikel) oder anderem Steuersatz als 19, 7 und 0 % stehen bei den offenen Punkten.
+3. **Belegliste:** Ausgangsrechnungen, Gutschriften und Abschlagsrechnungen aus dem Rechnungsmodul sowie Einnahme- und Ausgabebelege samt Gutschriften aus der Buchhaltung, archiviert und nicht archiviert.
+4. **Belege und Dateien:** Details, Zahlungen, Original-PDF, bei E-Rechnungen das XML und bei Buchhaltungsbelegen alle Anhänge, dazu die Namen der Kategorien.
 
 Bei Schlussrechnungen rechnet Haben die verrechneten Abschläge je Steuersatz heraus; die Abschlagsrechnungen sind eigene Belege und zählen nicht doppelt. Bei ungeprüften Belegen ohne Belegdatum nimmt Haben das Anlagedatum.
 
@@ -107,7 +109,7 @@ Bei Schlussrechnungen rechnet Haben die verrechneten Abschläge je Steuersatz he
 <a id="schritt-3-offene-posten-übernehmen"></a><a id="stichtag"></a><a id="wie-gebucht-wird"></a><a id="was-nicht-übernommen-wird"></a><a id="schritt-4-exporte-ablegen"></a><a id="datev-buchungsstapel"></a><a id="abschluss-aus-dem-datev-stapel-gmbh-und-ug"></a><a id="eröffnung-aus-dem-datev-stapel-gmbh-und-ug"></a><a id="schritt-5-abgleich-je-jahr"></a><a id="rechnungsnummern-weiterzählen"></a><a id="unveränderlich-archiviert"></a><a id="umzug-einer-gmbh-oder-ug"></a><a id="darf-ich-das"></a><a id="worum-es-geht"></a><a id="wann-umziehen-am-besten-zum-jahreswechsel"></a><a id="umsatzsteuer-je-monat"></a><a id="andere-api-adresse"></a>Offene Posten, Exporte und Abgleich je Jahr stehen unter [Umzug nach Haben](umzug.md): [Stichtag](umzug.md#stichtag), [offene Posten](umzug.md#schritt-3-offene-posten-übernehmen), [DATEV-Buchungsstapel](umzug.md#datev-buchungsstapel), [Abgleich je Jahr](umzug.md#schritt-5-abgleich-je-jahr), [Eröffnung aus dem DATEV-Stapel (GmbH und UG)](umzug.md#eröffnung-aus-dem-datev-stapel-gmbh-und-ug) und [Vor der Kündigung](umzug.md#vor-der-kündigung). Bei Lexware Office kommt dazu:
 
 - **Zahllast der Voranmeldung:** Lexware Office führt sie als Ausgabebeleg des Finanzamts mit einer Nummer wie „UStVA-2026-10“. Haben erkennt sie daran oder am Finanzamt als Kontakt mit Umsatzsteuer in Kategorie oder Nummer und übernimmt sie nicht als Beleg ([Schritt 3](umzug.md#schritt-3-offene-posten-übernehmen)).
-- **Kategorie** eines übernommenen Ausgabebelegs leitet Haben grob aus den Kategorienamen ab.
+- **Kategorie** eines übernommenen Ausgabebelegs leitet Haben je Position grob aus dem Kategorienamen ab.
 - **Gewerbesteuer und Einkommensteuer** erkennt Haben am Namen der Kategorie.
 - **Exporte:** den IDEA-Export für die Betriebsprüfung und den DATEV-Export findest du unter **Einstellungen › Export**.
 
@@ -141,7 +143,23 @@ Neutral ist ein Beleg nur, wenn jede seiner Kategorien es ist. Haben ordnet beim
 | Steuerfrei | Steuerfrei |
 | mit Unterart Fernverkauf oder elektronische Dienstleistung | OSS |
 
-Kz 45 meldet Haben [mit der Rechnung](umsatzsteuer.md#umsätze-ohne-steuer-kz-21-41-43-45-und-48); hat Lexware Office sie mit der Zahlung gemeldet, weicht Kz 45 zwischen dem Monat der Rechnung und dem der Zahlung ab. Die Eingangsseite von § 13b (Kz 46, 47, 84, 85, 67), Berichtigungen nach § 17 und von Hand geänderte Voranmeldungen rechnet Haben nicht nach. Fehlen [Buchungen ohne Beleg](#buchungen-ohne-beleg), weicht Kz 66 ab. Mit einem [KI-Assistenten](ki-assistenten.md#voranmeldungen-aus-lexware-office-vergleichen) vergleichst du die Voranmeldungen auch im Gespräch.
+Kz 45 meldet Haben [mit der Rechnung](umsatzsteuer.md#umsätze-ohne-steuer-kz-21-41-43-45-und-48); hat Lexware Office sie mit der Zahlung gemeldet, weicht Kz 45 zwischen dem Monat der Rechnung und dem der Zahlung ab. Berichtigungen nach § 17 und von Hand geänderte Voranmeldungen rechnet Haben nicht nach. Fehlen [Buchungen ohne Beleg](#buchungen-ohne-beleg), weicht Kz 66 ab. Mit einem [KI-Assistenten](ki-assistenten.md#voranmeldungen-aus-lexware-office-vergleichen) vergleichst du die Voranmeldungen auch im Gespräch.
+
+<a id="eingangsbelege-nach-13b"></a>**Eingangsbelege nach [§ 13b UStG](https://www.gesetze-im-internet.de/ustg_1980/__13b.html) und innergemeinschaftliche Erwerbe ([§ 1a UStG](https://www.gesetze-im-internet.de/ustg_1980/__1a.html))** erkennt Haben am Namen der Kategorie:
+
+| Kategorie in Lexware Office | Bemessungsgrundlage | Steuer und Vorsteuer |
+| --- | --- | --- |
+| [Leistung aus der EU](https://help.lexware.de/de-form/articles/548215): „Fremdleistungen §13b“, „Beratung §13b“, „Fortbildung §13b“, „Lizenzen und Konzessionen §13b“, „Werbung §13b“ | Kz 46 | Kz 47 und 67 |
+| [Leistung aus dem Drittland](https://help.lexware.de/de-form/articles/548216): dieselben Namen mit „Drittland“ | Kz 84 | Kz 85 und 67 |
+| [„Bauleistungen §13b“](https://help.lexware.de/de-form/articles/548214) | Kz 84 | Kz 85 und 67 |
+| [„Innergemeinschaftlicher Erwerb“](https://help.lexware.de/de-form/articles/548213) zu 19 % | Kz 89 | Kz 61 (nur Vorsteuer) |
+| „Innergemeinschaftlicher Erwerb“ zu 7 % | Kz 93 | Kz 61 (nur Vorsteuer) |
+| „Innergemeinschaftlicher Erwerb“ zu einem anderen Satz, etwa 16 % im zweiten Halbjahr 2020 | „Andere Bezüge“ | keine |
+| jede andere mit „13b“ im Namen | „Andere Bezüge“ | keine |
+
+Der Betrag der Position zählt als Netto, die Steuer rechnet Haben je Beleg dazu. In Kz 66 geht sie nicht ein. Kennt Haben die Kennzahlen nicht, nennt der Abgleich die Kategorie, beim Erwerb mit dem Satz, und das Jahr bleibt unvollständig: Vergleiche diese Belege mit deiner Voranmeldung. Dasselbe gilt für Kategorien, die nicht in der Tabelle stehen, die eine Sicherung aus der Web-Oberfläche aber als Reverse Charge führt. Erwerbe zu 5 und 16 % meldet Lexware Office in [Kz 95 und 61](https://help.lexware.de/de-form/articles/548036), zu 0 % in [Kz 90](https://help.lexware.de/de-form/articles/548213).
+
+Haben ordnet beim Anzeigen ein; schon hochgeladene oder abgerufene Belege brauchst du nicht neu zu holen. Hast du einen solchen Beleg bis Version 0.19.1 als [offenen Posten](umzug.md#schritt-3-offene-posten-übernehmen) übernommen, bleibt er in Haben falsch in Netto und Vorsteuer aufgeteilt; der Zahlbetrag stimmt.
 
 ## Vor der Kündigung
 

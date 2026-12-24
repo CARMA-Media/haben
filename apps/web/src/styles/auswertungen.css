@@ -93,6 +93,12 @@
 .journal-table td { vertical-align: top; }
 .journal-table .lines-row td { background: var(--ground); font-size: 13px; padding-top: 4px; padding-bottom: 4px; border-top: 0; }
 .journal-table .more { font-size: 12px; color: var(--muted); margin-left: 4px; }
+/* Namen der Konten aus „Bank“ sind frei und bis zu 100 Zeichen lang, auch ohne Leerzeichen (#3761) */
+/* In den Tabellen nur am Handy: Breiter zöge anywhere die Spalten zusammen und bräche auch kurze Wörter um */
+@media (max-width: 860px) {
+  .journal-table :is(td[data-label="Soll"], td[data-label="Haben"]) .small, .journal-table td[data-label="Konto"], .report-table td[data-label="Bezeichnung"] { overflow-wrap: anywhere; }
+}
+.page-head > div:has(h1 > .mono) { min-width: 0; overflow-wrap: anywhere; }
 .expand-btn { all: unset; cursor: pointer; color: var(--muted); padding: 0 4px; border-radius: var(--small-radius); }
 .expand-btn:focus-visible { outline: 2px solid var(--focus); }
 
@@ -268,6 +274,10 @@
 .jump-target { scroll-margin-top: 56px; }
 /* BWA (#1380): je Zeile der EÜR eine Tabelle, ihr Titel linksbündig über der Tabelle */
 .bwa-details caption { caption-side: top; text-align: left; font-weight: 600; padding: 16px 0 4px; }
+/* Datum und Betrag stehen auf der ersten Zeile eines umbrochenen Links; ein inline-block (styles.css) richtete sie an der letzten aus */
+@media (max-width: 720px) {
+  .bwa-details td a { display: inline-flex; }
+}
 /* Konten und Anlagen der Form 01 (BwaForm01.tsx) gleich breit: mindestens die Karte, sonst so breit wie die breitere Tabelle */
 .bwa-konten-tabellen { display: inline-block; min-width: 100%; vertical-align: top; }
 .bwa-konten-tabellen > table + table { margin-top: 12px; }
@@ -333,7 +343,7 @@
 /* Der Pfeil steht im Rand der Karte am Anfang der Zeile, damit Datum und Titel in der Flucht der anderen bleiben */
 .fristen-serie::before { content: "›"; content: "›" / ""; position: absolute; left: 4px; width: 8px; text-align: center; color: var(--muted); transition: transform var(--fade); }
 .fristen-serie[aria-expanded="true"]::before { transform: rotate(90deg); }
-.fristen-serie .tag { flex: none; gap: 4px; margin-block: -4px; }
+.fristen-serie .trait { flex: none; gap: 4px; margin-block: -4px; }
 .fristen-zeile.in-serie td[data-label="Frist"] { padding-left: 24px; }
 .fristen-aktionen { display: inline-flex; gap: 4px; }
 .fristen-table tbody .fristen-mehr td { padding: 0; }

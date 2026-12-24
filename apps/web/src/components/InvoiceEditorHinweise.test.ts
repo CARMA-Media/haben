@@ -1,4 +1,4 @@
-import { leistungsdatum } from "@haben/core";
+import { leistungsdatum, TAX_TREATMENT_KEYS, treatmentIssues } from "@haben/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -9,6 +9,9 @@ import {
   FORMAT_HINT,
   ForeignCurrencyHint,
   FOREIGN_CURRENCY_DOCS,
+  KLEINBETRAG_ANSCHRIFT_HINT,
+  kleinbetragOhneAnschrift,
+  quoteTaxNumberHint,
   ServiceHint,
   serviceHintIds,
   serviceHintState,
@@ -170,5 +173,64 @@ describe("Hinweis vor dem Festschreiben (#2108)", () => {
       "Vor dem Festschreiben: Firmendaten: IBAN fehlt; Kundennummer fehlt; Kunde fehlt.",
     );
     expect(vorFestschreibenText([], ["Kunde fehlt"])).toBe("Vor dem Festschreiben: Kunde fehlt.");
+  });
+});
+
+describe("Hinweis im Angebot ohne eigene Steuernummer oder USt-IdNr. (#3831)", () => {
+  const firma = (steuernummer: string, ustId: string) => ({ steuernummer, ustId });
+
+  it("nennt, was die Rechnung später braucht", () => {
+    expect(quoteTaxNumberHint(firma("", ""), "regulaer")).toBe(
+      "In den Firmendaten fehlt Steuernummer oder USt-IdNr. Ein Angebot geht auch ohne, Rechnung und Auftragsbestätigung daraus erst mit der Nummer.",
+    );
+    expect(quoteTaxNumberHint(firma("198/113/10010", ""), "reverse_charge")).toBe(
+      "In den Firmendaten fehlt deine USt-IdNr. Ein Angebot geht auch ohne, die Rechnung daraus erst mit der Nummer.",
+    );
+    expect(quoteTaxNumberHint(firma("", " "), "reverse_charge")).toBe(
+      "In den Firmendaten fehlt deine USt-IdNr. Ein Angebot geht auch ohne, Rechnung und Auftragsbestätigung daraus erst mit der Nummer.",
+    );
+  });
+
+  it("fehlt, sobald die Nummern für die gewählte Umsatzsteuer reichen", () => {
+    expect(quoteTaxNumberHint(firma("198/113/10010", ""), "regulaer")).toBeNull();
+    expect(quoteTaxNumberHint(firma("", "DE123456788"), "reverse_charge")).toBeNull();
+  });
+
+  it("erscheint bei genau den Behandlungen, deren Rechnung ohne eigene USt-IdNr. gesperrt ist", () => {
+    for (const treatment of TAX_TREATMENT_KEYS) {
+      const gesperrt = treatmentIssues(treatment, { rates: [0] }, "DE").some((issue) => issue.includes("deine USt-IdNr."));
+      expect(quoteTaxNumberHint(firma("198/113/10010", ""), treatment) !== null, treatment).toBe(gesperrt);
+    }
+  });
+});
+
+// Kleinbetragsrechnung ohne vollständige Anschrift (#3639): Hinweis statt der Meldung „Anschrift des Kunden unvollständig“
+describe("Hinweis zur Kleinbetragsrechnung", () => {
+  const ohneStrasse = { strasse: "", plz: "20457", ort: "Hamburg" };
+  const entwurf = {
+    kind: "rechnung",
+    variant: null,
+    format: "zugferd",
+    currency: "EUR",
+    gross: 1_999,
+    taxTreatment: "regulaer",
+    contact: ohneStrasse,
+  } as const;
+
+  it("gilt bis 250 € bei unvollständiger Anschrift, auch für Kleinunternehmer", () => {
+    expect(kleinbetragOhneAnschrift(entwurf)).toBe(true);
+    expect(kleinbetragOhneAnschrift({ ...entwurf, taxTreatment: "kleinunternehmer", gross: 25_000 })).toBe(true);
+  });
+
+  it("fehlt bei vollständiger Anschrift, ohne Kunden, im Angebot und über 250 €", () => {
+    expect(kleinbetragOhneAnschrift({ ...entwurf, contact: { ...ohneStrasse, strasse: "Hafenweg 3" } })).toBe(false);
+    expect(kleinbetragOhneAnschrift({ ...entwurf, contact: null })).toBe(false);
+    expect(kleinbetragOhneAnschrift({ ...entwurf, kind: "angebot" })).toBe(false);
+    expect(kleinbetragOhneAnschrift({ ...entwurf, gross: 25_001 })).toBe(false);
+    expect(kleinbetragOhneAnschrift({ ...entwurf, format: "xrechnung-cii" })).toBe(false);
+  });
+
+  it("nennt erst die Folge, dann den Paragrafen", () => {
+    expect(KLEINBETRAG_ANSCHRIFT_HINT).toBe("Die Anschrift des Kunden ist nicht nötig: Bis 250 € genügt eine Kleinbetragsrechnung (§ 33 UStDV).");
   });
 });

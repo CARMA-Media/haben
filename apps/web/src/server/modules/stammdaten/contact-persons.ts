@@ -1,13 +1,14 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 
 /**
- * Ansprechpartner am Kontakt (#424). Eine Person ist änderbar, aber nicht löschbar (Trigger, drizzle/0207): Sie kann an
- * Entwürfen hängen, und beim Festschreiben steht ihr Stand als `ansprechpartner` im Käufer des Belegs. Wer nicht mehr
- * dabei ist, wird deaktiviert; ein Entwurf behält die gewählte Person trotzdem, neu wählbar sind nur aktive.
+ * Ansprechpartner am Kontakt (#424). Eine Person ist änderbar; beim Festschreiben steht ihr Stand als `ansprechpartner` im
+ * Käufer des Belegs. Löschbar ist sie nur, solange kein Angebot und keine Rechnung sie nennt, auch kein Entwurf (#3832,
+ * Fremdschlüssel der Belege). Sonst wird sie deaktiviert; ein Entwurf behält die gewählte Person trotzdem, neu wählbar
+ * sind nur aktive. Höchstens eine aktive Person je Kontakt ist der Standard für neue Belege (#3880).
  */
 
 export class ContactPersonError extends UserError {}
@@ -25,6 +26,8 @@ export const contactPersonInputSchema = z.object({
   funktion: z.string().trim().max(100).default(""),
   /** Freitext für {anrede} in Rechnung und Angebot (#3129), etwa „Sehr geehrte Frau Muster“; nie aus dem Namen abgeleitet, leer = „Guten Tag“ */
   anrede: z.string().trim().max(100).default(""),
+  /** Standard für neue Belege (#3880); löst den bisherigen des Kontakts ab */
+  isDefault: z.boolean().default(false),
 });
 
 export type ContactPersonInput = z.input<typeof contactPersonInputSchema>;
@@ -37,6 +40,7 @@ export interface ContactPerson {
   telefon: string;
   funktion: string;
   anrede: string;
+  isDefault: boolean;
   deactivatedAt: Date | null;
 }
 
@@ -48,6 +52,7 @@ const columns = {
   telefon: schema.contactPersons.telefon,
   funktion: schema.contactPersons.funktion,
   anrede: schema.contactPersons.anrede,
+  isDefault: schema.contactPersons.isDefault,
   deactivatedAt: schema.contactPersons.deactivatedAt,
 };
 
@@ -60,8 +65,28 @@ export async function listContactPersons(contactId: string): Promise<ContactPers
     .orderBy(sql`${schema.contactPersons.deactivatedAt} is not null`, asc(schema.contactPersons.name), asc(schema.contactPersons.createdAt));
 }
 
+/** Alle Personen aller Kontakte samt Telefon, E-Mail und Funktion, für das Adressbuch per CardDAV (#3554) */
+export async function listAllContactPersons(): Promise<ContactPerson[]> {
+  return db.select(columns).from(schema.contactPersons).orderBy(asc(schema.contactPersons.name), asc(schema.contactPersons.createdAt));
+}
+
 export async function createContactPerson(actor: string, contactId: string, input: ContactPersonInput): Promise<string> {
   return withActor(actor, (tx) => insertContactPerson(tx, actor, contactId, input));
+}
+
+/** Reiht gleichzeitige Wahlen des Standards am selben Kontakt hintereinander (#3880), sonst scheiterte die zweite am eindeutigen Index */
+async function kontaktFuerStandardSperren(tx: Tx, contactId: string): Promise<void> {
+  const { contacts } = schema;
+  await tx.select({ id: contacts.id }).from(contacts).where(eq(contacts.id, contactId)).for("no key update");
+}
+
+/** Nimmt der Person, die bisher Standard des Kontakts ist, das Kennzeichen ab, außer sie ist selbst die neue (#3880) */
+async function bisherigenStandardLoesen(tx: Tx, contactId: string, neu?: string): Promise<void> {
+  const { contactPersons } = schema;
+  await tx
+    .update(contactPersons)
+    .set({ isDefault: false })
+    .where(and(eq(contactPersons.contactId, contactId), contactPersons.isDefault, neu ? ne(contactPersons.id, neu) : undefined));
 }
 
 /** createContactPerson in der Transaktion des Aufrufers */
@@ -69,6 +94,10 @@ export async function insertContactPerson(tx: Tx, actor: string, contactId: stri
   const data = contactPersonInputSchema.parse(input);
   const [contact] = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.id, contactId));
   if (!contact) throw new ContactPersonError("Kontakt nicht gefunden.");
+  if (data.isDefault) {
+    await kontaktFuerStandardSperren(tx, contactId);
+    await bisherigenStandardLoesen(tx, contactId);
+  }
   const [created] = await tx
     .insert(schema.contactPersons)
     .values({ ...data, contactId, createdBy: actor })
@@ -78,14 +107,60 @@ export async function insertContactPerson(tx: Tx, actor: string, contactId: stri
 
 export async function updateContactPerson(actor: string, id: string, input: ContactPersonInput): Promise<void> {
   const data = contactPersonInputSchema.parse(input);
+  const { contactPersons } = schema;
   await withActor(actor, async (tx) => {
-    const [person] = await tx.select({ id: schema.contactPersons.id }).from(schema.contactPersons).where(eq(schema.contactPersons.id, id)).for("update");
+    // Feste Sperrfolge: Kontakt, Person, dann das erste Schreiben. Es hält das Änderungsprotokoll bis zum Ende; wer danach noch
+    // auf die Person wartete, verklemmte sich mit einer gleichzeitigen Änderung an ihr. `no key update` lässt Belege durch, die
+    // sie gerade wählen (`for key share` in contactPersonProblem): quoteToInvoice schreibt schon, bevor es die Person prüft
+    if (data.isDefault) {
+      const [person] = await tx.select({ contactId: contactPersons.contactId }).from(contactPersons).where(eq(contactPersons.id, id));
+      if (person) await kontaktFuerStandardSperren(tx, person.contactId);
+    }
+    const [person] = await tx
+      .select({ contactId: contactPersons.contactId, name: contactPersons.name, deactivatedAt: contactPersons.deactivatedAt })
+      .from(contactPersons)
+      .where(eq(contactPersons.id, id))
+      .for("no key update");
     if (!person) throw new ContactPersonError("Ansprechpartner nicht gefunden.");
-    await tx.update(schema.contactPersons).set(data).where(eq(schema.contactPersons.id, id));
+    if (data.isDefault && person.deactivatedAt) throw new ContactPersonError(`${person.name} ist deaktiviert und kann nicht der Standard sein.`);
+    if (data.isDefault) await bisherigenStandardLoesen(tx, person.contactId, id);
+    await tx.update(contactPersons).set(data).where(eq(contactPersons.id, id));
   });
 }
 
-/** Deaktivieren oder wieder aktivieren; gelöscht wird nie */
+/** Welche dieser Personen ein Angebot oder eine Rechnung nennt, auch als Entwurf; sie lassen sich nicht löschen */
+export async function contactPersonsInUse(ids: string[], executor: Pick<Tx, "selectDistinct"> = db): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const { invoices, quotes } = schema;
+  const rechnungen = await executor.selectDistinct({ id: invoices.contactPersonId }).from(invoices).where(inArray(invoices.contactPersonId, ids));
+  const angebote = await executor.selectDistinct({ id: quotes.contactPersonId }).from(quotes).where(inArray(quotes.contactPersonId, ids));
+  return new Set([...rechnungen, ...angebote].flatMap(({ id }) => id ?? []));
+}
+
+/**
+ * Löscht eine Person, die auf keinem Beleg steht (#3832). `for update` wartet auf einen Entwurf, der sie gerade wählt; die
+ * Abfrage danach sieht ihn. Ihr letzter Stand bleibt im Audit-Log.
+ */
+export async function deleteContactPerson(actor: string, id: string): Promise<void> {
+  await withActor(actor, async (tx) => {
+    const [person] = await tx.select({ name: schema.contactPersons.name }).from(schema.contactPersons).where(eq(schema.contactPersons.id, id)).for("update");
+    if (!person) throw new ContactPersonError("Ansprechpartner nicht gefunden.");
+    if ((await contactPersonsInUse([id], tx)).has(id))
+      throw new ContactPersonError(`${person.name} steht auf einem Angebot oder einer Rechnung und lässt sich nur deaktivieren.`);
+    await tx.delete(schema.contactPersons).where(eq(schema.contactPersons.id, id));
+  });
+}
+
+/** IDs aller gelöschten Personen aus dem Audit-Log, damit der Abgleich per CardDAV sie als entfernt meldet */
+export async function listDeletedContactPersonIds(): Promise<string[]> {
+  const rows = await db
+    .select({ id: schema.auditLog.rowId })
+    .from(schema.auditLog)
+    .where(and(eq(schema.auditLog.tableName, "contact_persons"), eq(schema.auditLog.action, "DELETE")));
+  return rows.flatMap(({ id }) => id ?? []);
+}
+
+/** Deaktivieren oder wieder aktivieren; beim Deaktivieren entfällt der Standard (#3880) und kommt mit dem Aktivieren nicht zurück */
 export async function setContactPersonActive(actor: string, id: string, active: boolean): Promise<void> {
   await withActor(actor, async (tx) => {
     const [person] = await tx.select().from(schema.contactPersons).where(eq(schema.contactPersons.id, id)).for("update");
@@ -93,7 +168,7 @@ export async function setContactPersonActive(actor: string, id: string, active: 
     if (active === (person.deactivatedAt === null)) return;
     await tx
       .update(schema.contactPersons)
-      .set({ deactivatedAt: active ? null : sql`now()` })
+      .set(active ? { deactivatedAt: null } : { deactivatedAt: sql`now()`, isDefault: false })
       .where(eq(schema.contactPersons.id, id));
   });
 }
@@ -101,6 +176,7 @@ export async function setContactPersonActive(actor: string, id: string, active: 
 /**
  * Warum eine Person an einem Entwurf des Kontakts nicht gewählt werden darf; null, wenn es geht. Sie muss zum Kontakt
  * gehören und aktiv sein, außer der Entwurf hat sie schon (dann bleibt sie, auch wenn sie inzwischen deaktiviert ist).
+ * `for key share` wartet auf ein laufendes Löschen (#3832); bis zum Ende der Transaktion bleibt die Person dann bestehen.
  */
 export async function contactPersonProblem(
   executor: Pick<Tx, "select">,
@@ -113,7 +189,8 @@ export async function contactPersonProblem(
   const [person] = await executor
     .select({ contactId: schema.contactPersons.contactId, deactivatedAt: schema.contactPersons.deactivatedAt })
     .from(schema.contactPersons)
-    .where(eq(schema.contactPersons.id, personId));
+    .where(eq(schema.contactPersons.id, personId))
+    .for("key share");
   if (!person) return "Ansprechpartner nicht gefunden.";
   if (person.contactId !== contactId) return "Der Ansprechpartner gehört zu einem anderen Kunden.";
   if (person.deactivatedAt !== null && personId !== current) return "Der Ansprechpartner ist deaktiviert.";
@@ -138,13 +215,16 @@ export async function ansprechpartnerSnapshot(
 }
 
 /** Alle Personen aller Kontakte für die Auswahl im Editor von Rechnung und Angebot; die Oberfläche filtert nach Kunde und Zustand */
-export async function contactPersonOptions(): Promise<{ id: string; contactId: string; name: string; anrede: string; deactivated: boolean }[]> {
+export async function contactPersonOptions(): Promise<
+  { id: string; contactId: string; name: string; anrede: string; isDefault: boolean; deactivated: boolean }[]
+> {
   const rows = await db
     .select({
       id: schema.contactPersons.id,
       contactId: schema.contactPersons.contactId,
       name: schema.contactPersons.name,
       anrede: schema.contactPersons.anrede,
+      isDefault: schema.contactPersons.isDefault,
       deactivatedAt: schema.contactPersons.deactivatedAt,
     })
     .from(schema.contactPersons)

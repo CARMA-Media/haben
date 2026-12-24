@@ -15,7 +15,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     sql = await setupTestDb();
     rechnungen = await import("./index.ts");
     const { createContact } = await import("../stammdaten/index.ts");
-    const { CONTACT_DEFAULTS } = await import("../api/schemas.ts");
+    const { CONTACT_DEFAULTS } = await import("../api/contacts-schemas.ts");
     await sql`insert into "user"(id, name, email, role) values (${actor}, 'Testkonto', 'konto@example.test', 'inhaber')`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank)
       values (1, 'Belegtest Alpha', 'Prüfweg 1', '00001', 'Testort', 'firma@example.test', '123/456/78901', 'DE136695976', 'BY',
@@ -66,6 +66,12 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     expect(first.created).toBe(true);
     expect(again).toEqual({ confirmation: first.confirmation, created: false });
     expect(await sql`select number from order_confirmations where id = ${requestId}`).toEqual([{ number: first.confirmation.number }]);
+  });
+
+  it("behält die Textzeile einer direkten Bestätigung ohne Angebot (#1210)", async () => {
+    const { confirmation } = await festschreiben(direct("2029-04-01", { lines: [{ ...line, textAfter: "Zugang über den Hausmeister" }, line] }));
+    const [row] = await sql`select document from order_confirmations where id = ${confirmation.id}`;
+    expect(row!.document.lines.map((l: { textAfter?: string }) => l.textAfter)).toEqual(["Zugang über den Hausmeister", undefined]);
   });
 
   it("vergibt bei zwei gleichzeitigen Bestätigungen fortlaufende Nummern ohne Lücke", async () => {
@@ -149,7 +155,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
   });
 
   it("übernimmt das ausdrücklich bestätigte Sondergebiet in eine direkte Ausfuhr-Auftragsbestätigung", async () => {
-    const { CONTACT_DEFAULTS } = await import("../api/schemas.ts");
+    const { CONTACT_DEFAULTS } = await import("../api/contacts-schemas.ts");
     const { createContact } = await import("../stammdaten/index.ts");
     const contact = await createContact(actor, {
       ...CONTACT_DEFAULTS,
@@ -235,7 +241,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
 
   it("findet in der Liste nach Nummer, Kunde und Bestellnummer", async () => {
     const { createContact } = await import("../stammdaten/index.ts");
-    const { CONTACT_DEFAULTS } = await import("../api/schemas.ts");
+    const { CONTACT_DEFAULTS } = await import("../api/contacts-schemas.ts");
     const delta = (await createContact(actor, { ...CONTACT_DEFAULTS, name: "Belegtest Delta", strasse: "Prüfweg 5", plz: "00005", ort: "Testort" })).id;
     const byNumber = (await festschreiben(direct("2041-01-01"))).confirmation;
     const byCustomer = (await festschreiben({ ...direct("2041-01-02"), contactId: delta })).confirmation;
@@ -255,7 +261,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
   it("nennt das PDF einer englischen Bestätigung auf Englisch", async () => {
     const english = await festschreiben(direct("2036-01-01", { language: "en" }));
     const german = await festschreiben(direct("2036-01-01"));
-    expect((await rechnungen.loadOrderConfirmationPdf(english.confirmation.id))?.filename).toBe("Order-confirmation-AB-2036-001.pdf");
-    expect((await rechnungen.loadOrderConfirmationPdf(german.confirmation.id))?.filename).toBe("Auftragsbestaetigung-AB-2036-002.pdf");
+    expect((await rechnungen.loadOrderConfirmationPdf(english.confirmation.id))?.filename).toBe("Order-confirmation-AB-2036-001-Belegtest-Alpha.pdf");
+    expect((await rechnungen.loadOrderConfirmationPdf(german.confirmation.id))?.filename).toBe("Auftragsbestaetigung-AB-2036-002-Belegtest-Alpha.pdf");
   });
 });

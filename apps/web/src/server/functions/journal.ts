@@ -1,7 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { refreshOwnAccountNames } from "../modules/eigene-konten/index.ts";
-import { createManualEntry, knownAccounts, loadJournal, manualEntrySchema, reverseManualEntry } from "../modules/buchhaltung/index.ts";
+import {
+  bucheUmlage,
+  createManualEntry,
+  karteAufAbrechnung,
+  kontenZurAuswahl,
+  loadJournal,
+  manualEntrySchema,
+  reverseManualEntry,
+  umlageSchema,
+} from "../modules/buchhaltung/index.ts";
 import { bookDatevEroeffnung, datevEroeffnung, datevEroeffnungSchema, eroeffnungAusSevdesk } from "../modules/archiv/index.ts";
 import { checkCashReversal } from "../modules/bank/index.ts";
 import { listGbrPartners, loadCompany } from "../modules/stammdaten/index.ts";
@@ -33,9 +42,10 @@ export const getManualEntryForm = createServerFn({ method: "GET" })
       bilanzEinstieg: company.bilanzEinstieg,
       wirtschaftsjahrBeginn: company.wirtschaftsjahrBeginn,
       kleinunternehmer: company.kleinunternehmer,
+      karteAufAbrechnung: await karteAufAbrechnung(),
       // GbR: Gesellschafter einer Buchung auf ein Privatkonto (#2540)
       gbrPartners: company.rechtsform === "gbr" ? await listGbrPartners() : null,
-      accounts: knownAccounts(company.kontenrahmen),
+      accounts: await kontenZurAuswahl(company.kontenrahmen),
       datevEroeffnung: await datevEroeffnung(today()),
       sevdeskEroeffnung: await eroeffnungAusSevdesk(),
     };
@@ -57,3 +67,8 @@ export const bookDatevEroeffnungFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(datevEroeffnungSchema)
   .handler(async ({ data, context }) => ({ id: await bookDatevEroeffnung(context.user.id, data, today()) }));
+
+export const bucheUmlageFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(umlageSchema)
+  .handler(({ data, context }) => bucheUmlage(context.user.id, data, today()));

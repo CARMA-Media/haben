@@ -1,6 +1,7 @@
 import type postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { sperrtest } from "../../testdaten/test-banksperren.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 /*
@@ -15,6 +16,7 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner an Rechnung und Angebot (Post
   let sql: postgres.Sql;
   let invoices: typeof import("./index.ts");
   let quotes: typeof import("./quotes.ts");
+  let quoteDrafts: typeof import("./quote-drafts.ts");
   let persons: typeof import("../stammdaten/contact-persons.ts");
   let contacts: typeof import("../stammdaten/contacts.ts");
   let integrity: typeof import("../auswertungen/integrity.ts");
@@ -27,6 +29,7 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner an Rechnung und Angebot (Post
     sql = await setupTestDb();
     invoices = await import("./index.ts");
     quotes = await import("./quotes.ts");
+    quoteDrafts = await import("./quote-drafts.ts");
     persons = await import("../stammdaten/contact-persons.ts");
     contacts = await import("../stammdaten/contacts.ts");
     integrity = await import("../auswertungen/integrity.ts");
@@ -132,6 +135,78 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner an Rechnung und Angebot (Post
     await expect(invoices.updateDraft(actor, draft.id, draftInput({ contactId: otherContactId, contactPersonId: weg }))).rejects.toThrow(/anderen Kunden/);
     await invoices.updateDraft(actor, draft.id, draftInput({ contactPersonId: null }));
     expect((await invoices.getInvoice(draft.id))?.invoice.contactPersonId).toBeNull();
+  });
+
+  // Das Löschen hält die Person schon und wartet (auf die gesperrte Tabelle invoices), dann speichert jemand den Entwurf damit
+  it.each(["neuer", "vorhandener"] as const)(
+    "Angebot: ein %s Entwurf, der eine Person wählt, während sie gelöscht wird, meldet, dass es sie nicht gibt (#3832)",
+    async (art) => {
+      const mara = await persons.createContactPerson(actor, contactId, maraInput);
+      const vorhanden = art === "vorhandener" ? await quoteDrafts.createQuoteDraft(actor, quoteInput()) : null;
+      const wartende = (anzahl: number) =>
+        vi.waitFor(async () => {
+          const [zeile] = await sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+          expect(zeile!.n).toBe(anzahl);
+        });
+      let arbeiten: Promise<PromiseSettledResult<unknown>[]> | undefined;
+      await sql.begin(async (tx) => {
+        await tx`lock table invoices in access exclusive mode`;
+        const loeschen = persons.deleteContactPerson(actor, mara);
+        loeschen.catch(() => {});
+        await wartende(1);
+        const input = quoteInput({ contactPersonId: mara });
+        arbeiten = Promise.allSettled([
+          loeschen,
+          vorhanden ? quoteDrafts.updateQuoteDraft(actor, vorhanden.id, input) : quoteDrafts.createQuoteDraft(actor, input),
+        ]);
+        await wartende(2);
+      });
+      const [geloescht, gespeichert] = (await arbeiten)!;
+      expect(geloescht!.status).toBe("fulfilled");
+      expect(gespeichert).toMatchObject({ status: "rejected", reason: { message: "Ansprechpartner nicht gefunden." } });
+    },
+  );
+
+  // Sperrfolge: erst Kontakt und Personen, dann mit dem ersten Schreiben das Änderungsprotokoll
+  it.each(["Rechnung", "Angebot"])(
+    "Wechsel des Standards verklemmt sich nicht mit einem Entwurf (%s), der die neue Person gerade wählt (#3880)",
+    async (art) => {
+      await persons.createContactPerson(actor, contactId, { ...maraInput, isDefault: true });
+      const jonas = await persons.createContactPerson(actor, contactId, { name: "Jonas Muster" });
+      const { gleichzeitig, protokoll } = sperrtest(sql);
+      const fehler = await gleichzeitig(
+        protokoll,
+        () => persons.updateContactPerson(actor, jonas, { name: "Jonas Muster", isDefault: true }),
+        () =>
+          art === "Rechnung"
+            ? invoices.createDraft(actor, draftInput({ contactPersonId: jonas }))
+            : quoteDrafts.createQuoteDraft(actor, quoteInput({ contactPersonId: jonas })),
+      );
+      expect(fehler).toEqual([]);
+      expect((await persons.listContactPersons(contactId)).filter((p) => p.isDefault).map((p) => p.name)).toEqual(["Jonas Muster"]);
+      const entwuerfe = await sql`select contact_person_id from invoices union all select contact_person_id from quotes`;
+      expect(entwuerfe.map((e) => e.contact_person_id)).toEqual([jonas]);
+    },
+  );
+
+  // Die Auswahl der optionalen Position schreibt schon, bevor quoteToInvoice die Person des Angebots prüft
+  it("Wechsel des Standards verklemmt sich nicht mit einer Rechnung aus einem Angebot mit gewählter optionaler Position (#3880)", async () => {
+    await persons.createContactPerson(actor, contactId, { ...maraInput, isDefault: true });
+    const jonas = await persons.createContactPerson(actor, contactId, { name: "Jonas Muster" });
+    const [position] = quoteInput().lines;
+    const entwurf = await quoteDrafts.createQuoteDraft(
+      actor,
+      quoteInput({ contactPersonId: jonas, validUntil: "2099-10-05", lines: [position, { ...position, description: "Zusatz", kind: "optional" }] }),
+    );
+    const angebot = await quotes.finalizeQuote(actor, entwurf.id);
+    const { gleichzeitig, protokoll } = sperrtest(sql);
+    const fehler = await gleichzeitig(
+      protokoll,
+      () => quotes.quoteToInvoice(actor, angebot.id, "2026-09-06", null, { choices: [2] }),
+      () => persons.updateContactPerson(actor, jonas, { name: "Jonas Muster", isDefault: true }),
+    );
+    expect(fehler).toEqual([]);
+    expect(await sql`select name from contact_persons where is_default`).toEqual([{ name: "Jonas Muster" }]);
   });
 
   it("Rechnung ohne Person bleibt wie bisher: kein Ansprechpartner im Käufer, keine Zeile im XML", async () => {

@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { LINE_DETAIL_MAX } from "@haben/core";
-import { draftSchema, externalReferenceSchema, findInvoiceByReference, getQuote, LineDetailError, QuoteError, quoteToInvoice } from "../rechnungen/index.ts";
+import { activeInvoiceByReference, draftSchema, externalReferenceSchema, getQuote, LineDetailError, QuoteError, quoteToInvoice } from "../rechnungen/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
-import { fail, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
-import { invoiceBody } from "./invoices.ts";
+import { fail, notFound, validate, type ApiRequest, type ApiResult } from "./http.ts";
+import { respondCreated, respondToReference } from "./invoices.ts";
+import { repeatWhenCancelled } from "./reference-answer.ts";
 import type { ApiRoute } from "./routes.ts";
 import { lineInputSchema, requestSchemas } from "./schemas.ts";
 
@@ -47,7 +48,9 @@ const quoteInvoiceCreateSchema = z
     externalSource: externalReferenceSchema.shape.externalSource.optional().describe("Quellsystem; nur zusammen mit externalId"),
     externalId: externalReferenceSchema.shape.externalId
       .optional()
-      .describe("Vorgang im Quellsystem; mit externalSource eindeutig, ein zweiter Aufruf liefert den vorhandenen Entwurf"),
+      .describe(
+        "Vorgang im Quellsystem; mit externalSource eindeutig, ein zweiter Aufruf liefert die vorhandene Rechnung, nach deren Storno entsteht eine neue",
+      ),
   })
   .strict()
   .refine((d) => (d.externalSource === undefined) === (d.externalId === undefined), {
@@ -56,18 +59,13 @@ const quoteInvoiceCreateSchema = z
   })
   .register(requestSchemas, { id: "QuoteInvoiceCreate" });
 
-async function respondWith(id: string, request: ApiRequest, status: number): Promise<ApiResult> {
-  const body = await invoiceBody(id, request);
-  return body ? ok(body, status, { Location: `/api/v1/rechnungen/${id}` }) : notFound("Rechnung nicht gefunden.");
-}
-
-async function createInvoiceFromQuoteHandler(request: ApiRequest): Promise<ApiResult> {
+async function createInvoiceFromQuote(request: ApiRequest): Promise<ApiResult | null> {
   const parsed = validate(quoteInvoiceCreateSchema, request.body);
   if ("failure" in parsed) return parsed.failure;
   const { choices, lines, lineDetails, deliveryAddress, externalSource, externalId } = parsed.data;
   const reference = externalSource !== undefined && externalId !== undefined ? { externalSource, externalId } : undefined;
-  const existing = reference && (await findInvoiceByReference(reference));
-  if (existing) return respondWith(existing.id, request, 200);
+  const existing = reference && (await activeInvoiceByReference(reference));
+  if (existing) return respondToReference(existing.id, request);
   if (!(await getQuote(request.params.id!))) return notFound("Angebot nicht gefunden.");
   try {
     const extraLines = lines?.map((line) => ({ ...line, discount: null }));
@@ -78,13 +76,13 @@ async function createInvoiceFromQuoteHandler(request: ApiRequest): Promise<ApiRe
       reference,
       deliveryAddress,
     });
-    return respondWith(invoice.id, request, 201);
+    return respondCreated(invoice.id, request);
   } catch (error) {
     // Gleichzeitig mit derselben Referenz: Die andere Anfrage hat den Entwurf angelegt, entweder am eindeutigen Index
     // oder, weil sie das Angebot zuerst gesperrt hat, an „bereits eine Rechnung“
     const raced = reference && (isUniqueViolation(error, "invoices_external_ref") || error instanceof QuoteError);
-    const winner = raced ? await findInvoiceByReference(reference) : null;
-    if (winner) return respondWith(winner.id, request, 200);
+    const winner = raced ? await activeInvoiceByReference(reference) : null;
+    if (winner) return respondToReference(winner.id, request);
     if (error instanceof LineDetailError)
       return fail("unprocessable", error.message, { issues: error.felder.map((path) => ({ path, message: error.message })) });
     if (error instanceof QuoteError) return fail("conflict", error.message);
@@ -104,12 +102,12 @@ export const QUOTE_INVOICE_ROUTES: ApiRoute[] = [
     requestBody: "QuoteInvoiceCreate",
     responses: {
       201: { schema: "Invoice", description: "Entwurf angelegt; Location führt zur Rechnung" },
-      200: { schema: "Invoice", description: "Mit derselben externen Referenz gibt es schon eine Rechnung; sie kommt unverändert zurück" },
+      200: { schema: "Invoice", description: "Mit derselben externen Referenz gibt es schon eine nicht stornierte Rechnung; sie kommt unverändert zurück" },
     },
     errors: {
-      409: "Das Angebot ist Entwurf, abgelehnt oder schon abgerechnet, zu einer seiner Auftragsbestätigungen gibt es schon eine Rechnung, oder es hat festgeschriebene Abschläge (dann die Schlussrechnung in Haben)",
+      409: "Das Angebot ist Entwurf, abgelehnt, durch eine neue Revision ersetzt oder schon abgerechnet, zu einer seiner Auftragsbestätigungen gibt es schon eine Rechnung, oder es hat festgeschriebene Abschläge (dann die Schlussrechnung in Haben)",
       422: "Die Auswahl passt nicht zu den Positionen des Angebots, oder mit den Zusatzzeilen wären es mehr als 200 Positionen oder der Gesamtrabatt läge über der Summe, oder lineDetails nennt eine Position außerhalb des Auftrags oder macht ihren Text zu lang (issues nennt das Feld)",
     },
-    handler: createInvoiceFromQuoteHandler,
+    handler: repeatWhenCancelled(createInvoiceFromQuote),
   },
 ];

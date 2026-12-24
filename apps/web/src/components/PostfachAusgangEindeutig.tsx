@@ -22,11 +22,12 @@ export function EindeutigeRueckfrage({ geprueft, onConfirm, onClose }: { gepruef
       onConfirm={onConfirm}
       onClose={onClose}
     >
-      <p>Sie werden festgeschrieben und gebucht wie mit „Übernehmen“ im Formular, jede mit Nummer und PDF aus dem Fremdsystem.</p>
+      <p>Haben schreibt fest und bucht wie mit „Übernehmen“ im Formular; Nummer und PDF bleiben die aus dem Fremdsystem.</p>
       <ul className="banner-list">
         {eindeutig.map((g) => (
           <li key={g.id}>
-            <span className="mono">{g.nummer}</span> · {g.kunde} · {g.steuer} · <span className="num">{formatEuro(g.brutto)}</span>
+            <span className="mono">{g.nummer}</span> · {g.kunde} · {[g.steuer, ...g.kostenstellen].join(" · ")} ·{" "}
+            <span className="num">{formatEuro(g.brutto)}</span>
           </li>
         ))}
       </ul>

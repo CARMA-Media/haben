@@ -322,6 +322,8 @@ export async function reenterDocument(actor: string, id: string): Promise<string
           serviceFrom: d.serviceFrom,
           serviceTo: d.serviceTo,
           payment: d.payment,
+          // Dieselbe Zahlung wie am stornierten Beleg: auch ihr „Bezahlt am“ (#3625)
+          paidAt: d.paidAt,
           note: d.note,
           currency: d.currency,
           exchangeRate: d.exchangeRate,
@@ -333,6 +335,7 @@ export async function reenterDocument(actor: string, id: string): Promise<string
           // Dieselbe Datei, dasselbe Gesamt laut Beleg (#1975)
           statedGross: d.statedGross,
           asset: d.asset,
+          furtherAssets: d.furtherAssets,
           // Belege mit festgehaltenem Anteil je Position (#484): null am Beleg heißt Anteil je Betrieb, nicht „voll“.
           // Nur der Altbestand ohne diese Angaben fällt auf seinen Boolean zurück.
           vorsteuerAnteil: nachBetrieb

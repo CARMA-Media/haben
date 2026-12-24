@@ -129,6 +129,8 @@ jobs:
       - if: github.event_name == 'pull_request'
         run: bunx checks pr
       - run: bun run typecheck
+      # Gegenprobe, solange bun check neu ist: tsc muss zum selben Ergebnis kommen
+      - run: bun run typecheck:tsc
       # Ausgabe von /api/metrics mit dem Parser von Prometheus selbst (#1858)
       - run: bun scripts/metriken/beispiel.ts | docker run --rm -i --entrypoint promtool prom/prometheus:v3.5.0 check metrics
       # Alarmregeln für dieselben Metriken mit ihren Unit-Tests (#1871)
@@ -296,7 +298,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        teil: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     services:
       postgres:
         image: postgres:19
@@ -662,6 +664,11 @@ jobs:
         env:
           COMPOSE_PROJECT_NAME: haben-ci-rollen
           HABEN_TEST_PORT: 3000
+      # Jahresarchive im Backup (#1093): mit beiden Images sichern, App und Datenbank stoppen, aus restic lesen
+      - name: Jahresarchive im Backup ohne App lesen
+        run: |
+          docker build -t haben-backup:ci -f deploy/backup/Containerfile deploy/backup
+          bash deploy/tests/backup-export.sh
       # Werkzeug für mehrere Instanzen (#504) mit dem Image dieses Laufs: zwei Firmen, getrennte Datenbanken.
       # Es läuft wie beim Betreiber mit Bun direkt aus dem Checkout, ohne bun install
       - uses: oven-sh/setup-bun@v2

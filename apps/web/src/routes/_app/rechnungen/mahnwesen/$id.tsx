@@ -5,7 +5,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useEffect, useState } from "react";
 import { ActionBar } from "../../../../components/ActionBar.tsx";
 import { DesignPanel, useDesignDraft } from "../../../../components/DesignPanel.tsx";
-import { ActionBarPreviewButton, PreviewButton, PreviewLayout, useDocumentPreview } from "../../../../components/DocumentPreview.tsx";
+import { MarkenprofilKontext } from "../../../../components/markenprofil-kontext.ts";
+import { PreviewLayout, useDocumentPreview } from "../../../../components/DocumentPreview.tsx";
+import { ActionBarPreviewButton, PreviewButton } from "../../../../components/PreviewButton.tsx";
 import { DunningSheet } from "../../../../components/DunningSheet.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../../../components/MoreActionsMenu.tsx";
 import { NoticeBanner } from "../../../../components/NoticeBanner.tsx";
@@ -65,7 +67,12 @@ function NewDunningPage() {
       <PreviewLayout
         preview={preview}
         design={{
-          panel: <DesignPanel draft={designDraft} vatRates={0} positions={false} logo={logo} onLogoChanged={setLogo} layoutType="mahnung" />,
+          panel: (
+            // Gestaltung und Logo gehören zum Markenprofil der Rechnung (#245)
+            <MarkenprofilKontext.Provider value={draft.profil}>
+              <DesignPanel draft={designDraft} vatRates={0} positions={false} logo={logo} onLogoChanged={setLogo} layoutType="mahnung" />
+            </MarkenprofilKontext.Provider>
+          ),
           onClosed: designDraft.discard,
         }}
         label="Vorschau"

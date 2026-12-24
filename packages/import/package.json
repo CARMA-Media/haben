@@ -10,10 +10,11 @@
     "./anbieter": "./src/importvertrag/anbieter.ts",
     "./format-namen": "./src/format-namen.ts",
     "./entpack-grenze": "./src/entpack-grenze.ts",
-    "./fints-testbank": "./src/fints/testbank.ts"
+    "./fints-testbank": "./src/fints/testbank.ts",
+    "./easybank-testdatei": "./src/easybank-testdatei.ts"
   },
   "scripts": {
-    "typecheck": "bun --bun tsc -p ."
+    "typecheck": "bun check --no-script -p ."
   },
   "dependencies": {
     "@haben/core": "workspace:*",

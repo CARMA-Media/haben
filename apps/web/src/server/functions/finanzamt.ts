@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { loadCompany } from "../modules/stammdaten/index.ts";
-import { elsterClient, elsterMode, loadActiveCertificate, starteAuftrag } from "../modules/elster/index.ts";
+import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlungen } from "../modules/elster/index.ts";
 import { env } from "../env.ts";
 import {
   bankChangeIssues,
@@ -45,11 +45,17 @@ export const getFinanzamt = createServerFn({ method: "GET" })
     // Steuerkonto: dort zieht das Finanzamt ein und zahlt Erstattungen aus, deshalb Vorschlag für „Bankverbindung ändern“
     const taxAccount = accounts.find((a) => a.purpose === "steuer");
     return {
+      /** Sendungen je Thema, deren Ausgang der Nutzer klären muss (#2941) */
+      unklar: await unklareUebermittlungen({
+        nachricht: SPERRE.nachricht("nachricht"),
+        vorauszahlung: SPERRE.nachricht("vorauszahlung"),
+        bankverbindung: SPERRE.nachricht("bankverbindung"),
+      }),
       company: { name: company.name, finanzamt: company.finanzamt, steuernummer: company.steuernummer, iban: company.iban },
       taxAccount: taxAccount ? { name: taxAccount.name, iban: taxAccount.iban } : null,
       // Alle gepflegten Konten mit Name und Zweck: die Bankverbindung beim Finanzamt wird daraus gewaehlt,
-      // nicht abgetippt. Ein Konto ohne IBAN (Verrechnungskonto eines Zahlungsdienstleisters) fehlt in der Auswahl.
-      konten: accounts.filter((a) => a.iban).map((a) => ({ id: a.id, name: a.name, iban: a.iban!, zweck: a.purpose })),
+      // nicht abgetippt. Ein Konto ohne IBAN (Verrechnungskonto eines Zahlungsdienstleisters) und eine Kreditkarte fehlen in der Auswahl.
+      konten: accounts.filter((a) => a.iban && a.purpose !== "kreditkarte").map((a) => ({ id: a.id, name: a.name, iban: a.iban!, zweck: a.purpose })),
       person: company.taxpayer.a ? { vorname: company.taxpayer.a.vorname, name: company.taxpayer.a.name } : null,
       issues: messageIssues(company),
       bankIssues: bankChangeIssues(company),

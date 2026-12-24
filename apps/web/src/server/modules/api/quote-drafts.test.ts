@@ -14,7 +14,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
   let rechnungen: typeof import("../rechnungen/index.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
   let schemas: typeof import("./quotes-schemas.ts");
-  let contactDefaults: typeof import("./schemas.ts")["CONTACT_DEFAULTS"];
+  let contactDefaults: typeof import("./contacts-schemas.ts")["CONTACT_DEFAULTS"];
   let sql: postgres.Sql;
   const actor = "test-user";
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
@@ -45,7 +45,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
     rechnungen = await import("../rechnungen/index.ts");
     stammdaten = await import("../stammdaten/index.ts");
     schemas = await import("./quotes-schemas.ts");
-    contactDefaults = (await import("./schemas.ts")).CONTACT_DEFAULTS;
+    contactDefaults = (await import("./contacts-schemas.ts")).CONTACT_DEFAULTS;
   }, 30_000);
 
   afterAll(async () => {
@@ -124,15 +124,18 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
 
   it("liest und schreibt Überschrift, Zwischensumme und ausgeblendeten Preis je Position (#2084)", async () => {
     const t = await token(["angebote:entwuerfe"]);
-    const created = await call(t, "POST", "/angebote", { lines: [line({ heading: "Paket", subtotalAfter: true, hidePrice: true }), line()] });
+    const created = await call(t, "POST", "/angebote", {
+      lines: [line({ heading: "Paket", textAfter: "ohne Anfahrt", subtotalAfter: true, hidePrice: true }), line()],
+    });
     expect(created.status).toBe(201);
     const quote = schemas.quoteSchema.parse(created.json);
+    expect(quote.lines.map((row) => row.textAfter)).toEqual(["ohne Anfahrt", ""]);
     expect(quote.lines.map(({ heading, subtotalAfter, hidePrice }) => ({ heading, subtotalAfter, hidePrice }))).toEqual([
       { heading: "Paket", subtotalAfter: true, hidePrice: true },
       { heading: "", subtotalAfter: false, hidePrice: false },
     ]);
     const patched = schemas.quoteSchema.parse((await call(t, "PATCH", `/angebote/${quote.id}`, { note: "Danke" })).json);
-    expect(patched.lines[0]).toMatchObject({ heading: "Paket", subtotalAfter: true, hidePrice: true });
+    expect(patched.lines[0]).toMatchObject({ heading: "Paket", textAfter: "ohne Anfahrt", subtotalAfter: true, hidePrice: true });
   });
 
   it("legt einen Entwurf mit den Vorgaben eines neuen Angebots an: gültig 30 Tage ab Angebotsdatum, Standardtexte, Sprache des Kunden", async () => {

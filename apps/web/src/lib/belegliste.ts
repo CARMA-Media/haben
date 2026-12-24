@@ -1,7 +1,8 @@
-import { type DocumentListStatus, formatEuro, germanDay, inCentRange, kategorieMitKonto, parseEuroSearchRange, type Kontenrahmen } from "@haben/core";
+import { type DocumentListStatus, formatEuro, germanDay, kategorieMitKonto, type Kontenrahmen } from "@haben/core";
 import { z } from "zod";
 import { formatDayMonth } from "./format.ts";
 import { imZeitraum, type ListenZeitraum, zeitraumFelder } from "./listen-zeitraum.ts";
+import { parseSuchbetrag, suchbetragPasst, type Suchbetraege } from "./suchbetrag.ts";
 import { suchform, suchformNadel } from "./volltext.ts";
 
 /*
@@ -118,6 +119,29 @@ export const ABLEGEN_GRUND = "kein_buchungsbeleg";
 /** `documents.abgelegt_grund`: als Gutschrift in eine Ausgangsrechnung übernommen (#2584) */
 export const GUTSCHRIFT_GRUND = "gutschrift";
 
+/** `documents.abgelegt_grund`: dieselbe Datei ist als eigene Ausgangsrechnung übernommen (#3543) */
+export const AUSGANGSRECHNUNG_GRUND = "ausgangsrechnung";
+
+/** Der Beleg ist abgelegt, weil seine Datei als Ausgangsrechnung übernommen ist: Gebucht ist die Rechnung, nicht der Beleg */
+export function alsRechnungUebernommen(grund: string | null): boolean {
+  return grund === GUTSCHRIFT_GRUND || grund === AUSGANGSRECHNUNG_GRUND;
+}
+
+/**
+ * „Ablegen rückgängig“: Ist dieselbe Datei als Ausgangsrechnung gebucht, erst nach deren Storno; sonst wäre sie doppelt
+ * buchbar (#3543). Es zählt die Rechnung, nicht der Grund: Auch ein vorher von Hand abgelegter Beleg bleibt dann abgelegt.
+ */
+export function ablegenRuecknehmbar(rechnung: { rechnungId: string | null; rechnungStorniert: boolean }): boolean {
+  return rechnung.rechnungId === null || rechnung.rechnungStorniert;
+}
+
+/** Auskunft unter dem Status „Abgelegt“, kurz genug für die Spalte der Belegliste */
+export function abgelegtAls(grund: string | null): string {
+  if (grund === GUTSCHRIFT_GRUND) return "als Gutschrift";
+  if (grund === AUSGANGSRECHNUNG_GRUND) return "als Ausgangsrechnung";
+  return "kein Buchungsbeleg";
+}
+
 /**
  * „Als Vorlage anlegen“ (#3298): nur ein offenes Original mit dem Hinweis „angekündigter Abschlag“ oder „Laut KI kein
  * Beleg“ (etwa ein Vertrag), das an keiner Vorlage hängt — wer abgelegt oder in eine Vorlage übernommen ist, ist kein
@@ -225,14 +249,12 @@ export function offeneBelegeImZeitraum<
  * Datum bleibt der Vergleich wörtlich. Treffen Lieferant, Nummer, Dateiname oder Betrag etwas, bleiben die Texttreffer außen
  * vor: Häufige Wörter wie „Energie“ fänden sonst über die PDF-Textebene fast jeden Beleg (#3360).
  */
-export function sucheBelege<T extends { id: string; supplierName: string; invoiceNumber: string | null; filename: string; gross: number }>(
-  documents: T[],
-  query: string,
-  nachText: ReadonlySet<string> = new Set(),
-): T[] {
+export function sucheBelege<
+  T extends { id: string; supplierName: string; invoiceNumber: string | null; filename: string; gross: number } & Partial<Suchbetraege>,
+>(documents: T[], query: string, nachText: ReadonlySet<string> = new Set()): T[] {
   const roh = query.trim().toLowerCase();
   if (!roh) return documents;
-  const range = parseEuroSearchRange(query);
+  const range = parseSuchbetrag(query);
   const nad = suchformNadel(query);
   // Bei leerer Vergleichsform (etwa nur „.“) gibt es keine Direkttreffer; der Text-Rückfall unten bleibt (#3447)
   const needle = nad ?? (suchform(query) === "" ? "" : roh);
@@ -240,9 +262,31 @@ export function sucheBelege<T extends { id: string; supplierName: string; invoic
   const direkt = documents.filter(
     (doc) =>
       (needle !== "" && [doc.supplierName, doc.invoiceNumber, doc.filename].some((v) => v && vergleich(v).includes(needle))) ||
-      (range !== null && inCentRange(range, doc.gross)),
+      (range !== null &&
+        suchbetragPasst(range, {
+          suchBruttoEuro: doc.suchBruttoEuro === undefined ? doc.gross : doc.suchBruttoEuro,
+          suchBruttoFremd: doc.suchBruttoFremd ?? null,
+        })),
   );
   return direkt.length > 0 ? direkt : documents.filter((doc) => nachText.has(doc.id));
+}
+
+/** So viele Belege mit gleicher Rechnungsnummer nennt die Belegseite höchstens (#1314) */
+export const GLEICHE_NUMMER_HOECHSTENS = 5;
+
+/** „Vom selben Lieferanten gibt es schon …“; sind es so viele, wie die Seite höchstens nennt, können es mehr sein */
+export function gleicheNummerText(anzahl: number): string {
+  if (anzahl === 1) return "einen Beleg";
+  return `${anzahl >= GLEICHE_NUMMER_HOECHSTENS ? "mindestens " : ""}${anzahl} Belege`;
+}
+
+/** Bis hier zählt die Belegliste mögliche Dubletten je Beleg (#1599); darüber hieße es Aufwand ohne Nutzen */
+export const DUBLETTEN_GEZAEHLT = 99;
+
+/** Merkmal unter einer Zeile der Belegliste */
+export function dublettenText(anzahl: number): string {
+  if (anzahl === 1) return "Mögliche Dublette";
+  return `${anzahl > DUBLETTEN_GEZAEHLT ? `Über ${DUBLETTEN_GEZAEHLT}` : anzahl} mögliche Dubletten`;
 }
 
 /* Texte der Spalten Lieferant und Kategorie; die Sortierung nimmt dieselben, damit die Liste so sortiert ist, wie sie aussieht */

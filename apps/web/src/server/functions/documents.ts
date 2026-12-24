@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   belegeMitGleicherNummer,
   belegliste,
+  belegOhneSphaere,
   betriebeDerPositionen,
   bookDocument,
   cancelDocument,
@@ -24,7 +25,9 @@ import {
   extractionAvailable,
   extractionSettings,
   getDocument,
+  kiIbanAbweichung,
   loadExtractionLimits,
+  nextExtractionAttempt,
   pageBookingIssues,
   plannedCancellationDate,
   queueExtraction,
@@ -34,6 +37,7 @@ import {
   resumeExtractionQueue,
   saveExtractionKey,
   storedExtractionSchema,
+  positionsvorschlaege,
   supplierCategory,
   supplierPayment,
   supplierSuggestion,
@@ -57,7 +61,7 @@ import {
 } from "../modules/bank/index.ts";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
 import { ownAccountsOverview } from "../modules/eigene-konten/index.ts";
-import { listBetriebe, listCostCenters } from "../modules/kostenstellen/index.ts";
+import { listBetriebe, kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
 import {
   extractionLimitsSchema,
   gbrPartnerNumberSchema,
@@ -67,9 +71,8 @@ import {
   saveExtractionLimits,
   setExtractionPaused,
 } from "../modules/stammdaten/index.ts";
-import { buchungenZu } from "../modules/buchhaltung/index.ts";
-import { db, schema } from "../db/index.ts";
-import { eq } from "drizzle-orm";
+import { assetsOfDocument, buchungenZu } from "../modules/buchhaltung/index.ts";
+import { db } from "../db/index.ts";
 import { UserError } from "../errors.ts";
 import { today } from "../today.ts";
 import { detailId, textSucheSchema } from "./schemas.ts";
@@ -107,7 +110,6 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
     const company = await loadCompany();
     const { extraction, ...document } = result.document;
     const vorlage = await detailVorlage(data, result.document, extraction);
-    const [asset] = await db.select({ id: schema.assets.id }).from(schema.assets).where(eq(schema.assets.documentId, data));
     const { cancellation, reentryId } = await documentCancellation(data);
     const kursMonat = result.document.status === "wartend" ? belegKursMonat(result.document) : null;
     const betriebe = result.document.lockedAt ? null : await betriebeDerPositionen(db, result.positionen, company);
@@ -120,6 +122,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       privatanteilAmBeleg: result.document.privateShare !== 0,
       // Nur der Zeitpunkt der Auslesung, für den Hinweis neben den Belegdaten
       extractedAt: extractedAt(extraction),
+      // Nach einem vorübergehenden Fehler: wann Haben erneut ausliest (#3627)
+      naechsterVersuch: await nextExtractionAttempt(data),
       // Was die Auslesung als Gesamt und Steuer je Satz gelesen hat: Das Formular markiert diese Werte (#1975)
       lautBeleg: lautBelegGelesen(extraction),
       cancellation,
@@ -135,6 +139,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       zahlungVonHand: await zahlungVonHandMoeglich(context.user.role, { kind: "document", documentId: data }),
       // IBAN der E-Rechnung gegen die des Kontakts (#410)
       ibanCheck: await documentIbanCheck(data),
+      // Von der KI gelesene IBAN, die von der des Kontakts abweicht: nur ein Hinweis (#487)
+      kiIbanAbweichung: await kiIbanAbweichung(data),
       // Bestätigter Umfang einschließlich ganzer Aufteilungen; der Storno prüft ihn erneut in seiner Transaktion.
       cancellationAllocations: result.document.lockedAt && !cancellation && result.document.payment === "bank" ? await documentBankAllocations(data) : [],
       // Was gegen einen Storno spricht; Bankzuordnungen werden nach ausdrücklicher Bestätigung mit aufgehoben.
@@ -144,7 +150,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       today: today(),
       // Vor und zurück in der Reihenfolge der Belegliste
       navigation: await documentNavigation(data),
-      assetId: asset?.id ?? null,
+      // Beim Buchen entstandene Anlagen (#1469), je mit Link im Menü
+      anlagen: await assetsOfDocument(data),
       privateShares: company.privateShares,
       rechtsform: company.rechtsform,
       // GbR: Gesellschafter zur Wahl beim Buchen eines privat bezahlten Belegs oder Privatanteils (#2540)
@@ -162,6 +169,7 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
         : pageBookingIssues({ ...result.document, inVorlage: vorlage.inVorlage }, result.amounts, today(), result.positionen, {
             ...company,
             betriebe: betriebe ?? new Map(),
+            ohneSphaere: await belegOhneSphaere(db, company, result.positionen),
           }),
       // Wartend: Monat, auf dessen USt-Umrechnungskurs der Beleg wartet
       kursMonat,
@@ -172,6 +180,13 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       // Andere Belege desselben Lieferanten mit derselben Rechnungsnummer: Hinweis auf eine mögliche Dublette (#1314)
       gleicheNummer: await belegeMitGleicherNummer(result.document),
       categoryHint: result.document.lockedAt ? null : await supplierCategory(result.document),
+      // Je Beschreibung (positionsText) die Kategorie aus früheren Positionen des Lieferanten (#3636)
+      positionHints: result.document.lockedAt
+        ? {}
+        : await positionsvorschlaege(
+            result.document,
+            result.positionen.map((p) => p.description),
+          ),
       paymentHint: result.document.lockedAt ? null : await supplierPayment(result.document),
       aiAvailable: await extractionAvailable(),
       categories: categoryOptions(company.kontenrahmen),
@@ -179,7 +194,7 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       entnahme: privatZulaessig(company.rechtsform) ? { value: PRIVATENTNAHME, label: kategorieMitKonto(company.kontenrahmen, PRIVATENTNAHME) } : null,
       // Eigene Sachkonten (#270) zur Wahl bei der Kategorie und je Zeile der Aufteilung
       ownAccounts: (await ownAccountsOverview()).accounts,
-      kostenstellen: await listCostCenters(),
+      kostenstellen: await kostenstellenZurWahl(),
       // Die Betriebe mit ihrem Vorsteuerabzug für die Vorsteuervorschau des Entwurfs (#484); null ohne eingeschaltete Betriebe
       betriebe: betriebeAktiv(company) ? await listBetriebe() : null,
       // Vorschlag für „Neuen Lieferanten anlegen“ aus E-Rechnung oder Auslesung; die IBAN nur zum ausdrücklichen Übernehmen (#329)
@@ -214,10 +229,7 @@ export const checkSameInvoiceNumber = createServerFn({ method: "POST" })
 export const saveDocument = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ id: z.uuid(), document: documentInputSchema }))
-  .handler(async ({ data, context }) => {
-    await updateDocument(context.user.id, data.id, data.document);
-    return { ok: true };
-  });
+  .handler(async ({ data, context }) => ({ version: await updateDocument(context.user.id, data.id, data.document) }));
 
 /** „So wird gebucht“ (#1975): die Buchungszeilen zum Stand des Formulars, ohne zu speichern */
 export const previewDocumentBooking = createServerFn({ method: "POST" })
@@ -227,9 +239,9 @@ export const previewDocumentBooking = createServerFn({ method: "POST" })
 
 export const bookDocumentFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ id: z.uuid(), gbrPartnerNumber: gbrPartnerNumberSchema.optional() }))
+  .validator(z.object({ id: z.uuid(), version: z.iso.datetime(), gbrPartnerNumber: gbrPartnerNumberSchema.optional() }))
   .handler(async ({ data, context }) => {
-    await bookDocument(context.user.id, data.id, { gbrPartnerNumber: data.gbrPartnerNumber });
+    await bookDocument(context.user.id, data.id, { gbrPartnerNumber: data.gbrPartnerNumber, version: data.version });
     return { ok: true };
   });
 
@@ -292,7 +304,7 @@ export const reextractDocument = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** „Neu auslesen“ und „Fehlgeschlagene neu auslesen“ in der Belegliste: in der Reihenfolge der Liste beim Klick */
+/** „Neu auslesen“ und „Nicht ausgelesene erneut auslesen“ in der Belegliste: in der Reihenfolge der Liste beim Klick */
 export const reextractDocuments = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.array(z.uuid()).min(1).max(10_000))

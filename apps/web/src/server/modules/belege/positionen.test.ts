@@ -41,7 +41,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
 
   async function reset(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll") {
     await leeren(sql)`truncate document_cancellations, vat_returns, write_offs, allocations, cash_entries, asset_depreciations, assets,
-      journal_lines, journal_entries, document_splits, document_amounts, documents, exchange_rates, year_closings, company cascade`;
+      journal_lines, journal_entries, document_splits, document_amounts, documents, exchange_rates, year_closings, cost_centers, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen, kleinunternehmer)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', ${versteuerung}, ${kontenrahmen}, false)`;
   }
@@ -86,6 +86,42 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
          where e.source_type = 'document' and e.source_id = ${id} group by l.account order by l.account`
       ).map((r) => [r.account, r.saldo]),
     );
+
+  it.each(["SKR03", "SKR04"] as const)("%s: prüft die Sphäre je Mietanteil und storniert beide Anteile in ihrer Sphäre (#3325)", async (kr) => {
+    await reset(kr, "soll");
+    await sql`update company set rechtsform = 'gmbh', sphaeren = true`;
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const ideell = await createCostCenter(actor, { dimension: "kost1", code: "1", name: "Verein", sphaere: "ideell" });
+    const zweck = await createCostCenter(actor, { dimension: "kost1", code: "3", name: "Kurse", sphaere: "zweckbetrieb" });
+    const miete = (kost1Id?: string) =>
+      beleg({
+        positions: [
+          { category: "miete", taxRate: 0, net: 700_00, kost1Id: ideell },
+          { category: "miete", taxRate: 0, net: 300_00, kost1Id },
+        ],
+        amounts: [{ taxRate: 0, net: 1000_00, tax: 0 }],
+      });
+    const alt = await miete();
+    await expect(documents.bookDocument(actor, alt)).rejects.toThrow(/: Position 2 ohne Sphäre/);
+    const id = await miete(zweck);
+    await documents.bookDocument(actor, id);
+    const { sphaerenBericht } = await import("../auswertungen/index.ts");
+    const aufwand = async () => {
+      const bericht = await sphaerenBericht({ von: "2026-01-01", bis: "2026-12-31", seite: 1 });
+      return Object.fromEntries(bericht!.gruppen.map((g) => [g.gruppe, g.aufwand]));
+    };
+    expect(await aufwand()).toMatchObject({ ideell: 700_00, zweckbetrieb: 300_00 });
+    const { cancelDocument } = await import("./cancellation.ts");
+    await cancelDocument(actor, id, {}, "2026-10-05");
+    expect(await aufwand()).toMatchObject({ ideell: 0, zweckbetrieb: 0 });
+
+    await sql`update company set sphaeren = false`;
+    await documents.bookDocument(actor, alt);
+    await sql`update company set sphaeren = true`;
+    expect(await aufwand()).toMatchObject({ ideell: 700_00, ohneZuordnung: 300_00 });
+    await cancelDocument(actor, alt, {}, "2026-10-05");
+    expect(await aufwand()).toMatchObject({ ideell: 0, ohneZuordnung: 0 });
+  });
 
   it("behält beim Buchen und Storno beide Fahrzeugkostenstellen auf demselben Konto (#313)", async () => {
     await reset("SKR03", "ist");
@@ -676,6 +712,38 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
       // Die betrieblichen Zeilen behalten ihre Beschreibung, die Entnahme trägt keine
       expect(ergebnis.filter((p) => p.category !== "privatentnahme").map((p) => p.description)).toEqual(["Internet", "Telefon"]);
       expect(verweisIssues(ergebnis)).toEqual([]);
+    });
+
+    it("Zeilen mit eigener Kategorie tragen deren Privatanteil, die übrigen den des Belegs (#3636)", () => {
+      const ergebnis = positionenModul.positionenAusZeilen(
+        [
+          { description: "Telefon", taxRate: 1900 as const, net: 1000, kontierung: { category: "telefon" as const, privateShare: 20 } },
+          { description: "Anzeige", taxRate: 1900 as const, net: 1000, kontierung: { category: "werbung" as const, privateShare: 0 } },
+          { description: "Bildband", taxRate: 1900 as const, net: 1000, kontierung: { category: "buero" as const, privateShare: 100 } },
+          { description: "Server", taxRate: 1900 as const, net: 1000 },
+        ],
+        altbeleg(50),
+        [{ taxRate: 1900 as const, net: 4000, tax: 760 }],
+      );
+      // Brutto je Zeile 11,90 €: Telefon 20 % = 2,38 €, Server 50 % = 5,95 €; der Bildband ist ganz privat
+      expect(ergebnis.map((p) => [p.category, p.description, p.net, p.tax, p.parentId ?? null])).toEqual([
+        ["telefon", "Telefon", 800, 152, null],
+        ["werbung", "Anzeige", 1000, 190, null],
+        ["privatentnahme", "Bildband", 1000, 190, null],
+        ["edv", "Server", 500, 95, null],
+        ["privatentnahme", "", 200, 38, 1],
+        ["privatentnahme", "", 500, 95, 4],
+      ]);
+      expect(verweisIssues(ergebnis)).toEqual([]);
+    });
+
+    it("eine Zeile mit eigener Kategorie übernimmt nicht das eigene Konto der Belegkategorie (#3636)", () => {
+      const [zeile] = positionenModul.positionenAusZeilen(
+        [{ description: "Anzeige", taxRate: 1900 as const, net: 12000, kontierung: { category: "werbung" as const, privateShare: 0 } }],
+        { ...altbeleg(), ownAccountId: "00000000-0000-4000-8000-000000000001" },
+        saetze,
+      );
+      expect(zeile).toMatchObject({ category: "werbung", ownAccountId: null });
     });
 
     it("100 % Vorgabe: jede Zeile wird eine Position Privatentnahme, ohne betriebliche Zeile zu 0,00 €", () => {

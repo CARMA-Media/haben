@@ -1,4 +1,4 @@
-import { AssetError, assetIssues, depreciationSchedule, leistungsdatum, nutztHandelsplan, wirtschaftsjahrZu } from "@haben/core";
+import { assetDateIssue, AssetError, assetIssues, depreciationSchedule, leistungsdatum, nutztHandelsplan, wirtschaftsjahrNummer } from "@haben/core";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { schema, type Db, type Tx } from "../../db/index.ts";
@@ -11,6 +11,7 @@ import { assetOpeningIssue } from "./asset-opening.ts";
 import { scheduleInput } from "./asset-plan.ts";
 import type { assetUpdateSchema } from "./asset-schema.ts";
 import { type Asset, AssetUserError, issuesMessage } from "./assets.ts";
+import { pruefeBetriebDerZuordnungen } from "./iab.ts";
 
 /* Prüfungen beim Ändern einer Anlage (updateAsset in assets.ts) */
 
@@ -26,6 +27,13 @@ export async function privateUseAcquisitionDate(tx: Db | Tx, asset: Asset): Prom
   return leistungsdatum({ belegdatum: asset.acquisitionDate, ...doc });
 }
 
+function pruefeGrenze({ acquisitionDate, openingDate }: Asset): void {
+  const acquisitionIssue = assetDateIssue(acquisitionDate);
+  if (acquisitionIssue) throw new AssetUserError(`Anschaffungsdatum: ${acquisitionIssue}`);
+  const openingIssue = assetDateIssue(openingDate);
+  if (openingIssue) throw new AssetUserError(`Erster Tag in Haben: ${openingIssue}`);
+}
+
 export async function validateUpdatedAsset(
   tx: Tx,
   next: Asset,
@@ -33,6 +41,8 @@ export async function validateUpdatedAsset(
   booked: boolean,
   iab: number | undefined,
 ) {
+  // Gebucht oder aus einem Beleg sind beide Tage gesperrt und gelten, wie sie gespeichert sind (#3804)
+  if (!booked && next.documentId === null) pruefeGrenze(next);
   const handelsplan = nutztHandelsplan(rechtsform);
   if (next.specialDepreciation.length > 0) {
     try {
@@ -62,6 +72,7 @@ export async function updatedCostCenters(tx: Tx, asset: Asset, input: CostCenter
   if (booked) throw new AssetUserError("Für die Anlage ist schon gebucht; die Kostenstelle lässt sich nicht mehr ändern.");
   const zuordnung = { kost1Id, kost2Id };
   await loadCostCenterCodes(tx, zuordnung, { previous: asset });
+  await pruefeBetriebDerZuordnungen(tx, asset.id, kost1Id);
   return zuordnung;
 }
 
@@ -74,7 +85,7 @@ export function applyDisposal(next: Asset, input: z.infer<typeof assetUpdateSche
   const withdrawal = date === null ? null : input.disposalWithdrawal !== undefined ? input.disposalWithdrawal : next.disposalWithdrawal;
   const changed = date !== next.disposalDate || !sameWithdrawal(withdrawal, next.disposalWithdrawal);
   if (changed && lastBooked !== null) {
-    const changedYear = Math.min(...[date, next.disposalDate].filter((d): d is string => d !== null).map((d) => wirtschaftsjahrZu(d, { beginnMonat }).jahr));
+    const changedYear = Math.min(...[date, next.disposalDate].filter((d): d is string => d !== null).map((d) => wirtschaftsjahrNummer(d, beginnMonat)));
     if (changedYear <= lastBooked) throw new AssetUserError(`Für ${lastBooked} ist die AfA schon gebucht; der Abgang kann nur in einem späteren Jahr liegen.`);
   }
   next.disposalDate = date;

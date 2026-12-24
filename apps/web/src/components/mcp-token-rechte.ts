@@ -3,6 +3,13 @@ import type { SelectOption } from "./Select.tsx";
 
 export const MCP_SCOPE: TokenScope = "haben:lesen";
 export const FESTSCHREIBEN_SCOPE: TokenScope = "rechnungen:festschreiben";
+/**
+ * Rechte der Quelle: gelten nur für Rechnungen der einen externen Quelle, die beim Anlegen gewählt wird (#1918, #3562).
+ * Gleich QUELLEN_RECHTE in server/modules/mcp/tokens.ts; McpTokenAnlegen.test.ts hält beide gleich.
+ */
+export const QUELLEN_SCOPES: readonly TokenScope[] = ["rechnungen:festschreiben", "rechnungen:mahnen"];
+
+export const istQuellenScope = (scope: TokenScope) => QUELLEN_SCOPES.includes(scope);
 
 export const GUELTIGKEIT_OPTIONEN: SelectOption[] = [
   { value: "30", label: "30 Tage" },
@@ -46,6 +53,15 @@ export const REST_BEREICHE: readonly RestBereich[] = [
       { value: "aus", label: "Aus", name: "Kein Zugriff auf Kontakte" },
       { value: "kontakte:lesen", label: "Lesen", name: "Kontakte lesen (kontakte:lesen)" },
       { value: "kontakte:schreiben", label: "Schreiben", name: "Kontakte lesen, anlegen und ändern (kontakte:schreiben)" },
+    ],
+  },
+  {
+    id: "mandate",
+    label: "Lastschriftmandate",
+    stufen: [
+      { value: "aus", label: "Aus", name: "Kein Zugriff auf SEPA-Lastschriftmandate" },
+      { value: "mandate:lesen", label: "Lesen", name: "SEPA-Lastschriftmandate lesen, mit Kontoinhaber und IBAN (mandate:lesen)" },
+      { value: "mandate:schreiben", label: "Schreiben", name: "SEPA-Lastschriftmandate lesen, anlegen und widerrufen (mandate:schreiben)" },
     ],
   },
   {
@@ -146,6 +162,10 @@ export interface ErweitertesRecht {
   /** Kompakte Anzeige in der Liste bestehender Tokens */
   zeilenLabel: string;
   hint: string;
+  /** Leserecht, das dieses Recht einschließt (IMPLIED in server/modules/mcp/tokens.ts); die Matrix zeigt es an */
+  liest?: TokenScope;
+  /** Überschrift über zusammengehörigen Rechten, die in der Liste nacheinander stehen */
+  gruppe?: string;
 }
 
 /** Kritischere oder quellenbezogene Rechte, im EinklappAbschnitt abgesetzt von den Standard-Bereichen */
@@ -155,14 +175,23 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     label: "Entwürfe festschreiben & versenden",
     kurz: "Festschreiben",
     zeilenLabel: "Rechnungen: Festschreiben",
-    hint: "Schreibt bereits bezahlte Entwürfe einer gewählten Quelle samt Buchung fest und versendet sie auf Wunsch per E-Mail; Storno und Korrektur bleiben in Haben.",
+    liest: "rechnungen:lesen",
+    hint: "Schreibt bereits bezahlte Entwürfe einer gewählten Quelle samt Buchung fest, unbezahlte nur mit dem Haken dafür, und versendet sie auf Wunsch per E-Mail; Storno und Korrektur bleiben in Haben.",
+  },
+  {
+    scope: "rechnungen:mahnen",
+    label: "Rechnungen mahnen",
+    kurz: "Mahnen",
+    zeilenLabel: "Rechnungen: Mahnen",
+    liest: "rechnungen:lesen",
+    hint: "Mahnt überfällige Rechnungen der gewählten Quelle wie unter Mahnwesen und versendet die Mahnung auf Wunsch per E-Mail; bucht nichts. Liegt im Bankabgleich ein passender Eingang, mahnt Haben nicht.",
   },
   {
     scope: "rechnungen:extern",
     label: "Fremdrechnungen einliefern",
     kurz: "Fremdrechnungen",
     zeilenLabel: "Rechnungen: Fremdsystem",
-    hint: "Liefert Ausgangsrechnungen und Stornos aus einem Fremdsystem ein; übernommen und gebucht wird in Haben.",
+    hint: "Liefert Ausgangsrechnungen und Stornos aus einem Fremdsystem ein; übernommen und gebucht wird in Haben. Liest auch die nächste Rechnungsnummer und die letzte in Haben vergebene mit Datum, je Jahr, beim Zähler je Kunde für einzelne Kunden.",
   },
   {
     scope: "rechnungen:vorlagen-anlegen",
@@ -192,9 +221,44 @@ export const ERWEITERTE_RECHTE: readonly ErweitertesRecht[] = [
     zeilenLabel: "Webhooks: Verwalten",
     hint: "Legt eigene Webhooks an, liest, testet und löscht sie – nur für Ereignisse zu Daten, die das Token lesen darf.",
   },
+  {
+    scope: "adressbuch:lesen",
+    label: "Adressbuch (CardDAV)",
+    kurz: "Adressbuch",
+    zeilenLabel: "Adressbuch (CardDAV)",
+    hint: "Liest Kontakte und Ansprechpartner mit Telefon, E-Mail, Anschrift, Webseite, Kundennummer und Funktion fürs Handy.",
+  },
+  // Belege herunterladen (#3872), ändern und buchen (#439): eigene Rechte statt Stufen über „Hochladen“, sonst ersetzte eine höhere Stufe belege:anlegen
+  {
+    scope: "belege:dateien",
+    label: "Belege herunterladen",
+    kurz: "Belege herunterladen",
+    zeilenLabel: "Belege: Herunterladen",
+    liest: "belege:lesen",
+    gruppe: "Belege",
+    hint: "Liest Belege und lädt ihre Dateien herunter, wie sie hochgeladen wurden, auch von gebuchten und stornierten; ändert nichts.",
+  },
+  {
+    scope: "belege:bearbeiten",
+    label: "Belege ändern",
+    kurz: "Belege ändern",
+    zeilenLabel: "Belege: Ändern",
+    liest: "belege:lesen",
+    gruppe: "Belege",
+    hint: "Ändert ungebuchte Belege (Lieferant, Nummer, Datum, Positionen, Steuer) mit Versionsprüfung; bucht nichts.",
+  },
+  {
+    scope: "belege:buchen",
+    label: "Belege buchen",
+    kurz: "Belege buchen",
+    zeilenLabel: "Belege: Buchen",
+    liest: "belege:lesen",
+    gruppe: "Belege",
+    hint: "Liest die Buchungsvorschau und bucht Belege ohne Klick in Haben, mit denselben Prüfungen; gebuchte Belege sind festgeschrieben, Storno bleibt in Haben.",
+  },
 ];
 
-const WEITERE_RECHTE_UEBERSICHT = "Festschreiben, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks";
+const WEITERE_RECHTE_UEBERSICHT = "Festschreiben, Mahnen, Fremdrechnungen, Vorlagen, Bank-Import, Webhooks, Adressbuch, Belege";
 
 /** Alle in der Oberfläche abgebildeten Scopes (mit etwaigen Doppelten, damit der Vollständigkeitstest sie findet) */
 export function alleAbgebildetenScopes(): TokenScope[] {
@@ -204,9 +268,33 @@ export function alleAbgebildetenScopes(): TokenScope[] {
   return [...bereichScopes, ...ERWEITERTE_RECHTE.map((recht) => recht.scope)];
 }
 
-/** Aktive Stufe eines Bereichs in der Matrix; bei mehreren gilt die höchste Stufe der Liste */
+/** Gewählte Rechte unter „Weitere Rechte“, die das Lesen dieses Bereichs einschließen */
+const lesenDurch = (selected: ReadonlySet<TokenScope>, bereich: RestBereich): ErweitertesRecht[] =>
+  ERWEITERTE_RECHTE.filter((recht) => selected.has(recht.scope) && bereich.stufen.some((stufe) => stufe.value === recht.liest));
+
+/**
+ * Wirksame Stufe eines Bereichs in der Matrix; bei mehreren gilt die höchste Stufe der Liste. Ohne eigene Stufe zählt das
+ * Lesen, das ein Recht unter „Weitere Rechte“ einschließt: Das Token liest dann auch, wenn hier nichts gewählt ist.
+ */
 export function bereichStufe(selected: ReadonlySet<TokenScope>, bereich: RestBereich): "aus" | TokenScope {
-  return [...bereich.stufen].reverse().find((stufe) => stufe.value !== "aus" && selected.has(stufe.value))?.value ?? "aus";
+  const gewaehlt = [...bereich.stufen].reverse().find((stufe) => stufe.value !== "aus" && selected.has(stufe.value));
+  return gewaehlt?.value ?? lesenDurch(selected, bereich)[0]?.liest ?? "aus";
+}
+
+/**
+ * Warum sich das Lesen eines Bereichs nicht mit „Aus“ entziehen lässt und wie es geht; null, wenn „Aus“ genügt. Eine in der
+ * Matrix selbst gewählte Stufe bleibt ohne den Haken stehen, dann gehört auch „Aus“ dazu. Der Satz nennt den Bereich, weil
+ * der Screenreader ihn ohne die Zeile ansagt.
+ */
+export function leseHinweis(selected: ReadonlySet<TokenScope>, bereich: RestBereich): string | null {
+  const durch = lesenDurch(selected, bereich);
+  if (durch.length === 0) return null;
+  const namen = new Intl.ListFormat("de").format(durch.map((recht) => `„${recht.label}“`));
+  const verb = durch.length === 1 ? "schließt" : "schließen";
+  const haken = ["den Haken", "beide Haken"][durch.length - 1] ?? `alle ${durch.length} Haken`;
+  const gewaehlt = bereich.stufen.some((stufe) => stufe.value !== "aus" && selected.has(stufe.value));
+  const undAus = gewaehlt ? ` und „${bereich.label}“ auf „Aus“ stellen` : "";
+  return `${namen} ${verb} das Lesen unter „${bereich.label}“ ein. Zum Entziehen ${haken} unter „Weitere Rechte“ entfernen${undAus}.`;
 }
 
 /** Setzt die Stufe eines Bereichs und entfernt seine übrigen Scopes, sodass nie Lesen + Schreiben doppelt gesendet werden */

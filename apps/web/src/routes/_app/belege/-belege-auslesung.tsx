@@ -2,14 +2,16 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
+import { umUhrzeit } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { pauseExtraction, reextractDocuments } from "../../../server/functions/documents.ts";
 import type { QueueOverview } from "./-auslesung-aktiv.ts";
 
 /*
  * Warteschlange der KI-Auslesung in der Belegliste (#1735): wie viele Belege warten, gerade ausgelesen werden und
- * fehlgeschlagen sind, Anhalten und Fortsetzen, und neu auslesen für markierte und für fehlgeschlagene Belege. Neu
- * ausgelesen wird in der Reihenfolge, in der die Liste die Belege beim Klick zeigt.
+ * nicht ausgelesen sind und wann der nächste Versuch nach einem vorübergehenden Fehler kommt (#3627), Anhalten und
+ * Fortsetzen, und neu auslesen für markierte und für nicht ausgelesene Belege. Neu ausgelesen wird in der Reihenfolge, in
+ * der die Liste die Belege beim Klick zeigt.
  */
 
 type Row = {
@@ -84,14 +86,18 @@ function stand(queue: QueueOverview): string {
   const teile = [
     queue.waiting > 0 && anzahl(queue.waiting, "wartet", "warten"),
     queue.running > 0 && anzahl(queue.running, "wird ausgelesen", "werden ausgelesen"),
-    queue.failed > 0 && anzahl(queue.failed, "fehlgeschlagen", "fehlgeschlagen"),
+    queue.failed > 0 && `${queue.failed} nicht ausgelesen`,
+    queue.retrying > 0 && queue.nextRetryAt && `nächster Versuch ${umUhrzeit(queue.nextRetryAt)} für ${anzahl(queue.retrying, "Beleg", "Belege")}`,
   ].filter(Boolean);
   return teile.join(" · ");
 }
 
-/** Leiste über der Liste; ohne Wartende, Fehlgeschlagene und Markierte steht sie nicht da */
+/**
+ * Leiste über der Liste; ohne Wartende, nicht Ausgelesene und Markierte steht sie nicht da. Ein ausstehender Versuch (#3627)
+ * zählt zur Warteschlange: Anhalten hält auch ihn an.
+ */
 export function AuslesungLeiste({ queue, a }: { queue: QueueOverview; a: Auslesung }) {
-  const warteschlange = queue.waiting + queue.running > 0 || queue.paused;
+  const warteschlange = queue.waiting + queue.running + queue.retrying > 0 || queue.paused;
   if (!warteschlange && queue.failed === 0 && a.marked.size === 0) return <NoticeBanner notice={a.notice} />;
   const text = stand(queue);
   return (
@@ -113,7 +119,7 @@ export function AuslesungLeiste({ queue, a }: { queue: QueueOverview; a: Auslesu
         )}
         {a.failedIds.length > 0 && (
           <button type="button" className="btn btn-sm" disabled={a.busy} onClick={() => void a.neuAuslesen(a.failedIds)}>
-            Fehlgeschlagene neu auslesen
+            Nicht ausgelesene erneut auslesen
           </button>
         )}
         {warteschlange && (

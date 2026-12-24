@@ -10,7 +10,11 @@ import { jahrDesTages, loadCompany } from "../stammdaten/index.ts";
 import { ausstehendeFreigaben, computeVatFigures, dauerfristFor, preflight, returnsForPeriod } from "../umsatzsteuer/index.ts";
 import { ustvaAusfuellliste } from "./ausfuellliste.ts";
 import { beleg, belegInput, belege, belegeInput } from "./belege.ts";
+import { BWA_TOOLS } from "./bwa.ts";
 import { konten } from "./konten.ts";
+import { LOHN_TOOLS } from "./lohn.ts";
+import { SV_MELDUNGEN_TOOLS } from "./sv-meldungen.ts";
+import { KONTAKTE_TOOLS } from "./kontakte.ts";
 import { liquiditaet, liquiditaetInput } from "./liquiditaet.ts";
 import { limitSchema, offsetSchema } from "./seite.ts";
 import { McpError } from "./tokens.ts";
@@ -42,7 +46,8 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Schätzung des Kontostands der nächsten Wochen oder Monate wie die Seite Liquiditätsvorschau: Start, Tiefpunkt mit Tag, Ende, " +
       "Warnung vor dem Mindestbestand, Hinweise, Zeiträume je Woche oder Monat, Kontostände je Konto und die einzelnen Posten mit Sicherheit " +
-      "(fest, erwartet, geschätzt). Eine Prognose, keine Buchung.",
+      "(fest, erwartet, geschätzt) und Link zur Quelle, auch Abschläge aus Zahlungsplänen und Nachzahlungen der Vorjahre; wahlweise Verbindlichkeiten zum Skonto-Termin. " +
+      "Eine Prognose, keine Buchung.",
     scope: "haben:lesen",
     input: liquiditaetInput,
     run: (args, { today }) => liquiditaet(args, today, link),
@@ -141,7 +146,7 @@ export const MCP_TOOLS: McpTool[] = [
             gegenueber: t.counterpartyName,
             verwendungszweck: t.purpose,
           })),
-          link: link("/bank"),
+          link: link(`/bank?konto=${account.id}`),
         })),
       );
     },
@@ -220,6 +225,14 @@ export const MCP_TOOLS: McpTool[] = [
     run: (args) => ustidBestaetigungen(args, link),
   }),
 
+  ...KONTAKTE_TOOLS,
+
+  ...BWA_TOOLS,
+
+  ...LOHN_TOOLS,
+
+  ...SV_MELDUNGEN_TOOLS,
+
   ...JAHRESERKLAERUNG_TOOLS,
 
   ...ARCHIV_TOOLS,
@@ -285,7 +298,7 @@ export const MCP_TOOLS: McpTool[] = [
             umsatzsteuerJeMonat: y.vat.map(legacyVatMonth),
             umsatzsteuerJeMonatGesperrt: y.vatIssue,
           })),
-        link: link("/einstellungen?bereich=import"),
+        link: link("/einstellungen/umzug?schritt=abgleich"),
       };
     },
   }),

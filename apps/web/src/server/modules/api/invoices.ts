@@ -1,23 +1,26 @@
-import { invoiceDueDate, mitFestemSatz } from "@haben/core";
+import { invoiceDueDate, mitFestemSatz, zahlungsVorgabe } from "@haben/core";
 import type { z } from "zod";
 import {
+  activeInvoiceByReference,
   createDraftForReference,
-  findInvoiceByReference,
+  latestInvoiceIds,
   createDraft,
-  defaultSkonto,
   deleteDraft,
   draftInputOf,
   draftSchema,
   getInvoice,
   listInvoices,
   newDraftDefaults,
+  rechnungZahlungen,
   updateDraft,
   type Invoice,
   type InvoiceLine,
+  type Zahlungszeile,
 } from "../rechnungen/index.ts";
 import { getContact, listMandates, loadCompany, type Contact } from "../stammdaten/index.ts";
 import { fail, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { kundenSteuer } from "./kontakt-steuer.ts";
+import { repeatWhenCancelled } from "./reference-answer.ts";
 import { deliveryAddressOf, draftCreateSchema, draftPatchSchema, invoiceQuerySchema, type invoiceSchema, type invoiceSummarySchema } from "./schemas.ts";
 
 /*
@@ -56,7 +59,7 @@ function summaryOut(row: ListRow, baseUrl: string): Summary {
   };
 }
 
-function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], baseUrl: string): z.output<typeof invoiceSchema> {
+function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], payments: Zahlungszeile[], baseUrl: string): z.output<typeof invoiceSchema> {
   return {
     ...summaryOut(row, baseUrl),
     correctsId: invoice.correctsId,
@@ -88,7 +91,7 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], baseUr
     exchangeRate: invoice.exchangeRate,
     tax: invoice.tax,
     lines: lines.map(
-      ({ position, description, detail, itemNumber, quantity, unit, unitPrice, taxRate, net, arbeitskosten, heading, subtotalAfter, hidePrice }) => ({
+      ({
         position,
         description,
         detail,
@@ -100,6 +103,22 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], baseUr
         net,
         arbeitskosten,
         heading,
+        textAfter,
+        subtotalAfter,
+        hidePrice,
+      }) => ({
+        position,
+        description,
+        detail,
+        itemNumber,
+        quantity,
+        unit,
+        unitPrice,
+        taxRate,
+        net,
+        arbeitskosten,
+        heading,
+        textAfter: textAfter ?? "",
         subtotalAfter,
         hidePrice,
       }),
@@ -107,24 +126,43 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], baseUr
     createdAt: invoice.createdAt.toISOString(),
     updatedAt: invoice.updatedAt.toISOString(),
     lockedAt: invoice.lockedAt?.toISOString() ?? null,
+    payments,
   };
 }
 
 /** Rechnung mit Positionen und Stand aus der Rechnungsliste, oder null */
 async function loadInvoice(id: string, today: string) {
-  const [detail, [row]] = await Promise.all([getInvoice(id), listInvoices(today, id)]);
-  return detail && row ? { ...detail, row } : null;
+  const [detail, [row], payments] = await Promise.all([getInvoice(id), listInvoices(today, id), rechnungZahlungen(id)]);
+  return detail && row ? { ...detail, row, payments } : null;
 }
 
 /** Die Rechnung, wie GET /rechnungen/{id} sie liefert, oder null */
 export async function invoiceBody(id: string, request: Pick<ApiRequest, "today" | "baseUrl">): Promise<z.output<typeof invoiceSchema> | null> {
   const loaded = await loadInvoice(id, request.today);
-  return loaded ? invoiceOut(loaded.row, loaded.invoice, loaded.lines, request.baseUrl) : null;
+  return loaded ? invoiceOut(loaded.row, loaded.invoice, loaded.lines, loaded.payments, request.baseUrl) : null;
 }
 
 async function respondWith(id: string, request: ApiRequest, status = 200, headers: Record<string, string> = {}): Promise<ApiResult> {
   const body = await invoiceBody(id, request);
   return body ? ok(body, status, headers) : notFound(INVOICE_NOT_FOUND);
+}
+
+const location = (id: string) => ({ Location: `/api/v1/rechnungen/${id}` });
+
+/** Die angelegte Rechnung, Location führt zu ihr */
+export function respondCreated(id: string, request: ApiRequest): Promise<ApiResult> {
+  return respondWith(id, request, 201, location(id));
+}
+
+/**
+ * Antwort, wenn für die externe Referenz schon eine Rechnung gilt (activeInvoiceByReference), für jeden Weg, der mit Referenz
+ * anlegt (Entwurf, aus dem Angebot, zur Auftragsbestätigung), auch wenn eine gleichzeitige Anfrage gewonnen hat: die Rechnung
+ * unverändert mit 200. null, wenn sie seit der Suche storniert ist; dann beginnt der Aufruf von vorn (repeatWhenCancelled).
+ */
+export async function respondToReference(id: string, request: ApiRequest): Promise<ApiResult | null> {
+  const body = await invoiceBody(id, request);
+  if (!body) return notFound(INVOICE_NOT_FOUND);
+  return body.listStatus === "storniert" ? null : ok(body, 200, location(id));
 }
 
 /** Unbekannter Kontakt als 422; ob er Kunde ist, prüft das Modul beim Schreiben */
@@ -181,13 +219,15 @@ export async function listInvoicesHandler(request: ApiRequest): Promise<ApiResul
   // Zod nimmt die UUID auch in Großbuchstaben an, Postgres liefert sie klein
   const contactId = query.data.contactId?.toLowerCase();
   const recurringId = query.data.recurringId?.toLowerCase();
+  // Eine Referenz tragen nach einem Storno mehrere Rechnungen (#1315); gesucht ist die jüngste, unabhängig von den übrigen Filtern
+  const latest = externalId ? await latestInvoiceIds(externalId) : null;
   const rows = (await listInvoices(request.today)).filter(
     (row) =>
       (!status || row.status === status) &&
       (!kind || row.kind === kind) &&
       (!contactId || row.contactId === contactId) &&
       (!externalSource || row.externalSource === externalSource) &&
-      (!externalId || row.externalId === externalId) &&
+      (!latest || latest.has(row.id)) &&
       (!recurringId || row.recurringId === recurringId),
   );
   return ok({ data: rows.slice(offset, offset + limit).map((row) => summaryOut(row, request.baseUrl)), total: rows.length, limit, offset });
@@ -199,9 +239,12 @@ export async function getInvoiceHandler(request: ApiRequest): Promise<ApiResult>
 
 /**
  * Neuer Entwurf mit den Vorgaben der Oberfläche (Zahlungsziel, Skonto, Format, Steuer des Kunden oder aus den Firmendaten). Mit externer
- * Referenz idempotent: gibt es sie schon, kommt diese Rechnung unverändert mit 200 zurück statt eines Duplikats.
+ * Referenz idempotent: gibt es sie schon, kommt diese Rechnung unverändert mit 200 zurück statt eines Duplikats; ist sie
+ * storniert, entsteht eine neue.
  */
-export async function createInvoiceHandler(request: ApiRequest): Promise<ApiResult> {
+export const createInvoiceHandler = repeatWhenCancelled(createInvoice);
+
+async function createInvoice(request: ApiRequest): Promise<ApiResult | null> {
   const shape = validate(draftCreateSchema, request.body);
   if ("failure" in shape) return shape.failure;
   const problem = await contactProblem(shape.data.contactId);
@@ -209,26 +252,25 @@ export async function createInvoiceHandler(request: ApiRequest): Promise<ApiResu
   const contact = shape.data.contactId ? (await getContact(shape.data.contactId))?.contact : undefined;
   const { externalSource, externalId, ...fields } = request.body as Record<string, unknown>;
   const steuer = await kundenSteuer(contact, fields);
-  const merged = { ...(await newDraftDefaults(request.today)), ...contactDefaults(contact), ...steuer, ...fields };
-  // Skonto ohne Angabe wie im Editor: vom Kunden, sonst aus den Firmendaten, passend zum Zahlungsziel; in Fremdwährung und bei Lastschrift keins
-  if (!("skonto" in fields))
-    merged.skonto =
-      isEuro(fields.currency) && fields.paymentMethod !== "lastschrift" ? defaultSkonto(await loadCompany(), contact, merged.paymentTermDays) : [];
+  const company = await loadCompany();
+  // Zahlungsziel und Skonto ohne Angabe wie im Editor: vom Kunden, sonst aus den Firmendaten (#2585), das Skonto passend zu
+  // einem gesendeten Zahlungsziel; in Fremdwährung und bei Lastschrift keins
+  const zahlung = zahlungsVorgabe(company, contact, shape.data.paymentTermDays);
+  if (!isEuro(fields.currency) || fields.paymentMethod === "lastschrift") zahlung.skonto = [];
+  const merged = { ...(await newDraftDefaults(request.today)), ...contactDefaults(contact), ...zahlung, ...steuer, ...fields };
   const input = validate(draftSchema, merged);
   if ("failure" in input) return input.failure;
   if (steuer) input.data.lines = mitFestemSatz(input.data.lines, input.data.taxTreatment);
   const reference =
     shape.data.externalSource && shape.data.externalId ? { externalSource: shape.data.externalSource, externalId: shape.data.externalId } : null;
-  if (reference) {
-    const existing = await findInvoiceByReference(reference);
-    if (existing) return respondWith(existing.id, request, 200, { Location: `/api/v1/rechnungen/${existing.id}` });
-  }
+  const existing = reference && (await activeInvoiceByReference(reference));
+  if (existing) return respondToReference(existing.id, request);
   const directDebit = await lastschriftProblem(input.data);
   if (directDebit) return directDebit;
   const { invoice, created } = reference
     ? await createDraftForReference(request.actor, input.data, reference)
     : { invoice: await createDraft(request.actor, input.data), created: true };
-  return respondWith(invoice.id, request, created ? 201 : 200, { Location: `/api/v1/rechnungen/${invoice.id}` });
+  return created ? respondCreated(invoice.id, request) : respondToReference(invoice.id, request);
 }
 
 /** Ändert nur die genannten Felder eines Entwurfs; lines ersetzt alle Positionen */
@@ -246,11 +288,13 @@ export async function updateInvoiceHandler(request: ApiRequest): Promise<ApiResu
     );
   }
   const body = request.body as Record<string, unknown>;
-  const merged = { ...draftInputOf(invoice, lines), ...body };
+  const merged = { ...draftInputOf(invoice, lines), ...body, factoring: invoice.factoring };
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat;
   // die API selbst setzt keine
   // Ebenso die Bankverbindung (#1887): Ohne Angabe gilt dann die Vorgabe des neuen Kunden (bankverbindungFuerEntwurf)
-  if ("contactId" in body && body.contactId !== invoice.contactId) Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined });
+  // und das Markenprofil (#245, markenprofilFuerEntwurf)
+  if ("contactId" in body && body.contactId !== invoice.contactId)
+    Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined, letterheadProfileId: undefined });
   // Das Mandat gehört zu einem Kunden: Wechselt er, gilt ohne Angabe wieder dessen einziges gültiges Mandat
   if ("contactId" in body && body.contactId !== invoice.contactId && !("sepaMandateId" in body)) merged.sepaMandateId = null;
   // Ohne Angabe passt sich das Skonto an wie beim Anlegen, damit ein Client ohne Skonto Zahlungsziel und Währung ändern

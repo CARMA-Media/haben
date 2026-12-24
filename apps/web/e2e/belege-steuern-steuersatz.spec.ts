@@ -4,18 +4,19 @@ import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { day } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
-import { axeVerstoesse, belegLoeschen, durchlaufSeite, weitereAngabenOeffnen } from "./einrichtung.ts";
+import { axeVerstoesse, belegLoeschen, bestaetigen, durchlaufSeite, weitereAngabenOeffnen } from "./einrichtung.ts";
 import { waehleKategorie } from "./kategorie.ts";
 import { HANDY } from "./kopfzeile.ts";
-import { abgearbeitet, gehe } from "./warten.ts";
-import { blattFertig, nettoEintragen, positionHinzufuegen, positionKnopf, positionOeffnen, positionsKarte } from "./beleg-positionen.ts";
+import { abgearbeitet, gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
+import { bezahlungWaehlen, blattFertig, nettoEintragen, positionHinzufuegen, positionKnopf, positionOeffnen, positionsKarte } from "./beleg-positionen.ts";
 
 /**
  * Abschnitt von belege-steuern mit eigenem Server und eigener Datenbank: der Steuersatz am Eingangsbeleg (#696), eine
  * Combobox mit den Vorgaben 19, 7 und 0 % und freiem Text für einen eigenen Satz wie 7,8 % eines Land- oder Forstwirts
  * (§ 24 UStG). Tippen, Pfeile, Enter und Tab, Verlassen mit nicht Eindeutigem, Bestätigung § 24, Buchung auf „Abziehbare
- * Vorsteuer“; axe mit offener Liste hell und dunkel, am Desktop und am Handy. Beginnt mit dem Abzug nach Einrichtung
- * und Steuerdaten in belege-steuern.spec.ts (e2e/abzug.ts).
+ * Vorsteuer“; axe mit offener Liste hell und dunkel, am Desktop und am Handy; am Ende das Buchen mit seiner Rückfrage und
+ * nach einer Änderung im zweiten Tab. Beginnt mit dem Abzug nach Einrichtung und Steuerdaten in belege-steuern.spec.ts
+ * (e2e/abzug.ts).
  */
 
 const DURCHLAUF = "belege-steuern-steuersatz" satisfies Durchlauf;
@@ -128,7 +129,7 @@ test("Steuersatz: Tippen, Pfeile, Esc, Enter und Tab; Verlassen nur mit Eindeuti
   await expect(field).toHaveValue("26\u00a0%");
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(positionsZeile().locator(".field-error")).toHaveText("Höchstens 25 %.");
-  await expect(positionsZeile().locator(".tag")).toHaveCount(0);
+  await expect(positionsZeile().locator(".trait")).toHaveCount(0);
   await page.locator(".page-head").getByRole("button", { name: "Speichern" }).click();
   await expect(field).toBeFocused();
 
@@ -154,7 +155,7 @@ test("Steuersatz: Tippen, Pfeile, Esc, Enter und Tab; Verlassen nur mit Eindeuti
   expect(await optionTexts(field)).toEqual(["7,8 % als eigenen Satz verwenden"]);
   await field.press("Enter");
   await expect(field).toHaveValue("7,8 %");
-  await expect(positionsZeile().locator(".tag")).toHaveText("Eigener Satz, § 24 UStG");
+  await expect(positionsZeile().locator(".trait")).toHaveText("Eigener Satz, § 24 UStG");
   await expect(positionsKarte(page).locator(".summen-tabelle")).toContainText("19,50");
 
   // Tab übernimmt die aktive Zeile und geht weiter: „0“ in einer zweiten Position ist 0 %. Mülleimer und ⋯ stehen in der Linie
@@ -219,7 +220,7 @@ test("Steuersatz nach dem Tag der Leistung: 16 % im 2. Halbjahr 2020, danach mar
   await field.press("Enter");
   await expect(field).toHaveValue("16\u00a0%");
   // Im Zeitraum eine Vorgabe: kein Merkmal, keine Bestätigung
-  await expect(positionsZeile().locator(".tag")).toHaveCount(0);
+  await expect(positionsZeile().locator(".trait")).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /Durchschnittssatz/ })).toHaveCount(0);
 
   // Ein anderes Datum ändert den Satz nicht still: er bleibt, ist als eigener Satz markiert, und die Vorsteuer wartet
@@ -247,7 +248,7 @@ test("Steuersatz: höchstens ein eigener Satz je Beleg, ein zweiter springt zur�
   await rateField(1).fill("5,5");
   await page.getByLabel("Rechnungsnummer").click();
   await expect(rateField(1)).toHaveValue("7,8\u00a0%");
-  await expect(positionsZeile(1).locator(".tag")).toHaveText("Eigener Satz, §\u00a024 UStG");
+  await expect(positionsZeile(1).locator(".trait")).toHaveText("Eigener Satz, §\u00a024 UStG");
   await belegLoeschen(page);
   await page.waitForURL(/\/belege(\?.*)?$/);
 });
@@ -408,4 +409,57 @@ test("Belegdaten: daneben steht, woher und wann ausgelesen wurde (#1975)", async
   await gehe(page, `/belege/${id}`);
   await expect(page.locator("legend").filter({ hasText: "Belegdaten" })).toContainText("mit KI ausgelesen am 06.11.");
   await belegLoeschen(page);
+});
+
+test("Beleg buchen: Hat ein zweiter Tab oder ein Programm ihn geändert, bucht „Buchen“ den ungesehenen Stand nicht (#439)", async ({ browser }) => {
+  await newDocument(browser, "stand.jpg");
+  const kopf = page.locator(".page-head");
+  const geaendert = page.getByText(/Beleg wurde zwischenzeitlich geändert/);
+  await page.getByLabel("Lieferant", { exact: true }).fill("Stand GmbH");
+  await page.getByLabel("Belegdatum").fill(day(-2));
+  await waehleKategorie(page.getByLabel("Kategorie Position 1"), "buero");
+  await nettoEintragen(page, "10,00");
+  await kopf.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("heading", { name: "Stand GmbH", level: 1 })).toBeVisible();
+
+  const zweiterTab = async (nummer: string) => {
+    const tab = await page.context().newPage();
+    await tab.goto(page.url());
+    await warteAufSeite(tab);
+    await tab.getByLabel("Rechnungsnummer").fill(nummer);
+    await mitServerAufrufen(tab, () => tab.locator(".page-head").getByRole("button", { name: "Speichern" }).click());
+    await tab.close();
+  };
+  const neuLaden = async (nummer: string) => {
+    await page.reload();
+    await warteAufSeite(page);
+    await expect(page.getByLabel("Rechnungsnummer")).toHaveValue(nummer);
+  };
+
+  // Ohne eigene Änderung: „Buchen“ bucht nicht, was die Seite nicht zeigt
+  await zweiterTab("ST-2");
+  await kopf.getByRole("button", { name: "Buchen", exact: true }).click();
+  await bestaetigen(page, "Buchen");
+  await expect(geaendert).toBeVisible();
+  await neuLaden("ST-2");
+
+  // Mit eigenen Änderungen speichert „Buchen“ zuerst, was das Formular zeigt, auch nach einer Änderung im zweiten Tab.
+  // Scheitert das Buchen danach, gilt der eigene neue Stand: Der zweite Versuch nennt denselben Grund, der dritte bucht
+  await zweiterTab("ST-3");
+  const leereKasse = page.getByText(/Kassenbestand würde am .* negativ/).first();
+  await bezahlungWaehlen(page, "kasse");
+  await nettoEintragen(page, "900000,00");
+  await kopf.getByRole("button", { name: "Buchen", exact: true }).click();
+  await bestaetigen(page, "Buchen");
+  await expect(leereKasse).toBeVisible();
+  await kopf.getByRole("button", { name: "Buchen", exact: true }).click();
+  await mitServerAufrufen(page, () => bestaetigen(page, "Buchen"));
+  await expect(leereKasse).toBeVisible();
+  await expect(geaendert).toHaveCount(0);
+  await bezahlungWaehlen(page, "bank");
+  await nettoEintragen(page, "10,00");
+  await kopf.getByRole("button", { name: "Buchen", exact: true }).click();
+  await bestaetigen(page, "Buchen");
+  await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
+  await expect(page.getByLabel("Rechnungsnummer")).toHaveValue("ST-2");
 });

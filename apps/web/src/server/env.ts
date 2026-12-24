@@ -1,3 +1,5 @@
+import { pruefeGruppen } from "./env-gruppen.ts";
+import { systemSmtpUrl, checkMailEnv, instanceMailEnv } from "./mail-env.ts";
 import { z } from "zod";
 import { parseOrigin } from "@haben/core";
 import { parseNetwork } from "@speicherstadt/auth-security/ip";
@@ -41,6 +43,7 @@ const apiAdresseOderLeer = z.union([z.literal(""), z.string().url()]).optional()
 // Andere Anbieteradressen für nachgebaute Dienste in Tests.
 const testAdresse = z.string().url().optional().meta({ intern: true });
 const testAdresseOderLeer = apiAdresseOderLeer.meta({ intern: true });
+const leseHinweis = z.string().trim().max(500).optional();
 const schalter = z
   .enum(["true", "false"])
   .default("false")
@@ -162,6 +165,9 @@ export const envSchema = z
       .url()
       .optional()
       .meta({ ebene: "betreiber", description: "Quelle der Typst-Pakete für eigene Belegvorlagen. Standard ist Typst Universe." }),
+    ...instanceMailEnv,
+    HABEN_SYSTEM_SMTP_URL: systemSmtpUrl,
+    HABEN_SYSTEM_MAIL_FROM: z.email().optional().meta({ ebene: "betreiber", description: "Absender des Systemversands an den Inhaber." }),
     ANTHROPIC_API_KEY: z.string().optional().meta({ ebene: "instanz", geheim: true, description: "Schlüssel für die KI-Auslesung von Belegen mit Claude." }),
     EXTRACTION_PROVIDER: z.enum(["anthropic", "openai-compatible"]).optional().meta({
       ebene: "instanz",
@@ -248,6 +254,11 @@ export const envSchema = z
       .optional()
       .transform((value) => (value?.trim() ? (parseOrigin(value.trim()) ?? value) : undefined))
       .meta({ ebene: "instanz", benoetigt: SSO, description: "HTTPS-Adresse des Firmenportals ohne Pfad. Nur mit SSO und ohne HABEN_FIRMEN." }),
+    HABEN_READONLY: schalter.meta({
+      ebene: "instanz",
+      description: "Anmelden, Lesen und Exportieren erlauben, fachliche Änderungen und Hintergrundjobs anhalten.",
+    }),
+    HABEN_READONLY_HINWEIS: leseHinweis.meta({ ebene: "instanz", description: "Zusatz zum Hinweis auf den Nur-Lese-Modus nach der Anmeldung." }),
     HABEN_BETREIBER_DIR: z
       .string()
       .optional()
@@ -264,6 +275,7 @@ export const envSchema = z
     HABEN_BETREIBER_DATENSCHUTZ_URL: httpsAdresse.meta({ ebene: "betreiber", description: "HTTPS-Adresse der Datenschutzerklärung des Betreibers." }),
   })
   // Unvollständig eingerichteter Dienst: lieber nicht starten als stillschweigend einen anderen Anbieter nehmen
+  .superRefine(checkMailEnv)
   .superRefine((value, ctx) => {
     // Nur OIDC_ONLY=true schaltet SSO ein; Anbieterwerte allein aktivieren nichts und werden im Standardmodus nicht gelesen
     if (value.OIDC_ONLY) {
@@ -272,19 +284,7 @@ export const envSchema = z
       for (const field of SSO_PFLICHT) {
         if (!value[field]?.trim()) ctx.addIssue({ code: "custom", path: [field], message: "fehlt für den SSO-Modus (OIDC_ONLY=true)" });
       }
-      // Gruppen werden exakt verglichen; Leerzeichen am Rand wären ein stiller Konfigurationsfehler
-      for (const field of ["OIDC_GROUP_INHABER", "OIDC_GROUP_STEUERBERATUNG", "OIDC_GROUP_VERTRIEB"] as const) {
-        const group = value[field];
-        if (group && group !== group.trim()) ctx.addIssue({ code: "custom", path: [field], message: "ohne Leerzeichen am Anfang oder Ende" });
-      }
-      if (value.OIDC_GROUP_INHABER && value.OIDC_GROUP_INHABER === value.OIDC_GROUP_STEUERBERATUNG) {
-        ctx.addIssue({ code: "custom", path: ["OIDC_GROUP_STEUERBERATUNG"], message: "muss sich von OIDC_GROUP_INHABER unterscheiden" });
-      }
-      for (const field of ["OIDC_GROUP_INHABER", "OIDC_GROUP_STEUERBERATUNG"] as const) {
-        if (value.OIDC_GROUP_VERTRIEB && value.OIDC_GROUP_VERTRIEB === value[field]) {
-          ctx.addIssue({ code: "custom", path: ["OIDC_GROUP_VERTRIEB"], message: `muss sich von ${field} unterscheiden` });
-        }
-      }
+      pruefeGruppen(value, ctx);
       for (const field of ["OIDC_ISSUER", "BETTER_AUTH_URL"] as const) {
         // Eine ungültige URL hat Zod schon gemeldet; superRefine läuft trotzdem
         if (!value[field] || !URL.canParse(value[field])) continue;
@@ -327,6 +327,13 @@ export const envSchema = z
           message: "nicht zusammen mit HABEN_FIRMEN; mit Firmenportal kommt die Liste aus dem Firmenportal",
         });
       }
+    }
+    if (Boolean(value.HABEN_SYSTEM_SMTP_URL) !== Boolean(value.HABEN_SYSTEM_MAIL_FROM)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [value.HABEN_SYSTEM_SMTP_URL ? "HABEN_SYSTEM_MAIL_FROM" : "HABEN_SYSTEM_SMTP_URL"],
+        message: "fehlt für den Systemversand",
+      });
     }
     const local = value.EXTRACTION_PROVIDER === "openai-compatible" || (!value.EXTRACTION_PROVIDER && value.EXTRACTION_BASE_URL);
     if (local && !value.EXTRACTION_BASE_URL) {

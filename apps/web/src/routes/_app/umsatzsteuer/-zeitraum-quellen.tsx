@@ -3,8 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { ELSTER_KIND_LABEL } from "../../../lib/elster.ts";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import type { getVatPeriod } from "../../../server/functions/vat.ts";
-import { type HistoryEntry, HistoryList, outcomeError, outcomeStatus } from "../../../components/HistoryList.tsx";
-import { Tag } from "../../../components/Status.tsx";
+import { type HistoryEntry, HistoryList, outcomeError, outcomeStatus, outcomeTicket } from "../../../components/HistoryList.tsx";
+import { Trait } from "../../../components/Status.tsx";
 
 export type PageData = Awaited<ReturnType<typeof getVatPeriod>>;
 
@@ -75,7 +75,7 @@ export function SourcesTable({ id, kind, rows }: { id: string; kind: "revenue" |
                     Bareinnahme · {row.customer}
                   </Link>
                 ) : "transactionId" in row && row.transactionId ? (
-                  <Link to="/bank" search={{ umsatz: row.transactionId }}>
+                  <Link to="/bank" search={{ umsatz: row.transactionId, konto: "alle", filter: "alle" }}>
                     Direkt gebucht · {row.customer}
                   </Link>
                 ) : "invoiceId" in row ? (
@@ -138,14 +138,14 @@ function historyEntries(data: PageData): HistoryEntry[] {
       id: filing.id,
       title: (
         <>
-          Abgabe vermerkt <Tag>außerhalb von Haben</Tag>
+          Abgabe vermerkt <Trait>außerhalb von Haben</Trait>
         </>
       ),
       facts: [
         `vermerkt ${formatDateTime(filing.createdAt)}`,
         `Ticket ${filing.transferTicket}`,
         `Kz 83 ${formatEuro(filing.kz83)}`,
-        filing.paidInPreviousBooks && "bezahlt in der alten Buchhaltung",
+        filing.paidInPreviousBooks && "außerhalb von Haben bezahlt",
       ],
       protocolHref: `/api/protokoll/${filing.id}`,
       status: { label: "Abgegeben", tone: "ok", detail: formatDate(filing.filedOn) },
@@ -155,7 +155,7 @@ function historyEntries(data: PageData): HistoryEntry[] {
     (entry): HistoryEntry => ({
       id: entry.id,
       title: ELSTER_KIND_LABEL[entry.kind],
-      facts: [entry.transferTicket && `Ticket ${entry.transferTicket}`],
+      facts: [outcomeTicket(entry)],
       error: outcomeError(entry),
       protocolHref: entry.hasPdf ? `/api/protokoll/${entry.id}` : undefined,
       status: outcomeStatus(entry.ok, entry.createdAt),

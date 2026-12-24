@@ -2,11 +2,12 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useRef } from "react";
 import { ActionBar } from "../../../components/ActionBar.tsx";
 import type { useBelegDuplizieren } from "../../../components/BelegDuplizieren.tsx";
-import { type DocumentPreview, PreviewButton } from "../../../components/DocumentPreview.tsx";
+import type { DocumentPreview } from "../../../components/DocumentPreview.tsx";
+import { PreviewButton } from "../../../components/PreviewButton.tsx";
 import { DocumentStatus } from "../../../components/DocumentStatus.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
-import { alsVorlageAnlegenMoeglich, GUTSCHRIFT_GRUND, istVorlagegrundlage, VORLAGE_NEU_AUSLESEN_TEXT } from "../../../lib/belegliste.ts";
+import { ablegenRuecknehmbar, alsVorlageAnlegenMoeglich, istVorlagegrundlage, VORLAGE_NEU_AUSLESEN_TEXT } from "../../../lib/belegliste.ts";
 import { useKuerzelText } from "../../../lib/tastatur.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { BUCHEN_KUERZEL } from "../../../lib/tastenkuerzel.ts";
@@ -148,7 +149,7 @@ export function belegMenuItems(
   zurVorlage: ((id: string) => void) | null,
   zurRechnung: (id: string) => void = () => {},
 ): ActionMenuItem[] {
-  const { document: doc, assetId, aiAvailable } = data;
+  const { document: doc, anlagen, aiAvailable } = data;
   const offen = istOffen(data, headState.inhaber);
   const gesperrt = headState.busy || laeuft(doc);
   const vorlage = istVorlagegrundlage(data.zustand);
@@ -156,7 +157,12 @@ export function belegMenuItems(
   const original = doc.status === "neu" && doc.recurringDocumentId === null;
   const rechnung = data.rechnungId;
   return [
-    ...(assetId ? [{ key: "anlage", label: "Zur Anlage", onSelect: () => zurAnlage(assetId) }] : []),
+    // Aus einem Beleg können mehrere Anlagen entstehen (#1469), dann steht je Eintrag ihr Name
+    ...anlagen.map(({ id, name }) => ({
+      key: `anlage-${id}`,
+      label: anlagen.length > 1 ? `Zur Anlage „${name}“` : "Zur Anlage",
+      onSelect: () => zurAnlage(id),
+    })),
     ...(rechnung ? [{ key: "rechnung", label: "Zur Rechnung", onSelect: () => zurRechnung(rechnung) }] : []),
     {
       key: "original",
@@ -186,7 +192,7 @@ export function belegMenuItems(
     ...(headState.inhaber && original && !doc.abgelegtAm && !data.inVorlage
       ? [{ key: "ablegen", label: "Ablegen — kein Buchungsbeleg", disabled: gesperrt, onSelect: () => headState.api.current?.ablegen() }]
       : []),
-    ...(headState.inhaber && data.zustand === "abgelegt" && doc.abgelegtGrund !== GUTSCHRIFT_GRUND
+    ...(headState.inhaber && data.zustand === "abgelegt" && ablegenRuecknehmbar(data)
       ? [{ key: "zuruecknehmen", label: "Ablegen rückgängig", disabled: gesperrt, onSelect: () => headState.api.current?.ablegenZuruecknehmen() }]
       : []),
     ...(offen && auslesbar

@@ -1,13 +1,12 @@
-import { INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints, inCents, inMillis, section4ProvisionSchema } from "@haben/core";
-import { land } from "../../../lib/land.ts";
+import { INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints, inCents, inMillis } from "@haben/core";
 import type { DeliveryAddress } from "@haben/dokumente";
 import { z } from "zod";
+import { paymentsSchema } from "./zahlungen-schema.ts";
 import { draftSchema, externalReferenceSchema } from "../rechnungen/index.ts";
-import { contactSchema as contactInputSchema } from "../stammdaten/index.ts";
 
 /*
- * Schemas der REST-API: Eingaben, Antworten und Fehler. Die Eingaben bauen auf den Schemas der Module auf (contactSchema,
- * draftSchema), damit die API genau so prüft wie die Oberfläche; aus allen zusammen entsteht die OpenAPI-Beschreibung
+ * Schemas der REST-API: Eingaben, Antworten und Fehler. Die Eingaben bauen auf den Schemas der Module auf (contactSchema in
+ * contacts-schemas.ts, draftSchema), damit die API genau so prüft wie die Oberfläche; aus allen zusammen entsteht die OpenAPI-Beschreibung
  * (openapi.ts). Die Tests prüfen die Antworten gegen die Antwort-Schemas, damit die Beschreibung stimmt.
  *
  * Geld in ganzen Cent, Steuersätze in Basispunkten (1900 = 19 %), Mengen in Tausendsteln (1 Stück = 1000), wie überall
@@ -70,110 +69,6 @@ export const page = <T extends z.ZodType>(item: T) =>
     offset: z.number().int(),
   });
 
-// ── Kontakte ──────────────────────────────────────────────────────────────────
-
-// Die Gebietsangabe setzt eine ausdrückliche Bestätigung in Haben voraus.
-const contactApiInputSchema = contactInputSchema.omit({ vatTerritory: true });
-const contactFields = contactApiInputSchema.shape;
-
-/** Neuer Kontakt: nur der Name ist Pflicht, der Rest hat die Vorgaben der Oberfläche */
-export const contactCreateSchema = z
-  .object({
-    ...contactApiInputSchema.partial().shape,
-    name: contactFields.name,
-    kundennummer: contactFields.kundennummer.optional().describe("Leer: Haben vergibt die nächste Kundennummer, wenn ein Format eingestellt ist"),
-    land: contactFields.land.optional().describe(`Ländercode nach ISO 3166-1, Vorgabe ${land.inland}`),
-    email: contactFields.email.optional().describe("Eine oder mehrere Adressen, durch Komma getrennt"),
-  })
-  .strict()
-  .register(requestSchemas, { id: "ContactCreate" });
-
-/** Änderung: nur die genannten Felder, der Rest bleibt */
-export const contactPatchSchema = contactApiInputSchema.partial().strict().register(requestSchemas, { id: "ContactPatch" });
-
-export const CONTACT_DEFAULTS = {
-  kundennummer: "",
-  adresszusatz: "",
-  strasse: "",
-  plz: "",
-  ort: "",
-  land: land.inland,
-  email: "",
-  telefon: "",
-  ustId: "",
-  iban: "",
-  leitwegId: "",
-  defaultFormat: null,
-  language: "de",
-} as const;
-
-export const contactSchema = z
-  .object({
-    id: z.uuid(),
-    kundennummer: z.string().nullable(),
-    name: z.string(),
-    adresszusatz: z.string().describe("Abteilung, c/o, Gebäude; in der E-Rechnung BT-51, leer: keiner"),
-    strasse: z.string(),
-    plz: z.string(),
-    ort: z.string(),
-    land: z.string(),
-    email: z.string(),
-    telefon: z.string(),
-    kommunikation: z
-      .array(z.object({ art: z.enum(["email", "telefon", "webseite"]), zweck: z.string(), wert: z.string() }))
-      .describe("Alle Kontaktwege mit Zweck (#912); email und telefon sind daraus abgeleitet"),
-    ustId: z.string(),
-    iban: z.string(),
-    leitwegId: z.string(),
-    unsereLieferantennummer: z.string().describe("Unsere Lieferantennummer bei diesem Kunden, auf der Rechnung und im XML als BT-29; leer: keine"),
-    hourlyRateCents: inCents(z.number().int()).nullable().describe("Stundensatz für Leistungseinträge in Cent; null: keiner hinterlegt"),
-    isCustomer: z
-      .boolean()
-      .describe("Rolle Kunde: der Kontakt lässt sich bei Rechnungen, Angeboten und Serienrechnungen wählen; mindestens eine der beiden Rollen ist gesetzt"),
-    isSupplier: z.boolean().describe("Rolle Lieferant: der Kontakt lässt sich bei Belegen und Dauerbelegen wählen; ein Kontakt kann beide Rollen haben"),
-    isSammelkontakt: z.boolean().describe("Sammelkontakt für Fremdrechnungen an Privatkunden ohne USt-IdNr. (#3442); nur Kunden"),
-    defaultFormat: z.enum(["zugferd", "xrechnung-cii", "xrechnung-ubl"]).nullable(),
-    language: z.enum(["de", "en"]),
-    taxTreatment: z
-      .enum(TAX_TREATMENT_KEYS)
-      .nullable()
-      .describe("Umsatzsteuer-Behandlung für neue Rechnungen, Angebote und Vorlagen an diesen Kunden (#2512); null: wie in den Firmendaten"),
-    taxExemption: section4ProvisionSchema.nullable().describe('Vorschrift nach § 4 UStG zu taxTreatment steuerfrei, z. B. {number: "21"}; sonst null'),
-    lieferanschriften: z
-      .array(
-        z.object({
-          name: z.string(),
-          adresszusatz: z.string(),
-          strasse: z.string(),
-          plz: z.string(),
-          ort: z.string(),
-          land: z.string(),
-          vorgabe: z.boolean().describe("Vorgabe für neue Rechnungen und Angebote im Editor; höchstens eine"),
-        }),
-      )
-      .describe("Gespeicherte Lieferanschriften (#913); der Beleg speichert eine Kopie in deliveryAddress"),
-    version: z.number().int().describe("Steigt mit jeder Änderung; alte Stände bleiben in Haben erhalten"),
-    archived: z.boolean(),
-    url: z.url().describe("Seite des Kontakts in Haben"),
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  })
-  .register(responseSchemas, { id: "Contact" });
-
-export const contactListSchema = page(contactSchema).register(responseSchemas, { id: "ContactList" });
-
-export const contactQuerySchema = z
-  .object({
-    q: z.string().trim().max(200).optional().describe("Sucht in Name, E-Mail und Kundennummer, ohne Groß- und Kleinschreibung"),
-    archived: z.enum(["true", "false"]).default("false").describe("true: auch archivierte Kontakte"),
-    role: z
-      .enum(["kunde", "lieferant"])
-      .optional()
-      .describe("Nur Kunden (kunde) oder nur Lieferanten (lieferant); wer beides ist, steht in beiden. Fehlt = alle"),
-    ...pageQuery,
-  })
-  .strict();
-
 // ── Rechnungen ────────────────────────────────────────────────────────────────
 
 const draftFields = draftSchema.shape;
@@ -187,7 +82,7 @@ export const lineInputSchema = z
     // Die Felder kommen aus @haben/core (zod/mini) und kennen kein .describe; z.describe als Prüfung gibt es für beide
     quantity: lineFields.quantity.check(z.describe("Menge in Tausendsteln: 1 Stück = 1000, 1,5 Stunden = 1500")),
     unit: lineFields.unit.check(
-      z.describe("Einheit: Std., Tag, Monat, Stk., Psch., km oder die Bezeichnung einer eigenen Einheit (Einstellungen › Rechnungen › Einheiten)"),
+      z.describe("Einheit: Std., Tag, Monat, Stk., Psch., km oder die Bezeichnung einer eigenen Einheit (Einstellungen › Stammdaten › Einheiten)"),
     ),
     unitPrice: lineFields.unitPrice.check(z.describe("Einzelpreis in Cent, netto oder brutto je nach priceMode")),
     taxRate: lineFields.taxRate.check(z.describe("Steuersatz in Basispunkten: 1900 = 19 %, 700 = 7 %, 0")),
@@ -197,6 +92,7 @@ export const lineInputSchema = z
       "Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG); ihr Anteil steht dann unter den Summen und im XML. Fehlt = nein",
     ),
     heading: lineFields.heading.describe("Überschrift als eigene Zeile über der Position im PDF; leer = keine"),
+    textAfter: lineFields.textAfter.describe("Textzeile nach der Position im PDF, ohne Menge und Preis, im XML ein Hinweis (BT-22); leer = keine"),
     subtotalAfter: lineFields.subtotalAfter.describe("Zwischensumme nach der Position im PDF: Beträge seit der vorigen. Fehlt = nein"),
     hidePrice: lineFields.hidePrice.describe(
       "Einzelpreis, Betrag und Rabatt im PDF leer; die E-Rechnung (XML) nennt nur die Pauschale der Positionen ohne Preis bis zur nächsten Überschrift oder Zwischensumme, je Steuersatz. Fehlt = nein",
@@ -215,7 +111,7 @@ const draftApiFields = {
   serviceFrom: draftFields.serviceFrom,
   serviceTo: draftFields.serviceTo,
   replacesInvoiceId: draftFields.replacesInvoiceId.describe("Rechnungsaustausch: UUID der bereits stornierten Rechnung; null entfernt den Bezug"),
-  paymentTermDays: draftFields.paymentTermDays.describe("Zahlungsziel in Tagen, Vorgabe aus den Firmendaten"),
+  paymentTermDays: draftFields.paymentTermDays.describe("Zahlungsziel in Tagen, Vorgabe vom Kontakt, sonst aus den Firmendaten"),
   paymentMethod: z
     .enum(INVOICE_PAYMENT_METHODS)
     .describe("Zahlungsart; bereits_bezahlt erfordert paidVia und paidOn, lastschrift ein Mandat des Kunden und kein Skonto"),
@@ -255,7 +151,7 @@ const draftApiFields = {
 
 const referenceFields = {
   externalSource: externalReferenceSchema.shape.externalSource.describe("Plattform des Vorgangs, z. B. etsy oder ebay; nur zusammen mit externalId"),
-  externalId: externalReferenceSchema.shape.externalId.describe("Bestellnummer auf der Plattform; mit externalSource eindeutig"),
+  externalId: externalReferenceSchema.shape.externalId.describe("Bestellnummer auf der Plattform; mit externalSource höchstens eine nicht stornierte Rechnung"),
 };
 
 /** Jedes Feld optional: Anlegen nimmt Vorgaben, Ändern lässt Ungenanntes stehen */
@@ -296,6 +192,7 @@ const lineSchema = z.object({
   net: inCents(z.number().int()).describe("Zeilennetto in Cent"),
   arbeitskosten: z.boolean().describe("Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG)"),
   heading: z.string().describe("Überschrift über der Position im PDF; leer = keine"),
+  textAfter: z.string().describe("Textzeile nach der Position im PDF, ohne Menge und Preis; leer = keine"),
   subtotalAfter: z.boolean().describe("Zwischensumme nach der Position im PDF"),
   hidePrice: z.boolean().describe("Preis ausgeblendet; im XML in einer Pauschale mit den Positionen ohne Preis bis zur Überschrift oder Zwischensumme"),
 });
@@ -379,6 +276,7 @@ export const invoiceSchema = z
     createdAt: timestamp,
     updatedAt: timestamp,
     lockedAt: timestamp.nullable().describe("Zeitpunkt des Festschreibens"),
+    payments: paymentsSchema,
   })
   .register(responseSchemas, { id: "Invoice" });
 
@@ -388,7 +286,9 @@ export const invoiceQuerySchema = z
     kind: z.enum(["rechnung", "storno", "korrektur"]).optional(),
     contactId: z.uuid().optional(),
     externalSource: z.string().trim().min(1).max(40).optional().describe("Nur Rechnungen dieser Plattform"),
-    externalId: z.string().trim().min(1).max(100).optional().describe("Mit externalSource: die Rechnung zu dieser Bestellung"),
+    externalId: externalReferenceSchema.shape.externalId
+      .optional()
+      .describe("Mit externalSource: die Rechnung zu dieser Bestellung, nach einem Storno die jüngste"),
     recurringId: z.uuid().optional().describe("Nur Rechnungen aus dieser Vorlage"),
     ...pageQuery,
   })

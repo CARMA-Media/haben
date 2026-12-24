@@ -1,10 +1,10 @@
 import { documentAllowances, lineAmount, netOf, plainFormattedText, TAX_TREATMENTS, treatmentNote, type Cents } from "@haben/core";
 import { arbeitskostenHinweis } from "./arbeitskosten-hinweis.ts";
 import { unitCodeOf } from "./einheit-code.ts";
-import { isCreditNote, paidInvoicePayment, presentReferences } from "./format.ts";
+import { activeFactoring, isCreditNote, paidInvoicePayment, presentReferences } from "./format.ts";
 import { texts } from "./i18n.ts";
 import type { AdditionalDocumentReference, Allowance, DocumentAllowance, Invoice, InvoiceLine } from "@speicherstadt/einvoice/model";
-import { type EInvoiceLine, eInvoiceLines } from "./paketpositionen.ts";
+import { type EInvoiceLine, eInvoiceLines, textLineNotes } from "./paketpositionen.ts";
 import type { InvoiceDocument } from "./types.ts";
 import { amount, categoryWithRate, netUnitPrice, percent, quantity, withoutInvalidXmlChars } from "./daten-werte.ts";
 import { buyerParty, sellerParty } from "./daten-parteien.ts";
@@ -149,15 +149,20 @@ export function toEInvoiceData(doc: InvoiceDocument): Invoice {
   // KoSIT XRechnung 3.0.2, Abschnitt 11.17 (BT-22), nennt diesen Hinweis ausdrücklich:
   // https://xeinkauf.de/app/uploads/2024/07/XRechnung-v3.0.2.pdf#page=61
   // Der Anteil nach § 35a EStG (#712) steht im XML wie auf dem Blatt, sonst wäre er in der E-Rechnung nicht zu ermitteln
+  const factoring = activeFactoring(doc);
+  const plain = (text: string | null | undefined) => plainFormattedText(text?.trim() ?? "");
   const notes = [
-    doc.intro,
+    plain(doc.intro),
+    // Textzeilen zwischen den Positionen (#1210) nach dem Kopftext, wie auf dem Blatt
+    ...textLineNotes(doc.lines, texts(doc.language), doc.groupedNumbering),
     doc.propertyRetention ? texts(doc.language).propertyRetention : null,
     arbeitskostenHinweis(doc, texts(doc.language, doc.currency)),
-    doc.note,
-  ]
-    .map((n) => plainFormattedText(n?.trim() ?? ""))
-    .filter(Boolean);
-  if (notes.length > 0) invoice["cbc:Note"] = notes;
+    plain(doc.note),
+  ].filter((note): note is string => Boolean(note));
+  // BT-22 enthält auch den Abtretungsvermerk. Bei grenzüberschreitenden Rechnungen ist BT-22 nach PEPPOL-EN16931-R002 einmal zulässig.
+  // https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cbc-Note/
+  if (factoring) invoice["cbc:Note"] = [[plainFormattedText(factoring.notice), ...notes].join("\n")];
+  else if (notes.length > 0) invoice["cbc:Note"] = notes;
 
   setDelivery(invoice, doc);
 

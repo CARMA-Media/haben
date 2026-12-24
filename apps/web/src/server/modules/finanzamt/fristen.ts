@@ -1,7 +1,9 @@
-import { fristUeberfaellig, periodKey, type Bundesland, type VatPeriod } from "@haben/core";
+import { faltZeile, fristUeberfaellig, periodKey, textWert, type Bundesland, type VatPeriod } from "@haben/core";
 import { and, eq, inArray } from "drizzle-orm";
 import { kleinunternehmerHistory, loadCompany } from "../stammdaten/index.ts";
 import { db, schema } from "../../db/index.ts";
+import { euerAbgegebeneJahre } from "../auswertungen/index.ts";
+import { gbrGewstPflicht } from "../jahreserklaerung/index.ts";
 import { openAppealDeadlines } from "./postfach.ts";
 import { loadActiveCertificate } from "../elster/index.ts";
 import { zugangsFristen } from "./fristen-zugaenge.ts";
@@ -38,11 +40,11 @@ const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:0
 
 /**
  * Alle Fristen der letzten 60 Tage bis in einem Jahr, dazu alles Offene aus der Vergangenheit, ab dem ersten
- * Buchungsmonat. Erledigt ist eine Voranmeldung, Erklärung oder E-Bilanz, sobald sie echt übermittelt oder außerhalb von
- * Haben abgegeben und hier vermerkt ist.
+ * Buchungsmonat oder der ersten Voranmeldung und Erklärung aus Haben laut Firmendaten (#3662). Erledigt ist eine
+ * Voranmeldung, Erklärung oder E-Bilanz, sobald sie echt übermittelt oder außerhalb von Haben abgegeben und hier vermerkt ist.
  */
 export async function listFristen(today: string): Promise<Frist[]> {
-  const [company, certificate, appeals, start, sentReturns, sentAnnual, ebilanzVermerkt] = await Promise.all([
+  const [company, certificate, appeals, start, sentReturns, sentJahreserklaerungen, euerJahre, ebilanzVermerkt] = await Promise.all([
     loadCompany(),
     loadActiveCertificate(),
     openAppealDeadlines(today),
@@ -52,9 +54,12 @@ export async function listFristen(today: string): Promise<Frist[]> {
       .select({ form: schema.annualSubmissions.form, year: schema.annualSubmissions.year })
       .from(schema.annualSubmissions)
       .where(and(inArray(schema.annualSubmissions.kind, ["send", "vermerk"]), eq(schema.annualSubmissions.ok, true))),
+    // Die Anlage EÜR mit Betrieben ist erst mit der Abgabe jedes Betriebs erledigt (#484)
+    euerAbgegebeneJahre(),
     // Die E-Bilanz, außerhalb von Haben übermittelt, steht als Vermerk zum Jahresabschluss da (#2174)
     db.select({ year: schema.abschlussVermerke.year }).from(schema.abschlussVermerke).where(eq(schema.abschlussVermerke.art, "ebilanz")),
   ]);
+  const sentAnnual = [...sentJahreserklaerungen.filter((s) => s.form !== "euer"), ...[...euerJahre].map((year) => ({ form: "euer" as const, year }))];
   const bis = shift(today, 365);
   // Erledigtes der letzten 60 Tage zur Übersicht, Offenes ohne Grenze
   const seit = shift(today, -60);
@@ -72,7 +77,7 @@ export async function listFristen(today: string): Promise<Frist[]> {
     ...ustvaFristen(c, sentReturns, frequencies, dauerfrist),
     ...sondervorauszahlungFristen(c, frequencies, dauerfrist),
     ...(await zmFristen(c)),
-    ...erklaerungFristen(c, [...sentAnnual, ...ebilanzVermerkt.map(({ year }) => ({ form: "ebilanz", year }))]),
+    ...(await jahresfristen(c, [...sentAnnual, ...ebilanzVermerkt.map(({ year }) => ({ form: "ebilanz", year }))])),
     ...vorauszahlungFristen(c),
     ...(await kapestFristen(c)),
     ...(await lohnFristen(c)),
@@ -121,30 +126,6 @@ export async function ueberfaelligeFristen(today: string, zeitraum: VatPeriod): 
   );
 }
 
-const icsText = (value: string) =>
-  value
-    .replace(/\\/g, "\\\\")
-    .replace(/;/g, "\\;")
-    .replace(/,/g, "\\,")
-    .replace(/\r\n?|\n/g, "\\n");
-
-/** Zeilen nach RFC 5545 höchstens 75 Oktette lang, Fortsetzung mit Leerzeichen */
-function fold(line: string): string {
-  const bytes = Buffer.from(line, "utf8");
-  if (bytes.length <= 75) return line;
-  const parts: string[] = [];
-  let current = "";
-  for (const char of line) {
-    if (Buffer.byteLength(current + char, "utf8") > (parts.length === 0 ? 75 : 74)) {
-      parts.push(current);
-      current = "";
-    }
-    current += char;
-  }
-  parts.push(current);
-  return parts.join("\r\n ");
-}
-
 /**
  * Offene Fristen als iCalendar: ganztägige Termine mit Erinnerung drei Tage vorher und am Morgen des Tages.
  * Erledigtes fehlt, damit der Kalender nur zeigt, was noch zu tun ist.
@@ -171,23 +152,40 @@ export function fristenToIcs(fristen: Frist[], baseUrl: string, now = new Date()
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${day}`,
       `DTEND;VALUE=DATE:${next}`,
-      `SUMMARY:${icsText(frist.titel)}`,
-      `DESCRIPTION:${icsText(frist.detail)}`,
+      `SUMMARY:${textWert(frist.titel)}`,
+      `DESCRIPTION:${textWert(frist.detail)}`,
       `URL:${baseUrl}${frist.link}`,
       "TRANSP:TRANSPARENT",
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
-      `DESCRIPTION:${icsText(frist.titel)}`,
+      `DESCRIPTION:${textWert(frist.titel)}`,
       "TRIGGER:-P3D",
       "END:VALARM",
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
-      `DESCRIPTION:${icsText(frist.titel)}`,
+      `DESCRIPTION:${textWert(frist.titel)}`,
       "TRIGGER:PT8H",
       "END:VALARM",
       "END:VEVENT",
     );
   }
   lines.push("END:VCALENDAR");
-  return `${lines.map(fold).join("\r\n")}\r\n`;
+  return `${lines.map(faltZeile).join("\r\n")}\r\n`;
+}
+
+/** Ohne bestätigte Angaben an die Prüfung erinnern. Schon vermerkte Abgaben bleiben in jedem Fall erledigt. */
+async function jahresfristen(c: Kontext, gesendet: { form: string; year: number }[]) {
+  const fristen = erklaerungFristen(c, gesendet);
+  if (c.company.rechtsform !== "gbr" || c.company.einkunftsart !== "gewerbe") return fristen;
+  const ergebnis: Frist[] = [];
+  for (const frist of fristen) {
+    if (!frist.id.startsWith("gewst-") || frist.status === "erledigt") {
+      ergebnis.push(frist);
+      continue;
+    }
+    const pflicht = await gbrGewstPflicht(Number(frist.id.slice("gewst-".length)));
+    if (pflicht === null) ergebnis.push({ ...frist, titel: `${frist.titel} prüfen`, detail: "Angaben zur Gewerbesteuer noch nicht gespeichert" });
+    if (pflicht) ergebnis.push(frist);
+  }
+  return ergebnis;
 }
