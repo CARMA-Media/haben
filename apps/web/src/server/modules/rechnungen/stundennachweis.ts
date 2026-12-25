@@ -30,6 +30,8 @@ export async function timesheetEntries(q: Db | Tx, invoiceId: string, lock = fal
       description: schema.serviceEntries.description,
       project: schema.serviceEntries.project,
       hourlyRateCents: schema.serviceEntries.hourlyRateCents,
+      billedRateCents: schema.serviceEntries.billedRateCents,
+      billedDescription: schema.serviceEntries.billedDescription,
     })
     .from(schema.serviceEntries)
     .where(eq(schema.serviceEntries.invoiceId, invoiceId))
@@ -43,7 +45,9 @@ export async function timesheetEntries(q: Db | Tx, invoiceId: string, lock = fal
     minutes: billableMinutes(e),
     description: e.description,
     project: e.project,
-    hourlyRateCents: e.hourlyRateCents,
+    // Ein Eintrag mit Artikel hat keinen eigenen Satz (#2920): es gilt der beim Abrechnen
+    hourlyRateCents: e.billedRateCents ?? e.hourlyRateCents,
+    position: e.billedDescription,
   }));
 }
 
@@ -56,9 +60,11 @@ export async function timesheetIssues(q: Db | Tx, invoiceId: string, lines: read
   const entries = await timesheetEntries(q, invoiceId);
   if (entries.length === 0) return [];
   const fix = "Positionen an die Leistungen angleichen oder den Entwurf löschen und neu abrechnen";
-  const issues = timesheetMismatches(entries, lines).map((m) => {
+  const billed = entries.map((e) => ({ minutes: e.minutes, hourlyRateCents: e.hourlyRateCents, billedDescription: e.position }));
+  const issues = timesheetMismatches(billed, lines).map((m) => {
     const invoiced = m.invoiced === 0 ? "auf der Rechnung keine Position zu diesem Satz" : `${formatQuantity(m.invoiced)} Std. auf der Rechnung`;
-    return `Stundennachweis passt nicht zu den Positionen: ${formatQuantity(m.entries)} Std. zu ${formatEuro(m.rateCents)} in den Leistungen, ${invoiced} (${fix})`;
+    const at = m.description === undefined ? formatEuro(m.rateCents) : `${formatEuro(m.rateCents)} („${m.description}“)`;
+    return `Stundennachweis passt nicht zu den Positionen: ${formatQuantity(m.entries)} Std. zu ${at} in den Leistungen, ${invoiced} (${fix})`;
   });
   if ((await listInvoiceAttachments(invoiceId, q)).length >= MAX_INVOICE_ATTACHMENTS) {
     issues.push(`Für den Stundennachweis ist kein Platz: höchstens ${MAX_INVOICE_ATTACHMENTS} Anhänge je Rechnung, einen davon entfernen`);

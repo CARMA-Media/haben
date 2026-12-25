@@ -19,6 +19,7 @@ export {
   type BillingPreview,
 } from "./abrechnen.ts";
 export {
+  ARTICLE_RATE_MESSAGE,
   createServiceEntry,
   deleteServiceEntry,
   getServiceEntry,
