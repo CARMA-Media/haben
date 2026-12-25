@@ -1,5 +1,5 @@
 {
-  "id": "5ce0e242-cb8e-4a8d-834f-cace17213c9a",
+  "id": "3b07af1b-eb37-4533-9dd6-9757552f0462",
   "prevId": "cc3edec1-c8cb-4b3a-9669-31a6d4804a76",
   "version": "7",
   "dialect": "postgresql",
@@ -19672,6 +19672,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "default_kost1_id": {
+          "name": "default_kost1_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_kost2_id": {
+          "name": "default_kost2_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -19697,7 +19709,34 @@
           "with": {}
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "loans_default_kost1_id_cost_centers_id_fk": {
+          "name": "loans_default_kost1_id_cost_centers_id_fk",
+          "tableFrom": "loans",
+          "tableTo": "cost_centers",
+          "columnsFrom": [
+            "default_kost1_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "loans_default_kost2_id_cost_centers_id_fk": {
+          "name": "loans_default_kost2_id_cost_centers_id_fk",
+          "tableFrom": "loans",
+          "tableTo": "cost_centers",
+          "columnsFrom": [
+            "default_kost2_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -25565,24 +25604,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "article_id": {
-          "name": "article_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_rate_cents": {
-          "name": "billed_rate_cents",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_description": {
-          "name": "billed_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "non_billable": {
           "name": "non_billable",
           "type": "boolean",
@@ -25757,19 +25778,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "service_entries_article_id_articles_id_fk": {
-          "name": "service_entries_article_id_articles_id_fk",
-          "tableFrom": "service_entries",
-          "tableTo": "articles",
-          "columnsFrom": [
-            "article_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "service_entries_invoice_id_invoices_id_fk": {
           "name": "service_entries_invoice_id_invoices_id_fk",
           "tableFrom": "service_entries",
@@ -25788,10 +25796,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "service_entries_article_rate": {
-          "name": "service_entries_article_rate",
-          "value": "\"service_entries\".\"article_id\" is null or \"service_entries\".\"hourly_rate_cents\" is null"
-        },
         "service_entries_minutes": {
           "name": "service_entries_minutes",
           "value": "\"service_entries\".\"minutes\" between 1 and 1440"

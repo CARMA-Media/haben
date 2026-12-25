@@ -4233,15 +4233,36 @@
     {
       "idx": 604,
       "version": "7",
-      "when": 1798183793403,
-      "tag": "0604_leistungen_artikel",
+      "when": 1798162691982,
+      "tag": "0604_darlehen_kostenstellen",
       "breakpoints": true
     },
     {
       "idx": 605,
       "version": "7",
-      "when": 1798183805067,
-      "tag": "0605_leistungen_artikel_sperre",
+      "when": 1798187447234,
+      "tag": "0605_kasse_belege",
+      "breakpoints": true
+    },
+    {
+      "idx": 606,
+      "version": "7",
+      "when": 1798187459748,
+      "tag": "0606_kasse_belege_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 607,
+      "version": "7",
+      "when": 1798189984435,
+      "tag": "0607_leistungen_artikel",
+      "breakpoints": true
+    },
+    {
+      "idx": 608,
+      "version": "7",
+      "when": 1798189989817,
+      "tag": "0608_leistungen_artikel_sperre",
       "breakpoints": true
     }
   ]

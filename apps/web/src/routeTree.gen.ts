@@ -63,6 +63,7 @@ import { Route as AppAuftragsbestaetigungenNeuRouteImport } from './routes/_app/
 import { Route as AppAuswertungenBwaRouteImport } from './routes/_app/auswertungen_.bwa'
 import { Route as AppAuswertungenKundenRouteImport } from './routes/_app/auswertungen_.kunden'
 import { Route as AppAuswertungenLiquiditaetRouteImport } from './routes/_app/auswertungen_.liquiditaet'
+import { Route as AppAuswertungenVertraegeRouteImport } from './routes/_app/auswertungen_.vertraege'
 import { Route as AppBankAuszuegeRouteImport } from './routes/_app/bank_.auszuege'
 import { Route as AppBankVerbindungenRouteImport } from './routes/_app/bank_.verbindungen'
 import { Route as AppBelegeIndexRouteImport } from './routes/_app/belege/index'
@@ -108,6 +109,7 @@ import { Route as ApiBetreiberDateiRouteImport } from './routes/api/betreiber.$d
 import { Route as ApiCarddavSplatRouteImport } from './routes/api/carddav/$'
 import { Route as ApiDatevJahrRouteImport } from './routes/api/datev/$jahr'
 import { Route as ApiDauerbelegIdRouteImport } from './routes/api/dauerbeleg/$id'
+import { Route as ApiEigenbelegIdRouteImport } from './routes/api/eigenbeleg/$id'
 import { Route as ApiEingangEbayKontoloeschungRouteImport } from './routes/api/eingang/ebay-kontoloeschung'
 import { Route as ApiEinstellungenExportRouteImport } from './routes/api/einstellungen/export'
 import { Route as ApiEtsyCallbackRouteImport } from './routes/api/etsy/callback'
@@ -116,6 +118,7 @@ import { Route as ApiFristenKalenderRouteImport } from './routes/api/fristen/kal
 import { Route as ApiGesellschafterbeschlussIdRouteImport } from './routes/api/gesellschafterbeschluss/$id'
 import { Route as ApiHinterlegungJahrRouteImport } from './routes/api/hinterlegung/$jahr'
 import { Route as ApiKasseFormatRouteImport } from './routes/api/kasse/$format'
+import { Route as ApiKassenbelegIdRouteImport } from './routes/api/kassenbeleg/$id'
 import { Route as ApiKontenJahrRouteImport } from './routes/api/konten/$jahr'
 import { Route as ApiLastschriftIdRouteImport } from './routes/api/lastschrift/$id'
 import { Route as ApiMahnungIdRouteImport } from './routes/api/mahnung/$id'
@@ -442,6 +445,12 @@ const AppAuswertungenLiquiditaetRoute =
     path: '/auswertungen/liquiditaet',
     getParentRoute: () => AppRoute,
   } as any)
+const AppAuswertungenVertraegeRoute =
+  AppAuswertungenVertraegeRouteImport.update({
+    id: '/auswertungen_/vertraege',
+    path: '/auswertungen/vertraege',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppBankAuszuegeRoute = AppBankAuszuegeRouteImport.update({
   id: '/bank_/auszuege',
   path: '/bank/auszuege',
@@ -671,6 +680,11 @@ const ApiDauerbelegIdRoute = ApiDauerbelegIdRouteImport.update({
   path: '/api/dauerbeleg/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiEigenbelegIdRoute = ApiEigenbelegIdRouteImport.update({
+  id: '/api/eigenbeleg/$id',
+  path: '/api/eigenbeleg/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiEingangEbayKontoloeschungRoute =
   ApiEingangEbayKontoloeschungRouteImport.update({
     id: '/api/eingang/ebay-kontoloeschung',
@@ -711,6 +725,11 @@ const ApiHinterlegungJahrRoute = ApiHinterlegungJahrRouteImport.update({
 const ApiKasseFormatRoute = ApiKasseFormatRouteImport.update({
   id: '/api/kasse/$format',
   path: '/api/kasse/$format',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiKassenbelegIdRoute = ApiKassenbelegIdRouteImport.update({
+  id: '/api/kassenbeleg/$id',
+  path: '/api/kassenbeleg/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiKontenJahrRoute = ApiKontenJahrRouteImport.update({
@@ -1027,6 +1046,7 @@ export interface FileRoutesByFullPath {
   '/auswertungen/bwa': typeof AppAuswertungenBwaRoute
   '/auswertungen/kunden': typeof AppAuswertungenKundenRoute
   '/auswertungen/liquiditaet': typeof AppAuswertungenLiquiditaetRoute
+  '/auswertungen/vertraege': typeof AppAuswertungenVertraegeRoute
   '/bank/auszuege': typeof AppBankAuszuegeRoute
   '/bank/verbindungen': typeof AppBankVerbindungenRoute
   '/belege/$id': typeof AppBelegeIdRoute
@@ -1061,6 +1081,7 @@ export interface FileRoutesByFullPath {
   '/api/carddav/$': typeof ApiCarddavSplatRoute
   '/api/datev/$jahr': typeof ApiDatevJahrRoute
   '/api/dauerbeleg/$id': typeof ApiDauerbelegIdRoute
+  '/api/eigenbeleg/$id': typeof ApiEigenbelegIdRoute
   '/api/eingang/ebay-kontoloeschung': typeof ApiEingangEbayKontoloeschungRoute
   '/api/einstellungen/export': typeof ApiEinstellungenExportRoute
   '/api/etsy/callback': typeof ApiEtsyCallbackRoute
@@ -1069,6 +1090,7 @@ export interface FileRoutesByFullPath {
   '/api/gesellschafterbeschluss/$id': typeof ApiGesellschafterbeschlussIdRoute
   '/api/hinterlegung/$jahr': typeof ApiHinterlegungJahrRoute
   '/api/kasse/$format': typeof ApiKasseFormatRoute
+  '/api/kassenbeleg/$id': typeof ApiKassenbelegIdRoute
   '/api/konten/$jahr': typeof ApiKontenJahrRoute
   '/api/lastschrift/$id': typeof ApiLastschriftIdRoute
   '/api/mahnung/$id': typeof ApiMahnungIdRoute
@@ -1184,6 +1206,7 @@ export interface FileRoutesByTo {
   '/auswertungen/bwa': typeof AppAuswertungenBwaRoute
   '/auswertungen/kunden': typeof AppAuswertungenKundenRoute
   '/auswertungen/liquiditaet': typeof AppAuswertungenLiquiditaetRoute
+  '/auswertungen/vertraege': typeof AppAuswertungenVertraegeRoute
   '/bank/auszuege': typeof AppBankAuszuegeRoute
   '/bank/verbindungen': typeof AppBankVerbindungenRoute
   '/belege/$id': typeof AppBelegeIdRoute
@@ -1218,6 +1241,7 @@ export interface FileRoutesByTo {
   '/api/carddav/$': typeof ApiCarddavSplatRoute
   '/api/datev/$jahr': typeof ApiDatevJahrRoute
   '/api/dauerbeleg/$id': typeof ApiDauerbelegIdRoute
+  '/api/eigenbeleg/$id': typeof ApiEigenbelegIdRoute
   '/api/eingang/ebay-kontoloeschung': typeof ApiEingangEbayKontoloeschungRoute
   '/api/einstellungen/export': typeof ApiEinstellungenExportRoute
   '/api/etsy/callback': typeof ApiEtsyCallbackRoute
@@ -1226,6 +1250,7 @@ export interface FileRoutesByTo {
   '/api/gesellschafterbeschluss/$id': typeof ApiGesellschafterbeschlussIdRoute
   '/api/hinterlegung/$jahr': typeof ApiHinterlegungJahrRoute
   '/api/kasse/$format': typeof ApiKasseFormatRoute
+  '/api/kassenbeleg/$id': typeof ApiKassenbelegIdRoute
   '/api/konten/$jahr': typeof ApiKontenJahrRoute
   '/api/lastschrift/$id': typeof ApiLastschriftIdRoute
   '/api/mahnung/$id': typeof ApiMahnungIdRoute
@@ -1343,6 +1368,7 @@ export interface FileRoutesById {
   '/_app/auswertungen_/bwa': typeof AppAuswertungenBwaRoute
   '/_app/auswertungen_/kunden': typeof AppAuswertungenKundenRoute
   '/_app/auswertungen_/liquiditaet': typeof AppAuswertungenLiquiditaetRoute
+  '/_app/auswertungen_/vertraege': typeof AppAuswertungenVertraegeRoute
   '/_app/bank_/auszuege': typeof AppBankAuszuegeRoute
   '/_app/bank_/verbindungen': typeof AppBankVerbindungenRoute
   '/_app/belege/$id': typeof AppBelegeIdRoute
@@ -1377,6 +1403,7 @@ export interface FileRoutesById {
   '/api/carddav/$': typeof ApiCarddavSplatRoute
   '/api/datev/$jahr': typeof ApiDatevJahrRoute
   '/api/dauerbeleg/$id': typeof ApiDauerbelegIdRoute
+  '/api/eigenbeleg/$id': typeof ApiEigenbelegIdRoute
   '/api/eingang/ebay-kontoloeschung': typeof ApiEingangEbayKontoloeschungRoute
   '/api/einstellungen/export': typeof ApiEinstellungenExportRoute
   '/api/etsy/callback': typeof ApiEtsyCallbackRoute
@@ -1385,6 +1412,7 @@ export interface FileRoutesById {
   '/api/gesellschafterbeschluss/$id': typeof ApiGesellschafterbeschlussIdRoute
   '/api/hinterlegung/$jahr': typeof ApiHinterlegungJahrRoute
   '/api/kasse/$format': typeof ApiKasseFormatRoute
+  '/api/kassenbeleg/$id': typeof ApiKassenbelegIdRoute
   '/api/konten/$jahr': typeof ApiKontenJahrRoute
   '/api/lastschrift/$id': typeof ApiLastschriftIdRoute
   '/api/mahnung/$id': typeof ApiMahnungIdRoute
@@ -1502,6 +1530,7 @@ export interface FileRouteTypes {
     | '/auswertungen/bwa'
     | '/auswertungen/kunden'
     | '/auswertungen/liquiditaet'
+    | '/auswertungen/vertraege'
     | '/bank/auszuege'
     | '/bank/verbindungen'
     | '/belege/$id'
@@ -1536,6 +1565,7 @@ export interface FileRouteTypes {
     | '/api/carddav/$'
     | '/api/datev/$jahr'
     | '/api/dauerbeleg/$id'
+    | '/api/eigenbeleg/$id'
     | '/api/eingang/ebay-kontoloeschung'
     | '/api/einstellungen/export'
     | '/api/etsy/callback'
@@ -1544,6 +1574,7 @@ export interface FileRouteTypes {
     | '/api/gesellschafterbeschluss/$id'
     | '/api/hinterlegung/$jahr'
     | '/api/kasse/$format'
+    | '/api/kassenbeleg/$id'
     | '/api/konten/$jahr'
     | '/api/lastschrift/$id'
     | '/api/mahnung/$id'
@@ -1659,6 +1690,7 @@ export interface FileRouteTypes {
     | '/auswertungen/bwa'
     | '/auswertungen/kunden'
     | '/auswertungen/liquiditaet'
+    | '/auswertungen/vertraege'
     | '/bank/auszuege'
     | '/bank/verbindungen'
     | '/belege/$id'
@@ -1693,6 +1725,7 @@ export interface FileRouteTypes {
     | '/api/carddav/$'
     | '/api/datev/$jahr'
     | '/api/dauerbeleg/$id'
+    | '/api/eigenbeleg/$id'
     | '/api/eingang/ebay-kontoloeschung'
     | '/api/einstellungen/export'
     | '/api/etsy/callback'
@@ -1701,6 +1734,7 @@ export interface FileRouteTypes {
     | '/api/gesellschafterbeschluss/$id'
     | '/api/hinterlegung/$jahr'
     | '/api/kasse/$format'
+    | '/api/kassenbeleg/$id'
     | '/api/konten/$jahr'
     | '/api/lastschrift/$id'
     | '/api/mahnung/$id'
@@ -1817,6 +1851,7 @@ export interface FileRouteTypes {
     | '/_app/auswertungen_/bwa'
     | '/_app/auswertungen_/kunden'
     | '/_app/auswertungen_/liquiditaet'
+    | '/_app/auswertungen_/vertraege'
     | '/_app/bank_/auszuege'
     | '/_app/bank_/verbindungen'
     | '/_app/belege/$id'
@@ -1851,6 +1886,7 @@ export interface FileRouteTypes {
     | '/api/carddav/$'
     | '/api/datev/$jahr'
     | '/api/dauerbeleg/$id'
+    | '/api/eigenbeleg/$id'
     | '/api/eingang/ebay-kontoloeschung'
     | '/api/einstellungen/export'
     | '/api/etsy/callback'
@@ -1859,6 +1895,7 @@ export interface FileRouteTypes {
     | '/api/gesellschafterbeschluss/$id'
     | '/api/hinterlegung/$jahr'
     | '/api/kasse/$format'
+    | '/api/kassenbeleg/$id'
     | '/api/konten/$jahr'
     | '/api/lastschrift/$id'
     | '/api/mahnung/$id'
@@ -1963,6 +2000,7 @@ export interface RootRouteChildren {
   ApiCarddavSplatRoute: typeof ApiCarddavSplatRoute
   ApiDatevJahrRoute: typeof ApiDatevJahrRoute
   ApiDauerbelegIdRoute: typeof ApiDauerbelegIdRoute
+  ApiEigenbelegIdRoute: typeof ApiEigenbelegIdRoute
   ApiEingangEbayKontoloeschungRoute: typeof ApiEingangEbayKontoloeschungRoute
   ApiEinstellungenExportRoute: typeof ApiEinstellungenExportRoute
   ApiEtsyCallbackRoute: typeof ApiEtsyCallbackRoute
@@ -1971,6 +2009,7 @@ export interface RootRouteChildren {
   ApiGesellschafterbeschlussIdRoute: typeof ApiGesellschafterbeschlussIdRoute
   ApiHinterlegungJahrRoute: typeof ApiHinterlegungJahrRoute
   ApiKasseFormatRoute: typeof ApiKasseFormatRoute
+  ApiKassenbelegIdRoute: typeof ApiKassenbelegIdRoute
   ApiKontenJahrRoute: typeof ApiKontenJahrRoute
   ApiLastschriftIdRoute: typeof ApiLastschriftIdRoute
   ApiMahnungIdRoute: typeof ApiMahnungIdRoute
@@ -2386,6 +2425,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAuswertungenLiquiditaetRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/auswertungen_/vertraege': {
+      id: '/_app/auswertungen_/vertraege'
+      path: '/auswertungen/vertraege'
+      fullPath: '/auswertungen/vertraege'
+      preLoaderRoute: typeof AppAuswertungenVertraegeRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/bank_/auszuege': {
       id: '/_app/bank_/auszuege'
       path: '/bank/auszuege'
@@ -2701,6 +2747,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDauerbelegIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/eigenbeleg/$id': {
+      id: '/api/eigenbeleg/$id'
+      path: '/api/eigenbeleg/$id'
+      fullPath: '/api/eigenbeleg/$id'
+      preLoaderRoute: typeof ApiEigenbelegIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/eingang/ebay-kontoloeschung': {
       id: '/api/eingang/ebay-kontoloeschung'
       path: '/api/eingang/ebay-kontoloeschung'
@@ -2755,6 +2808,13 @@ declare module '@tanstack/react-router' {
       path: '/api/kasse/$format'
       fullPath: '/api/kasse/$format'
       preLoaderRoute: typeof ApiKasseFormatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/kassenbeleg/$id': {
+      id: '/api/kassenbeleg/$id'
+      path: '/api/kassenbeleg/$id'
+      fullPath: '/api/kassenbeleg/$id'
+      preLoaderRoute: typeof ApiKassenbelegIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/konten/$jahr': {
@@ -3132,6 +3192,7 @@ interface AppRouteChildren {
   AppAuswertungenBwaRoute: typeof AppAuswertungenBwaRoute
   AppAuswertungenKundenRoute: typeof AppAuswertungenKundenRoute
   AppAuswertungenLiquiditaetRoute: typeof AppAuswertungenLiquiditaetRoute
+  AppAuswertungenVertraegeRoute: typeof AppAuswertungenVertraegeRoute
   AppBankAuszuegeRoute: typeof AppBankAuszuegeRoute
   AppBankVerbindungenRoute: typeof AppBankVerbindungenRoute
   AppBelegeIdRoute: typeof AppBelegeIdRoute
@@ -3214,6 +3275,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAuswertungenBwaRoute: AppAuswertungenBwaRoute,
   AppAuswertungenKundenRoute: AppAuswertungenKundenRoute,
   AppAuswertungenLiquiditaetRoute: AppAuswertungenLiquiditaetRoute,
+  AppAuswertungenVertraegeRoute: AppAuswertungenVertraegeRoute,
   AppBankAuszuegeRoute: AppBankAuszuegeRoute,
   AppBankVerbindungenRoute: AppBankVerbindungenRoute,
   AppBelegeIdRoute: AppBelegeIdRoute,
@@ -3323,6 +3385,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCarddavSplatRoute: ApiCarddavSplatRoute,
   ApiDatevJahrRoute: ApiDatevJahrRoute,
   ApiDauerbelegIdRoute: ApiDauerbelegIdRoute,
+  ApiEigenbelegIdRoute: ApiEigenbelegIdRoute,
   ApiEingangEbayKontoloeschungRoute: ApiEingangEbayKontoloeschungRoute,
   ApiEinstellungenExportRoute: ApiEinstellungenExportRoute,
   ApiEtsyCallbackRoute: ApiEtsyCallbackRoute,
@@ -3331,6 +3394,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGesellschafterbeschlussIdRoute: ApiGesellschafterbeschlussIdRoute,
   ApiHinterlegungJahrRoute: ApiHinterlegungJahrRoute,
   ApiKasseFormatRoute: ApiKasseFormatRoute,
+  ApiKassenbelegIdRoute: ApiKassenbelegIdRoute,
   ApiKontenJahrRoute: ApiKontenJahrRoute,
   ApiLastschriftIdRoute: ApiLastschriftIdRoute,
   ApiMahnungIdRoute: ApiMahnungIdRoute,
