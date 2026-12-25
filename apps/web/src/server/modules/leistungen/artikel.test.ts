@@ -109,6 +109,13 @@ describe.skipIf(!testDatabaseUrl)("Zeiteinträge mit Artikel (Postgres, #2920)",
     expect(await invoices.finalizeIssues(invoiceId)).toEqual([]);
   });
 
+  it("mehrere Kunden in einem Durchgang: auch dort je Artikel eine Position", async () => {
+    await eintrag({ articleId: beratung });
+    await eintrag({ articleId: software });
+    const [ergebnis] = await abrechnen.billManyCustomers(actor, { kunden: [{ contactId: kunde, entryIds: await offene() }] }, heute);
+    expect((await zeilen((ergebnis as { invoiceId: string }).invoiceId)).map((z) => z.description)).toEqual(["Softwareentwicklung", "Beratung"]);
+  });
+
   it("nimmt in einen englischen Entwurf den englischen Text, leer den deutschen", async () => {
     await sql`update contacts set language = 'en' where id = ${kunde}`;
     await eintrag({ articleId: beratung });
