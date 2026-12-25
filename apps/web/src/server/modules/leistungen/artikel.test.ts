@@ -210,4 +210,12 @@ describe.skipIf(!testDatabaseUrl)("Zeiteinträge mit Artikel (Postgres, #2920)",
     ]);
     expect((await listHourArticles()).map((a) => a.id)).not.toContain(lizenz);
   });
+
+  it("ein benutzter Artikel mit neuer Einheit steht nicht für neue Einträge zur Wahl, die Vorschau lehnt ab", async () => {
+    await eintrag({ articleId: software });
+    await articles.updateArticle(actor, software, { description: "Entwicklung pauschal", unit: "Stk.", unitPrice: 80_000, taxRate: 1900 });
+    const { listHourArticles } = await import("./artikel.ts");
+    expect((await listHourArticles()).find((a) => a.id === software)).toMatchObject({ archived: true });
+    await expect(abrechnen.previewBilling({ contactId: kunde, entryIds: await offene() })).rejects.toThrow("Stunden");
+  });
 });
