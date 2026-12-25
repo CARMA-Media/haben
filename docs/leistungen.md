@@ -24,7 +24,7 @@ Eine Buchung entsteht aus einem Eintrag nicht: Er ist die Grundlage, aus der die
 | Von und Bis | Uhrzeiten am Arbeitstag, etwa `9:00` und `10:30`; die Dauer ergibt sich daraus. Ein Eintrag kennt keine Pause und endet am selben Tag, spätestens um 23:59: Bei einer Pause oder über Mitternacht legst du zwei Einträge an. |
 | Abrechenbare Dauer | Optional. Leer gilt die erfasste Dauer. Eine andere Dauer, wenn du nur einen Teil berechnest, etwa 1:00 bei 1:30 erfasst. |
 | Nicht abrechenbar | Erfasst, kommt aber nie in einen Rechnungsentwurf, etwa interne Zeit. Der Eintrag zählt in der Liste mit seiner Dauer, aber ohne Betrag. |
-| Artikel | Optional. Zur Wahl stehen [Artikel](rechnungen-texte.md#artikelkatalog) mit der Einheit Std.; dann kommen Satz und Text der Position aus dem Artikel, siehe [Sätze aus Artikeln](#sätze-aus-artikeln). |
+| Artikel | Optional. Zur Wahl stehen [Artikel](rechnungen-texte.md#artikelkatalog) mit der Einheit Std. oder einer [eigenen Einheit](rechnungen-texte.md#eigene-einheiten) mit dem Code `HUR`; dann kommen Satz und Text der Position aus dem Artikel, siehe [Sätze aus Artikeln](#sätze-aus-artikeln). |
 | Projekt | Optional, freier Text zum Gruppieren und Filtern. Haben hat keine Projektverwaltung: keine Budgets und keine eigenen Sätze je Projekt, siehe [Roadmap](roadmap.md#bewusst-nicht). |
 | Stundensatz | Optional. Ohne Angabe nimmt Haben den Satz des Kunden, siehe unten. Mit Artikel gesperrt. |
 | Tätigkeit | Optional. Steht später im [Stundennachweis](#stundennachweis) zur Rechnung. |
