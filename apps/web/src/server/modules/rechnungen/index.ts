@@ -45,6 +45,7 @@ export {
   orderConfirmationInputSchema,
   orderConfirmationsForQuote,
 } from "./order-confirmations.ts";
+export { confirmedQuantities } from "./confirmation-selection.ts";
 export { footerPreview } from "./fuss-vorschau.ts";
 export { runDueBaseRate } from "./base-rate-job.ts";
 export {
@@ -174,7 +175,8 @@ export { QuoteError } from "./quote-error.ts";
 export { findQuoteIdByReference, getQuote, invoiceEditorQuotes, listQuotes, quoteStatus, type QuoteListStatus } from "./quotes-read.ts";
 export { copyQuote, finalizeQuote, loadQuotePdf, quoteIssues, quoteToInvoice } from "./quotes.ts";
 export { LineDetailError } from "./quote-line-details.ts";
-export { ConfirmationInvoiceError, confirmationFrame, confirmationToInvoice, invoicedByPosition, quoteBilledProblem } from "./confirmation-invoice.ts";
+export { ConfirmationInvoiceError, confirmationFrame, confirmationToInvoice, quoteBilledProblem } from "./confirmation-invoice.ts";
+export { invoicedByPosition } from "./confirmation-invoiced.ts";
 export { confirmationInvoiceOfQuote, quoteOfInvoice } from "./quote-billing.ts";
 export { searchInvoices, searchQuotes, searchRechnungen, type DeliveryNoteHit, type InvoiceHit, type QuoteHit, type RecurringInvoiceHit } from "./search.ts";
 export { invoiceIdsByText, quoteIdsByText } from "./search-volltext.ts";
