@@ -4338,15 +4338,50 @@
     {
       "idx": 619,
       "version": "7",
-      "when": 1798228672997,
-      "tag": "0619_leistungen_artikel",
+      "when": 1798228746645,
+      "tag": "0619_mahnsperre",
       "breakpoints": true
     },
     {
       "idx": 620,
       "version": "7",
-      "when": 1798228679742,
-      "tag": "0620_leistungen_artikel_sperre",
+      "when": 1798228752626,
+      "tag": "0620_mahnsperre_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 621,
+      "version": "7",
+      "when": 1798229912341,
+      "tag": "0621_kontakt_e_rechnung",
+      "breakpoints": true
+    },
+    {
+      "idx": 622,
+      "version": "7",
+      "when": 1798231057360,
+      "tag": "0622_bank_privatkonto_dienstleister",
+      "breakpoints": true
+    },
+    {
+      "idx": 623,
+      "version": "7",
+      "when": 1798231063155,
+      "tag": "0623_bank_dienstleister_ausschliessen_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 624,
+      "version": "7",
+      "when": 1798233647183,
+      "tag": "0624_leistungen_artikel",
+      "breakpoints": true
+    },
+    {
+      "idx": 625,
+      "version": "7",
+      "when": 1798233653103,
+      "tag": "0625_leistungen_artikel_sperre",
       "breakpoints": true
     }
   ]

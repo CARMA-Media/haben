@@ -62,6 +62,8 @@ export {
   loadDunningPdf,
   overdueInvoices,
 } from "./dunning.ts";
+export { dunningHoldsFor } from "./dunning-hold.ts";
+export { dunningHoldSchema, liftDunningHold, setDunningHold } from "./dunning-hold-change.ts";
 export {
   dunningMailDraft,
   invoiceMailDraft,
@@ -88,7 +90,7 @@ export { activeInvoiceByReference, findInvoiceByReference, latestInvoiceIds } fr
 export { rebuildInvoiceLines, type RebuiltInvoice } from "./positionen-nachbilden.ts";
 export { createTakenOverInvoice, type TakenOverInvoice } from "./rechnung-uebernehmen.ts";
 export { copyInvoice } from "./rechnung-kopieren.ts";
-export { rechnungKost1, rechnungKost1Gewichte } from "./rechnung-kost1.ts";
+export { rechnungKost1, rechnungKost1Gewichte, satzZumErloesSchluessel } from "./rechnung-kost1.ts";
 export { correctionBasis, invoiceDocumentTotals, invoiceTotalsById, storeInvoiceTaxes } from "./invoice-taxes.ts";
 export {
   invoiceTaxReader,
@@ -97,6 +99,7 @@ export {
   invoiceVatDate,
   igMinderungVorLieferung,
   invoicePostingMode,
+  paymentsReportVat,
   korrekturVorStart,
   leistungstag,
   leistungstagDerKette,
@@ -231,7 +234,15 @@ export {
   type InvoiceSettlementInput,
   type SettlementCandidate,
 } from "./verrechnung.ts";
-export { mixeNachVerrechnungen, mixNachKorrekturen, mixNachVerrechnungen, verrechnetJeGegenrechnung, verrechnungsZeilen } from "./verrechnung-steuermix.ts";
+export {
+  gegenMix,
+  mixeNachVerrechnungen,
+  mixNachKorrekturen,
+  mixNachVerrechnungen,
+  stornosNachVerrechnung,
+  verrechnetJeGegenrechnung,
+  verrechnungsZeilen,
+} from "./verrechnung-steuermix.ts";
 export { NumberFormatError, saveNumberFormats, type NumberFormats } from "./number-formats.ts";
 
 export { documentPaymentList, invoicePaymentList, type InvoicePayment } from "./invoice-payment-history.ts";
