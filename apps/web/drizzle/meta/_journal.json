@@ -4320,6 +4320,13 @@
       "when": 1798219767243,
       "tag": "0616_wiederkehrend_anhaenge_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 617,
+      "version": "7",
+      "when": 1798222237288,
+      "tag": "0617_arbeitsanteil",
+      "breakpoints": true
     }
   ]
 }
