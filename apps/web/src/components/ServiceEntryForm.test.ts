@@ -21,7 +21,7 @@ function gewaehlt(html: string): string | null {
 }
 
 const eintrag = (defaultContactId: string) =>
-  renderToStaticMarkup(createElement(ServiceEntryForm, { entry: null, customers, today: "2026-11-20", defaultContactId, onDone: () => {} }));
+  renderToStaticMarkup(createElement(ServiceEntryForm, { entry: null, articles: [], customers, today: "2026-11-20", defaultContactId, onDone: () => {} }));
 
 describe("Vorauswahl des Kunden aus ?kunde= (#1557)", () => {
   it("ein aktiver Kunde ist in „Neuer Eintrag“ gewählt", () => {

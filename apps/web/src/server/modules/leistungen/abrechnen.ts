@@ -1,14 +1,4 @@
-import {
-  type BillingPreview,
-  billingPreview,
-  convertPrice,
-  discountFromColumns,
-  kontaktSteuerFelder,
-  mitFestemSatz,
-  type OffeneLeistung,
-  SERVICE_UNIT,
-  zahlungsVorgabe,
-} from "@haben/core";
+import { type BillingPreview, billingPreview, kontaktSteuerFelder, mitFestemSatz, type OffeneLeistung, SERVICE_UNIT, zahlungsVorgabe } from "@haben/core";
 import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { articleTexts } from "../../../lib/editor-lines.ts";
@@ -18,7 +8,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import { assertCustomer, type DraftInput, insertDraft, newDraftDefaults } from "../rechnungen/index.ts";
 import { UserError } from "../../errors.ts";
 import { kontaktMarkenprofil } from "../stammdaten/index.ts";
-import { articleNetPrice } from "./artikel.ts";
+import { articleNetPrice, hourDiscount } from "./artikel.ts";
 import { onActiveInvoice, ServiceEntryError } from "./service-entries.ts";
 
 /*
@@ -91,12 +81,12 @@ function withArticlePrice<
 >({ discountPercent, discountAmount, ...entry }: T) {
   const { article } = entry;
   if (!article) return entry;
-  const discount = discountFromColumns(discountPercent, discountAmount);
-  const net =
-    discount?.kind === "betrag" && article.priceIncludesTax
-      ? { kind: "betrag" as const, value: convertPrice(discount.value, article.taxRate, "brutto", "netto") }
-      : discount;
-  return { ...entry, articleId: article.id, hourlyRateCents: articleNetPrice(article), discount: net };
+  return {
+    ...entry,
+    articleId: article.id,
+    hourlyRateCents: articleNetPrice(article),
+    discount: hourDiscount(article, discountPercent, discountAmount),
+  };
 }
 
 /** Was „Abrechnen“ für diese Einträge anlegen würde, ohne etwas zu ändern */

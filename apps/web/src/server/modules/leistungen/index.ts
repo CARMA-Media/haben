@@ -5,6 +5,7 @@
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
+export { listHourArticles, type HourArticle } from "./artikel.ts";
 export { searchServiceEntries, type ServiceEntryHit } from "./search.ts";
 export {
   billingSchema,
@@ -19,7 +20,6 @@ export {
   type BillingPreview,
 } from "./abrechnen.ts";
 export {
-  ARTICLE_RATE_MESSAGE,
   createServiceEntry,
   deleteServiceEntry,
   getServiceEntry,

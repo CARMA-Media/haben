@@ -24,13 +24,14 @@ Eine Buchung entsteht aus einem Eintrag nicht: Er ist die Grundlage, aus der die
 | Von und Bis | Uhrzeiten am Arbeitstag, etwa `9:00` und `10:30`; die Dauer ergibt sich daraus. Ein Eintrag kennt keine Pause und endet am selben Tag, spätestens um 23:59: Bei einer Pause oder über Mitternacht legst du zwei Einträge an. |
 | Abrechenbare Dauer | Optional. Leer gilt die erfasste Dauer. Eine andere Dauer, wenn du nur einen Teil berechnest, etwa 1:00 bei 1:30 erfasst. |
 | Nicht abrechenbar | Erfasst, kommt aber nie in einen Rechnungsentwurf, etwa interne Zeit. Der Eintrag zählt in der Liste mit seiner Dauer, aber ohne Betrag. |
+| Artikel | Optional. Zur Wahl stehen [Artikel](artikel.md) mit der Einheit Std.; dann kommen Satz und Text der Position aus dem Artikel, siehe [Sätze aus Artikeln](#sätze-aus-artikeln). |
 | Projekt | Optional, freier Text zum Gruppieren und Filtern. Haben hat keine Projektverwaltung: keine Budgets und keine eigenen Sätze je Projekt, siehe [Roadmap](roadmap.md#bewusst-nicht). |
 | Stundensatz | Optional. Ohne Angabe nimmt Haben den Satz des Kunden, siehe unten. |
 | Tätigkeit | Optional. Steht später im [Stundennachweis](#stundennachweis) zur Rechnung. |
 
 Die Liste zeigt die neuesten Arbeitstage zuerst, innerhalb eines Tages die späteste Uhrzeit, bei Einträgen mit Von und Bis unter dem Tag die Uhrzeit.
 
-- **Filter:** Kunde, Zeitraum, Projekt, Tätigkeit und **Stand** (offen, abgerechnet, nicht abrechenbar). Die Kundenauswahl zeigt Kunden mit Einträgen. Die Adresse behält die gewählten Filter.
+- **Filter:** Kunde, Artikel, Zeitraum, Projekt, Tätigkeit und **Stand** (offen, abgerechnet, nicht abrechenbar). Die Kundenauswahl zeigt Kunden mit Einträgen. Die Adresse behält die gewählten Filter.
 - **Summen:** Unter der Liste stehen Anzahl, Stunden und Summe der Einträge im Filter; ein Eintrag ohne Stundensatz zählt in der Summe nicht mit.
 - **Ändern und löschen** geht, solange ein Eintrag auf keiner Rechnung steht. Jede Änderung steht im Änderungsprotokoll.
 - **Vom Kontakt aus:** **Zeiteinträge** auf der Kontaktseite zeigt die Einträge des Kunden ([Kontakte](kontakte.md#rechnungen-und-belege-am-kontakt)).
@@ -42,6 +43,10 @@ Den Stundensatz eines Kunden pflegst du im **Kontakt** unter **Weitere Angaben �
 Jeder Eintrag **behält den Satz vom Anlegen** als Kopie. Erhöhst du später den Satz am Kunden, bleiben bestehende Einträge bei ihrem Satz; nur neue bekommen den neuen. So ändert sich der Betrag von Zeit, die schon erfasst ist, nicht rückwirkend. Hat der Kunde beim Anlegen keinen Satz und gibst du keinen an, bleibt der Eintrag ohne Satz; in der Liste steht dann „fehlt“. Den Satz trägst du am Eintrag nach.
 
 Der Betrag eines Eintrags ist die abrechenbare Dauer mal Stundensatz, auf ganze Cent gerundet: 90 Minuten zu 95,00 € sind 142,50 €, bei einer abrechenbaren Dauer von 1:00 sind es 95,00 €. Ein nicht abrechenbarer Eintrag hat keinen Betrag.
+
+## Sätze aus Artikeln
+
+Wer verschiedene Leistungen zu verschiedenen Sätzen abrechnet, etwa Beratung und Entwicklung, legt sie als [Artikel](artikel.md) mit der Einheit Std. an und wählt den Artikel am Eintrag. Der Eintrag hat dann keinen eigenen Satz: Es gilt der Nettopreis des Artikels. Anders als beim Satz des Kunden zählt der Preis **beim Abrechnen**: Änderst du ihn, ändern sich die offenen Einträge mit; abgerechnete behalten ihren Satz. Ein archivierter Artikel steht für neue Einträge nicht mehr zur Wahl, offene Einträge rechnen weiter mit seinem letzten Preis ab.
 
 ## Einträge aus einer Zeiterfassung
 
@@ -61,7 +66,9 @@ Was in den Entwurf kommt:
 - Die angehakten Einträge des Kunden. Sie müssen **abrechenbar** und noch **offen** sein: Nicht abrechenbare Einträge und solche, die schon auf einer Rechnung stehen, bietet Haben nicht an. Wurde einer inzwischen anderweitig abgerechnet, legt Haben nichts an und bittet, die Liste neu zu laden.
 - Der [Ansprechpartner](kontakte.md#ansprechpartner), den auch eine neue Rechnung an den Kunden vorauswählt, und seine [Lieferanschrift](kontakte.md#lieferanschriften) aus der Vorgabe.
 - Kopf- und Fußtext aus dem [Standard-Textbaustein für Rechnungen](rechnungen-texte.md#standard-je-belegart), wenn es einen gibt.
-- **Eine Position je Stundensatz**, „Leistungen“ in Std., mit den Projekten und dem Verweis auf den [Stundennachweis](#stundennachweis) als Anlage; den Text kannst du ändern. In die E-Rechnung kommt der Stundennachweis nur mit **Anhänge in die E-Rechnung** ([Anhänge in der E-Rechnung](rechnungen.md#anhänge-in-der-e-rechnung)).
+- **Je Artikel eine Position** mit Bezeichnung, Beschreibung (in der Sprache der Rechnung), Artikelnummer und Steuersatz des Artikels. Hat der Kunde einen Rabatt auf den Artikel, steht er als Positionsrabatt dabei.
+- Für Einträge ohne Artikel **eine Position je Stundensatz**, „Leistungen“ in Std.
+- Jede Position nennt darunter die Projekte mit dem Verweis auf den [Stundennachweis](#stundennachweis) als Anlage; den Text kannst du ändern. In die E-Rechnung kommt der Stundennachweis nur mit **Anhänge in die E-Rechnung** ([Anhänge in der E-Rechnung](rechnungen.md#anhänge-in-der-e-rechnung)).
 - **Leistungszeitraum** vom ersten bis zum letzten Arbeitstag der Einträge, Rechnungsdatum heute, Steuersatz wie bei einem neuen Entwurf. Format (bei einer Leitweg-ID XRechnung), Sprache, [Zahlungsziel](rechnungen-zahlung.md#zahlungsziel-vom-kunden), Skonto und die [Umsatzsteuer](rechnungen-umsatzsteuer.md#umsatzsteuer-vom-kunden) übernimmt Haben vom Kunden, wie im Rechnungseditor; bei § 13b stehen die Positionen dann auf 0 %.
 - Fehlt bei einem Eintrag der Stundensatz, legt Haben nichts an: Trage ihn am Eintrag oder im Kontakt ein.
 
@@ -75,7 +82,7 @@ Alle Kunden sind angehakt. **Entwürfe anlegen** macht je angehaktem Kunden eine
 
 ### Stundennachweis
 
-Beim Festschreiben hängt Haben den Stundennachweis als PDF an die Rechnung (`Stundennachweis-<Rechnungsnummer>.pdf`, auf Englisch `Timesheet-…`): je Eintrag Datum, bei Von/Bis die Uhrzeit daneben (`9:00–10:30`), Projekt, Tätigkeit und abrechenbare Dauer (berechnest du weniger als erfasst, ist sie kürzer als die Uhrzeit daneben), darunter die Summe in Stunden und Minuten und als Menge wie in der Position; bei verschiedenen Stundensätzen auch Satz und Summe je Satz.
+Beim Festschreiben hängt Haben den Stundennachweis als PDF an die Rechnung (`Stundennachweis-<Rechnungsnummer>.pdf`, auf Englisch `Timesheet-…`): je Eintrag Datum, bei Von/Bis die Uhrzeit daneben (`9:00–10:30`), Projekt, Tätigkeit und abrechenbare Dauer (berechnest du weniger als erfasst, ist sie kürzer als die Uhrzeit daneben), darunter die Summe in Stunden und Minuten und als Menge wie in der Position; bei mehreren Positionen auch die Summe je Position, bei verschiedenen Stundensätzen mit dem Satz.
 
 Kopf mit Rechnungsnummer, Kunde und Leistungszeitraum, in der Sprache der Rechnung. Logo, Schrift, Farbe und Fußzeile kommen aus der [Beleggestaltung](beleggestaltung.md), Briefpapier und Layout der Rechnung nicht. Er steht danach unter **Anhänge**, gesperrt wie die Rechnung, und beim Versand wählst du wie bei jedem [Anhang](rechnungen.md#zusätzliche-anhänge), ob er mitgeht.
 
