@@ -188,4 +188,26 @@ describe.skipIf(!testDatabaseUrl)("Zeiteinträge mit Artikel (Postgres, #2920)",
     ]);
     expect(positionen[0]!.detail).toMatch(/^Vor Ort\n/);
   });
+
+  it("ein Artikel, der nicht mehr in Stunden rechnet, wird nicht stundenweise abgerechnet", async () => {
+    await eintrag({ articleId: software });
+    await articles.updateArticle(actor, software, { description: "Entwicklung pauschal", unit: "Stk.", unitPrice: 80_000, taxRate: 1900 });
+    await expect(abrechnen_()).rejects.toThrow("Stunden");
+    expect(await sql`select id from invoices`).toHaveLength(0);
+  });
+
+  it("zur Wahl: Artikel in Stunden und die an Einträgen; die Rechnung behält den abgerechneten Satz (#2920)", async () => {
+    const lizenz = await artikel({ description: "Lizenz", unit: "Stk.", unitPrice: 100 });
+    await eintrag({ articleId: software });
+    const invoiceId = await abrechnen_();
+    await articles.updateArticle(actor, software, { description: "Softwareentwicklung", unit: "Std.", unitPrice: 20_000, taxRate: 1900 });
+    await articles.setArticleArchived(actor, software, true);
+    expect((await abrechnen.serviceEntriesOfInvoice(invoiceId)).map((e) => e.hourlyRateCents)).toEqual([9_500]);
+    const { listHourArticles } = await import("./artikel.ts");
+    expect(await listHourArticles()).toMatchObject([
+      { id: beratung, rateCents: 12_000, archived: false },
+      { id: software, rateCents: 20_000, archived: true },
+    ]);
+    expect((await listHourArticles()).map((a) => a.id)).not.toContain(lizenz);
+  });
 });
