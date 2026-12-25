@@ -20,7 +20,7 @@ Deine Steuerberatung kann mit einem eigenen Zugang direkt in Haben nachsehen, st
 
 Die Steuerberatung sieht:
 
-- **Auswertungen** (EÜR, BWA, Kunden, Liquiditätsvorschau, Kostenstellen, Sphären, Betriebe, offene Posten, Monatsverlauf, Verträge) sowie die CSV-Dateien von EÜR, BWA, Kostenstellen und Kunden
+- **Auswertungen** (EÜR, BWA, Kunden, Liquiditätsvorschau, Kostenstellen, Sphären, Betriebe, offene Posten, Monatsverlauf, Verträge, [Vorprüfung](umsatzsteuer.md#vorprüfung) je Monat) sowie die CSV-Dateien von EÜR, BWA, Kostenstellen und Kunden
 - **Buchungen** (Journal) und **Konten** (Saldenliste, Kontenblätter) mit CSV
 - **Belege** mit Originaldatei
 - **Rechnungen**, nur festgeschriebene, mit PDF, XML und Anhängen, dazu ihre Mahnungen
@@ -85,7 +85,7 @@ In der Liste der Zugänge steht bei jedem Konto die Rolle und die letzte Anmeldu
 Sperrst oder entfernst du einen Inhaber, gilt zusätzlich:
 
 - Es geht wie das Freigeben nur in den ersten fünf Minuten nach deiner Anmeldung; danach meldest du dich neu an.
-- Die [API-Tokens](api.md) und das [Kalender-Abo](fristen.md), für die er verantwortlich ist, werden deaktiviert. Ein anderer Inhaber kann sie übernehmen und reaktivieren; Token und Link bleiben dann gleich, der frühere Inhaber kennt sie also noch. Scheidet er aus, widerruf sie besser und leg neue an. Freigeben allein reaktiviert nichts.
+- Die [API-Tokens](api.md) und das [Kalender-Abo](fristen.md), für die er verantwortlich ist, werden deaktiviert. Ein anderer Inhaber kann sie in den ersten fünf Minuten nach seiner Anmeldung übernehmen und reaktivieren; Token und Link bleiben dann gleich, der frühere Inhaber kennt sie also noch. Scheidet er aus, widerruf sie besser und leg neue an. Freigeben allein reaktiviert nichts.
 - Seine offenen Einladungen und Links für ein neues Passwort gelten nicht mehr.
 - Steht seine Adresse unter **Einstellungen › E-Mail** als Empfänger der Erinnerungen, trag dort eine andere ein.
 - Zugänge, die er eingeladen hat, die Übertragung an ein [Dokumentenarchiv](dokumentenarchiv.md) und [Webhooks](webhooks.md) laufen weiter. Scheidet er aus, prüf, ob sie noch passen.
