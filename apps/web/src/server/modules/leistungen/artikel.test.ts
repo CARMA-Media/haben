@@ -159,4 +159,33 @@ describe.skipIf(!testDatabaseUrl)("Zeiteinträge mit Artikel (Postgres, #2920)",
     await senden({ articleId: beratung });
     expect(await entries.getServiceEntry(id)).toMatchObject({ articleId: beratung, hourlyRateCents: 12_000 });
   });
+
+  it("zwei Artikel mit gleicher Bezeichnung und gleichem Preis: der Entwurf bleibt festschreibbar", async () => {
+    const vorOrt = await artikel({ number: "B-2", description: "Beratung", unitPrice: 12_000 });
+    await eintrag({ articleId: beratung, minutes: 20 });
+    await eintrag({ articleId: vorOrt, minutes: 20 });
+    const invoiceId = await abrechnen_();
+    expect((await zeilen(invoiceId)).map((z) => z.quantity)).toEqual([333, 333]);
+    expect(await invoices.finalizeIssues(invoiceId)).toEqual([]);
+  });
+
+  it("übernimmt Nummer, Beschreibung und Arbeitskosten; ein Rabatt in Prozent oder auf einen Bruttopreis gilt netto", async () => {
+    const rabattiert = async (werte: Parameters<typeof artikel>[0], discount: import("@haben/core").Discount) => {
+      const id = await artikel(werte);
+      await articles.updateArticle(actor, id, { unit: "Std.", taxRate: 1900, ...werte }, [{ contactId: kunde, discount }]);
+      return id;
+    };
+    const schulung = { number: "S-1", description: "Schulung", detail: "Vor Ort", arbeitskosten: true, unitPrice: 11_900, priceIncludesTax: true };
+    // 11,90 € brutto Rabatt je Stunde sind 10,00 € netto
+    await eintrag({ articleId: await rabattiert(schulung, { kind: "betrag", value: 1_190 }), minutes: 120 });
+    await eintrag({ articleId: await rabattiert({ description: "Wartung", unitPrice: 20_000 }, { kind: "prozent", value: 1_000 }) });
+    const invoiceId = await abrechnen_();
+    const positionen = await sql`select item_number, description, detail, arbeitskosten, unit_price, net, discount_percent, discount_amount
+      from invoice_lines where invoice_id = ${invoiceId} order by position`;
+    expect(positionen).toMatchObject([
+      { item_number: "S-1", description: "Schulung", arbeitskosten: true, unit_price: 10_000, net: 18_000, discount_percent: null, discount_amount: 2_000 },
+      { item_number: "", description: "Wartung", arbeitskosten: false, unit_price: 20_000, net: 18_000, discount_percent: 1_000, discount_amount: null },
+    ]);
+    expect(positionen[0]!.detail).toMatch(/^Vor Ort\n/);
+  });
 });
