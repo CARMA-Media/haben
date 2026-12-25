@@ -26,6 +26,8 @@ export interface TimesheetEntry {
   hourlyRateCents: Cents | null;
   /** Bezeichnung der Position eines Eintrags mit Artikel (#2920); ohne zählt er beim Satz */
   position?: string | null;
+  /** Trennt gleich benannte Artikel: Jeder hat auf der Rechnung seine eigene Position */
+  articleId?: string | null | undefined;
 }
 
 export interface TimesheetDocument extends Letterhead {
@@ -91,7 +93,7 @@ const sum = (entries: readonly TimesheetEntry[]) => entries.reduce((total, e) =>
 function byPosition(entries: readonly TimesheetEntry[]): TimesheetEntry[][] {
   const groups = new Map<string, TimesheetEntry[]>();
   for (const e of entries) {
-    const key = `${e.position ?? ""}\n${e.hourlyRateCents}`;
+    const key = `${e.articleId ?? ""}\n${e.position ?? ""}\n${e.hourlyRateCents}`;
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
   return [...groups.values()].sort((a, b) => (a[0]!.hourlyRateCents ?? 0) - (b[0]!.hourlyRateCents ?? 0));

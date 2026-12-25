@@ -30,6 +30,7 @@ export async function timesheetEntries(q: Db | Tx, invoiceId: string, lock = fal
       description: schema.serviceEntries.description,
       project: schema.serviceEntries.project,
       hourlyRateCents: schema.serviceEntries.hourlyRateCents,
+      articleId: schema.serviceEntries.articleId,
       billedRateCents: schema.serviceEntries.billedRateCents,
       billedDescription: schema.serviceEntries.billedDescription,
     })
@@ -48,6 +49,7 @@ export async function timesheetEntries(q: Db | Tx, invoiceId: string, lock = fal
     // Ein Eintrag mit Artikel hat keinen eigenen Satz (#2920): es gilt der beim Abrechnen
     hourlyRateCents: e.billedRateCents ?? e.hourlyRateCents,
     position: e.billedDescription,
+    articleId: e.articleId,
   }));
 }
 
@@ -60,7 +62,7 @@ export async function timesheetIssues(q: Db | Tx, invoiceId: string, lines: read
   const entries = await timesheetEntries(q, invoiceId);
   if (entries.length === 0) return [];
   const fix = "Positionen an die Leistungen angleichen oder den Entwurf löschen und neu abrechnen";
-  const billed = entries.map((e) => ({ minutes: e.minutes, hourlyRateCents: e.hourlyRateCents, billedDescription: e.position }));
+  const billed = entries.map((e) => ({ minutes: e.minutes, hourlyRateCents: e.hourlyRateCents, articleId: e.articleId, billedDescription: e.position }));
   const issues = timesheetMismatches(billed, lines).map((m) => {
     const invoiced = m.invoiced === 0 ? "auf der Rechnung keine Position zu diesem Satz" : `${formatQuantity(m.invoiced)} Std. auf der Rechnung`;
     const at = m.description === undefined ? formatEuro(m.rateCents) : `${formatEuro(m.rateCents)} („${m.description}“)`;

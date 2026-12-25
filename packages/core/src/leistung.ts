@@ -194,34 +194,36 @@ export interface TimesheetMismatch {
 /**
  * Passt der Stundennachweis zur Rechnung? Einträge auf einem Entwurf lassen sich nicht ändern, die Positionen schon: Wer
  * Stunden oder Satz in der Position ändert, bekäme einen Nachweis, der der Rechnung widerspricht. Die Einträge
- * (abrechenbare Minuten) werden wie in billingPreview je Artikel bzw. Satz einmal gerundet und je Satz mit der Summe der
+ * (abrechenbare Minuten) werden wie in billingPreview je Artikel (articleId) bzw. Satz einmal gerundet und je Satz mit der Summe der
  * Positionen in Std. zu diesem Einzelpreis verglichen. Teilen sich mehrere Artikel einen Preis, muss zusätzlich jeder
- * seine Menge in Positionen mit seiner Bezeichnung haben (billedDescription). Weitere Positionen, etwa Reisekosten,
- * stören nicht.
+ * seine Menge in Positionen mit seiner Bezeichnung haben (billedDescription), gleich benannte zusammen. Weitere
+ * Positionen, etwa Reisekosten, stören nicht.
  */
 export function timesheetMismatches(
-  entries: readonly { minutes: number; hourlyRateCents: Cents | null; billedDescription?: string | null }[],
+  entries: readonly { minutes: number; hourlyRateCents: Cents | null; articleId?: string | null; billedDescription?: string | null }[],
   lines: readonly InvoicedHours[],
 ): TimesheetMismatch[] {
-  const rates = new Map<Cents, Map<string | null, number>>();
+  const rates = new Map<Cents, Map<string | null, { description: string | null; minutes: number }>>();
   for (const e of entries) {
     if (e.hourlyRateCents === null) continue;
-    const groups = rates.get(e.hourlyRateCents) ?? new Map<string | null, number>();
+    const groups = rates.get(e.hourlyRateCents) ?? new Map<string | null, { description: string | null; minutes: number }>();
     const description = e.billedDescription ?? null;
-    rates.set(e.hourlyRateCents, groups.set(description, (groups.get(description) ?? 0) + e.minutes));
+    const key = e.articleId ?? description;
+    rates.set(e.hourlyRateCents, groups.set(key, { description, minutes: (groups.get(key)?.minutes ?? 0) + e.minutes }));
   }
   return [...rates.entries()]
     .sort(([a], [b]) => a - b)
     .flatMap(([rateCents, groups]): TimesheetMismatch[] => {
       const atRate = lines.filter((l) => l.unit === SERVICE_UNIT && l.unitPrice === rateCents);
       const sum = (list: readonly InvoicedHours[]) => list.reduce((total, l) => total + l.quantity, 0);
-      const expected = [...groups.values()].reduce((total, minutes) => total + minutesToMillis(minutes), 0);
+      const millis = (list: { minutes: number }[]) => list.reduce((total, g) => total + minutesToMillis(g.minutes), 0);
+      const expected = millis([...groups.values()]);
       if (sum(atRate) !== expected) return [{ rateCents, entries: expected, invoiced: sum(atRate) }];
       if (groups.size === 1) return [];
-      return [...groups.entries()].flatMap(([description, minutes]) => {
+      return [...new Set([...groups.values()].map((g) => g.description))].flatMap((description) => {
         if (description === null) return [];
         const invoiced = sum(atRate.filter((l) => l.description === description));
-        const quantity = minutesToMillis(minutes);
+        const quantity = millis([...groups.values()].filter((g) => g.description === description));
         return invoiced === quantity ? [] : [{ rateCents, description, entries: quantity, invoiced }];
       });
     });
