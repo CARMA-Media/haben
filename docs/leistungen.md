@@ -46,7 +46,13 @@ Der Betrag eines Eintrags ist die abrechenbare Dauer mal Stundensatz, auf ganze 
 
 ## Sätze aus Artikeln
 
-Wer verschiedene Leistungen zu verschiedenen Sätzen abrechnet, etwa Beratung und Entwicklung, legt sie als [Artikel](rechnungen-texte.md#artikelkatalog) mit der Einheit Std. an und wählt den Artikel am Eintrag. Der Eintrag hat dann keinen eigenen Satz: Es gilt der Nettopreis des Artikels. Anders als beim Satz des Kunden zählt der Preis **beim Abrechnen**: Änderst du ihn, ändern sich die offenen Einträge mit; abgerechnete behalten ihren Satz. Ein archivierter Artikel steht für neue Einträge nicht mehr zur Wahl, offene Einträge rechnen weiter mit seinem letzten Preis ab. Stellst du seine Einheit um, etwa auf Tage, lassen sie sich erst wieder abrechnen, wenn er in Stunden rechnet oder am Eintrag ein anderer Artikel steht. Nimmst du den Artikel vom Eintrag, gilt ohne eigene Angabe der Satz des Kunden. Einen [Rabatt je Kunde](rechnungen-texte.md#rabatte-je-kunde) rechnen Liste und Summen der Zeiteinträge nicht ein, erst das Abrechnen.
+Wer verschiedene Leistungen zu verschiedenen Sätzen abrechnet, etwa Beratung und Entwicklung, legt sie als [Artikel](rechnungen-texte.md#artikelkatalog) mit der Einheit Std. an und wählt den Artikel am Eintrag. Der Eintrag hat dann keinen eigenen Satz: Es gilt der Nettopreis des Artikels.
+
+- **Preis ändern:** Anders als beim Satz des Kunden zählt er **beim Abrechnen**. Offene Einträge ändern sich mit, abgerechnete behalten ihren Satz.
+- **Artikel archivieren:** Für neue Einträge steht er nicht mehr zur Wahl, offene rechnen weiter mit seinem letzten Preis ab.
+- **Einheit umstellen,** etwa auf Tage: Offene Einträge lassen sich erst wieder abrechnen, wenn er in Stunden rechnet oder am Eintrag ein anderer Artikel steht.
+- **Artikel vom Eintrag nehmen:** Ohne eigene Angabe gilt der Satz des Kunden.
+- **[Rabatt je Kunde](rechnungen-texte.md#rabatte-je-kunde):** Liste und Summen der Zeiteinträge rechnen ihn nicht ein, erst das Abrechnen.
 
 ## Einträge aus einer Zeiterfassung
 
