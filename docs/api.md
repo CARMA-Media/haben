@@ -39,9 +39,9 @@ Die vollständige Beschreibung als OpenAPI 3.1 liefert Haben selbst unter `https
 
 1. **Einstellungen › KI-Assistenten und API** öffnen und **Zugang für KI-Assistenten und API einschalten**.
 2. Unter **API-Tokens** einen Namen vergeben (z. B. „Shop-Automation“), die Gültigkeit wählen (30 Tage, 90 Tage oder ein Jahr) und unter **Rechte** je Bereich nur die nötige Stufe wählen. Für Bestellungen sind das unter **REST-API** meist **Kontakte** → *Schreiben* und **Rechnungen** → *Entwürfe*; den Schalter unter **KI-Assistent (MCP)** stellst du dann auf *Aus*.
-3. **Token anlegen** und das Token sofort kopieren: Haben speichert nur seinen SHA-256-Hash und zeigt es nie wieder an.
+3. **Token anlegen** und das Token sofort kopieren: Haben speichert nur seinen SHA-256-Hash und zeigt es nie wieder an. Anlegen geht nur in den ersten fünf Minuten nach der Anmeldung; danach meldest du dich ab und wieder an.
 
-Es sind dieselben Tokens wie für die [KI-Assistenten](ki-assistenten.md); was ein Token darf, sagen allein seine Rechte. Anlegen und widerrufen kann sie nur der Inhaber, nicht der [Zugang der Steuerberatung](steuerberatung.md). Jedes Werkzeug sollte sein eigenes Token bekommen. **Widerrufen** sperrt es sofort, den Zugang ausschalten sperrt alle auf einmal; abgelaufene und widerrufene bleiben in der Liste, und wer ein Token angelegt oder widerrufen hat, steht im Änderungsprotokoll.
+Es sind dieselben Tokens wie für die [KI-Assistenten](ki-assistenten.md); was ein Token darf, sagen allein seine Rechte. Anlegen und widerrufen kann sie nur ein Inhaber, nicht der [Zugang der Steuerberatung](steuerberatung.md). Jedes Werkzeug sollte sein eigenes Token bekommen. **Widerrufen** sperrt es sofort, den Zugang ausschalten sperrt alle auf einmal; abgelaufene und widerrufene bleiben in der Liste, und wer ein Token angelegt oder widerrufen hat, steht im Änderungsprotokoll.
 
 | Recht | Erlaubt |
 | --- | --- |
@@ -117,7 +117,7 @@ Jeder Fehler hat dieselbe Form, mit einer deutschen Meldung, bei ungültigen Ein
 | 403 | `forbidden` | Dem Token fehlt das genannte Recht oder die Instanz ist im [Nur-Lese-Modus](installation-konfiguration.md) für Änderungen gesperrt |
 | 404 | `not_found` | Unbekannter Pfad oder Datensatz |
 | 405 | `method_not_allowed` | Methode gibt es hier nicht; `Allow` nennt die erlaubten |
-| 409 | `conflict` | Die Rechnung oder das Angebot ist festgeschrieben, Gesamtrabatt oder Zahlungsplan eines Angebotsentwurfs passen nicht zu den neuen Positionen, ein Angebot für eine Rechnung ist Entwurf, abgelehnt, durch eine neue Revision ersetzt oder schon abgerechnet, das PDF einer Rechnung oder eines Angebots wird angefragt, solange sie Entwurf sind, oder ein Entwurf, den nur Haben selbst bearbeitet (Storno, Korrektur, aus einem Angebot oder einer Auftragsbestätigung), oder der Entwurf oder Kontakt wurde während des Aufrufs mehrmals geändert; bei Belegen: dieselbe Datei liegt mit einer anderen oder ohne Referenz schon vor, `existingId` nennt den Beleg; beim [Ändern und Buchen](api-buchen.md) eines Belegs: die `version` ist nicht mehr aktuell, der Beleg wird gerade ausgelesen, ist schon gebucht (beim Buchen: mit einem anderen Stand) oder eine mögliche Dublette ist nicht bestätigt; bei Mandaten: die Referenz ist vergeben |
+| 409 | `conflict` | Die Rechnung oder das Angebot ist festgeschrieben, Gesamtrabatt oder Zahlungsplan eines Angebotsentwurfs passen nicht zu den neuen Positionen, ein Angebot für eine Rechnung ist Entwurf, abgelehnt, durch eine neue Revision ersetzt oder schon abgerechnet, das PDF einer Rechnung oder eines Angebots wird angefragt, solange sie Entwurf sind, oder ein Entwurf, den nur Haben selbst bearbeitet (Storno, Korrektur, aus einem Angebot, einer Auftragsbestätigung oder [Lieferscheinen](angebote.md#rechnung-aus-lieferscheinen)), eine Rechnung zur Auftragsbestätigung oder aus Lieferscheinen soll über die API ersetzt werden, oder der Entwurf oder Kontakt wurde während des Aufrufs mehrmals geändert; bei Belegen: dieselbe Datei liegt mit einer anderen oder ohne Referenz schon vor, `existingId` nennt den Beleg; beim [Ändern und Buchen](api-buchen.md) eines Belegs: die `version` ist nicht mehr aktuell, der Beleg wird gerade ausgelesen, ist schon gebucht (beim Buchen: mit einem anderen Stand) oder eine mögliche Dublette ist nicht bestätigt; bei Mandaten: die Referenz ist vergeben |
 | 413, 415 | `payload_too_large`, `unsupported_media_type` | Body größer als 1 MB (Beleg, Anhang: Datei größer als 20 MB) oder nicht als JSON (Beleg, Anhang: nicht als `multipart/form-data`, oder die Datei ist beim Beleg kein PDF, Bild oder E-Rechnungs-XML, beim Anhang kein PDF) |
 | 422 | `unprocessable` | Fachlich abgelehnt, etwa ein unbekannter Kontakt oder ein [Gesamtrabatt](#gesamtrabatt) über der Summe der Positionen oder [Abschläge](#abschlags--und-schlussrechnung), die sich nicht abziehen lassen |
 | 429 | `rate_limited` | Zu viele Anfragen |
@@ -181,7 +181,7 @@ Den Leistungsort in `foreignPlace` musst du selbst geprüft haben: Die Kundenans
 
 ## Rechnungsaustausch
 
-Ein Rechnungsentwurf kann in `replacesInvoiceId` eine frühere festgeschriebene Rechnung nennen, die er ersetzt; sie muss beim Festschreiben storniert sein, und Kunde, Leistung, Steuer und Beträge müssen übereinstimmen.
+Ein Rechnungsentwurf kann in `replacesInvoiceId` eine frühere festgeschriebene Rechnung nennen, die er ersetzt; sie muss beim Festschreiben storniert sein, und Kunde, Leistung, Steuer und Beträge müssen übereinstimmen. Eine Rechnung zur Auftragsbestätigung oder [aus Lieferscheinen](angebote.md#rechnung-aus-lieferscheinen) ersetzt du nur in Haben (sonst `409`).
 
 ## Externe Referenz: eine Rechnung je Bestellung
 
@@ -563,8 +563,8 @@ Beim ersten Aufruf kommt `201 Created`, bei späteren und parallelen Aufrufen f�
 
 Mit `GET /auftragsbestaetigungen?externalSource=testshop&externalId=TEST-001` findest du die Bestätigung zur Bestellung. `net` und `gross` stehen in der Währung der Bestätigung, `currency` nennt sie (Vorgabe `EUR`). `GET /auftragsbestaetigungen/{id}` liest ihre Angaben mit Einleitung (`intro`), Schlusstext (`note`), Bestellnummer des Kunden (`buyerOrderReference`) und Leistungszeitraum, dazu:
 
-- je Position unter `lines` die Position im Angebot (`quotePosition`, `null` ohne Angebot und bei älteren Bestätigungen), Artikelnummer (`itemNumber`), Netto (`net`) und die Mengen: bestätigt (`confirmed`), geliefert (`delivered`), in Lieferschein-Entwürfen (`inDrafts`), offen (`open`), berechnet (`invoiced`, festgeschriebene, nicht stornierte Rechnungen zur Bestätigung, abzüglich der [zurückgenommenen Mengen](angebote.md#rechnungen-zur-auftragsbestätigung)) und in Rechnungsentwürfen (`invoicedInDrafts`);
-- unter `references` das Angebot, alle nicht stornierten Rechnungen zur Bestätigung und zum Angebot (`invoices`, auch Abschläge und Entwürfe) und die Lieferscheine.
+- je Position unter `lines` die Position im Angebot (`quotePosition`, `null` ohne Angebot und bei älteren Bestätigungen), Artikelnummer (`itemNumber`), Netto (`net`) und die Mengen: bestätigt (`confirmed`), geliefert (`delivered`), in Lieferschein-Entwürfen (`inDrafts`), offen (`open`), berechnet (`invoiced`, festgeschriebene, nicht stornierte Rechnungen zur Bestätigung oder aus ihren Lieferscheinen, abzüglich der [zurückgenommenen Mengen](angebote.md#rechnungen-zur-auftragsbestätigung)) und in Rechnungsentwürfen (`invoicedInDrafts`);
+- unter `references` das Angebot, alle nicht stornierten Rechnungen zur Bestätigung, aus ihren Lieferscheinen und zum Angebot (`invoices`, auch Abschläge und Entwürfe) und die Lieferscheine.
 
 Als geliefert zählen nur festgeschriebene Lieferscheine, die weder storniert noch ersetzt sind; ein Korrekturentwurf zählt nicht zusätzlich als Entwurf. Rufe das gespeicherte PDF unter `pdfUrl` mit demselben oder einem Token mit Leserecht ab. Der Download hat den Medientyp `application/pdf`.
 
@@ -572,7 +572,7 @@ Als geliefert zählen nur festgeschriebene Lieferscheine, die weder storniert no
 
 `POST /auftragsbestaetigungen/{id}/rechnung` legt einen Rechnungsentwurf zur Bestätigung an, wie **Rechnung erstellen** an der Bestätigung in Haben; was er übernimmt, steht unter [Rechnungen zur Auftragsbestätigung](angebote.md#rechnungen-zur-auftragsbestätigung). Je Bestätigung sind mehrere Rechnungen möglich, etwa je Teillieferung. Die Antwort `201` ist die Rechnung wie bei `GET /rechnungen/{id}`. Der Body ist ein JSON-Objekt, `{}` genügt; alle Felder sind freiwillig:
 
-- `quantities`: je Position `position` (wie `lines[].position` aus `GET /auftragsbestaetigungen/{id}`) und `quantity` in Tausendsteln, `0` = nicht berechnen. Nicht genannte Positionen stehen nicht auf der Rechnung. Ohne `quantities` nimmt der Entwurf je Position, was weder auf einer festgeschriebenen Rechnung noch in einem Entwurf zur Bestätigung steht.
+- `quantities`: je Position `position` (wie `lines[].position` aus `GET /auftragsbestaetigungen/{id}`) und `quantity` in Tausendsteln, `0` = nicht berechnen. Nicht genannte Positionen stehen nicht auf der Rechnung. Ohne `quantities` nimmt der Entwurf je Position, was noch auf keiner Rechnung zur Bestätigung oder aus ihren Lieferscheinen steht, auch auf keinem Entwurf.
 - `lineDetails`: Text je Position dieser Rechnung, etwa Seriennummern, wie bei der [Rechnung aus einem Angebot](#rechnung-aus-einem-angebot).
 - `deliveryAddress`: die [Lieferanschrift](rechnungen.md#lieferanschrift) dieser Rechnung; fehlt das Feld, gilt die der Bestätigung, `null` heißt wie Rechnungsanschrift.
 - `paymentMethod`: `ueberweisung` (Vorgabe) oder `bereits_bezahlt`, dann mit `paidVia` und `paidOn` wie bei [bereits bezahlten Rechnungen](#bereits-bezahlte-rechnungen); fehlt eins davon oder liegt `paidOn` in der Zukunft, kommt `400`. Eine Lastschrift wählst du in Haben.
@@ -875,6 +875,6 @@ Die Antwort (`201`):
     - Die Mandate eines Kunden mit Kontoinhaber und IBAN liest nur `mandate:lesen` oder `mandate:schreiben`; das PDF einer Rechnung per Lastschrift (`rechnungen:lesen`) nennt die IBAN ihres Mandats. Kein Token ändert oder löscht ein Mandat.
 - Die API meldet sich nur mit dem Token an, nie mit dem Sitzungscookie. Eine fremde Webseite, die du im selben Browser öffnest, kann sie deshalb nicht in deinem Namen aufrufen.
 - Ein Token ist so viel wert wie seine Rechte. Halte es in den Zugangsdaten deines Werkzeugs, nicht im Klartext in Skripten oder Workflows, und erreichst du Haben aus dem Internet, dann nur über HTTPS.
-- Im SSO-Modus hat jedes Token einen verantwortlichen Inhaber; verliert er die Inhaberrolle, deaktiviert Haben seine Tokens, siehe [Tokens nach Gruppenentzug](installation-sso.md#tokens-nach-gruppenentzug).
+- Jedes Token hat einen verantwortlichen Inhaber; wird er [gesperrt oder entfernt](steuerberatung.md#sperren-und-entfernen) oder verliert er im SSO-Modus die Inhaberrolle, deaktiviert Haben seine Tokens, siehe [Tokens nach Gruppenentzug](installation-sso.md#tokens-nach-gruppenentzug).
 
 [Zurück zur Übersicht](ueberblick.md)

@@ -169,8 +169,8 @@ Der Zweck sagt Haben, wofür ein Konto dient, etwa ein Steuerkonto, auf das du d
 | Zweck | Wirkung |
 | --- | --- |
 | Geschäftskonto (Standard) | sein Kontostand steht in der Übersicht |
-| Steuerkonto | Vorbelegung für [Bankverbindung ändern](finanzamt.md#bankverbindung-ändern); Lastschriften und Erstattungen der Umsatzsteuer bekommen „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ als Vorschlag; die Übersicht zeigt den Stand neben der noch offenen Zahllast und warnt, wenn er nicht reicht |
-| Rücklagen- oder Sparkonto | Überträge zu und von eigenen Konten bekommen „Geldtransit“ als Vorschlag |
+| Steuerkonto | Vorbelegung für [Bankverbindung ändern](finanzamt.md#bankverbindung-ändern); Lastschriften und Erstattungen der Umsatzsteuer bekommen „Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung)“ als Vorschlag; die Übersicht zeigt den Stand neben der noch offenen Zahllast und warnt, wenn er nicht reicht; im Einzelunternehmen zählt sein Stand für die [Steuer-Rücklage](liquiditaet.md#steuer-rücklage) |
+| Rücklagen- oder Sparkonto | Überträge zu und von eigenen Konten bekommen „Geldtransit“ als Vorschlag; im Einzelunternehmen zählt sein Stand für die [Steuer-Rücklage](liquiditaet.md#steuer-rücklage) |
 | Kreditkarte | eigenes Konto im Kontenrahmen statt der Bank ([Kreditkarte](#kreditkarte)) |
 | Privatkonto | Geschäftsvorfälle dort bucht Haben gegen Entnahme bzw. Einlage ([Privates Konto](#privates-konto-geschäftsvorfälle-gegen-entnahme-und-einlage)); Überweisungen deiner anderen Konten dorthin oder von dort bekommen „Privat“ als Vorschlag. Umsätze importierst du nur, wenn du sie buchen willst, denn ungebuchte stehen unter „offen“, bis du sie [kennzeichnest](#privates-konto-umsätze-ohne-buchungsart). |
 
@@ -442,9 +442,9 @@ Jede Überweisung einer [SEPA-Datei aus Haben](belege-bezahlen.md#überweisen-se
 
 ### Lastschriften aus Haben
 
-Für Rechnungen mit Zahlungsart [Lastschrift](rechnungen-zahlung.md#lastschrift) erzeugt Haben eine [Sammeldatei](rechnungen-zahlung.md#sammeldatei-für-die-bank). Jede Lastschrift darin trägt eine eigene Referenz (`HABEN-…`).
+Für Rechnungen mit Zahlungsart [Lastschrift](rechnungen-zahlung.md#lastschrift) erzeugt Haben [Sammeldateien](rechnungen-zahlung.md#sammeldatei-für-die-bank). Jede Lastschrift darin trägt eine eigene Referenz (`HABEN-…`).
 
-**Sammelgutschrift.** Die Bank schreibt jeden Sammler als eine Summe gut. Mit Einzelangaben (CAMT.053) zerlegt der Import sie in Einzelumsätze. Bleibt es eine Summe, etwa im CSV-Export der DKB, erkennt Haben sie am Betrag und zeigt **Sammler einer Lastschriftdatei**; **Auf … Rechnungen aufteilen** bucht jede Rechnung als [Aufteilung](#aufteilen-splitbuchung).
+**Sammelgutschrift.** Die Bank schreibt jeden Sammler als eine Summe gut. Mit Einzelangaben (CAMT.053) zerlegt der Import sie in Einzelumsätze. Bleibt es eine Summe, etwa im CSV-Export der DKB, erkennt Haben sie am Betrag und zeigt **Sammler einer Lastschriftdatei**; **Auf … Rechnungen aufteilen** bucht jede Rechnung als [Aufteilung](#aufteilen-splitbuchung). Nennt der Umsatz die Kennung eines Sammlers, kommt nur er in Frage, allein oder mit den übrigen Sammlern seines Einzugstags aus derselben Datei. Ohne Kennung nimmt Haben bei gleichen Summen den ersten passenden; prüfe dann, ob die Bank alle Dateien angenommen hat.
 
 **Rücklastschrift.** Gibt die Bank des Kunden eine Lastschrift zurück (etwa mangels Deckung oder nach einem Widerspruch innerhalb von acht Wochen), bucht deine Bank den Betrag zurück, oft mit einem Entgelt. Erkennt Haben die Lastschrift eindeutig, steht rechts **Rücklastschrift** mit Rechnung, Grund und Entgelt; sonst ordnest du von Hand zu.
 
@@ -560,6 +560,7 @@ Gibt es keinen passenden offenen Posten oder steht er schon bei einem anderen Um
 
 - **Gegenkonto ist ein eigenes Konto** (Gegen-IBAN gehört zu einem deiner Konten): Geldtransit; ist das Gegenkonto ein Privatkonto, Privat (auf dem Privatkonto selbst gibt es keinen Vorschlag).
 - **Steuerkonto, Gegenpartei ist das Finanzamt** (Finanzamt, Finanzkasse, Landeshauptkasse, Bundeskasse und ähnliche) **und der Verwendungszweck nennt die Umsatzsteuer** („USt“, „Umsatzsteuer“, „Voranmeldung“): Umsatzsteuer-Voranmeldung (Zahlung oder Erstattung); nennt er die Sondervorauszahlung („Sondervorauszahlung“, „SVZ“, „1/11“), stattdessen Sondervorauszahlung bei Dauerfristverlängerung (Zahlung oder Erstattung). Nennt er eine andere Steuer oder gar keine, gibt es keinen Vorschlag: Auf dem Steuerkonto liegt oft auch die Rücklage für die private Einkommensteuer. Auf anderen Konten schlägt Haben die Umsatzsteuer nie vor.
+- **Abbuchung der Minijob-Zentrale** (Knappschaft-Bahn-See), höchstens über die offenen SV-Beiträge aus den festgeschriebenen Lohnabrechnungen: SV-Beiträge an Krankenkasse oder Minijob-Zentrale. In der Liste ohne Markierfeld.
 
 Findet Haben auf dem anderen Konto die Gegenbuchung (umgekehrter Betrag, höchstens fünf Tage auseinander, noch offen), bucht **Beide Seiten als Geldtransit buchen** beide Umsätze über das Geldtransitkonto (1360 bzw. 1460), wo sie sich aufheben. Mehrere Überträge mit eindeutiger Gegenbuchung bestätigst du [gemeinsam](#vorschläge-bestätigen).
 

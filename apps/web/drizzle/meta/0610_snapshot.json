@@ -1,5 +1,5 @@
 {
-  "id": "c56fb8f7-4c3f-4dcd-88ed-5d33c68411d0",
+  "id": "47000ebe-7810-4aaa-94ea-13b242f845d2",
   "prevId": "a18bf632-91b1-4790-b024-5b516e44c79f",
   "version": "7",
   "dialect": "postgresql",
@@ -14796,6 +14796,12 @@
           "type": "smallint",
           "primaryKey": false,
           "notNull": false
+        },
+        "delivery_note_id": {
+          "name": "delivery_note_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -14804,6 +14810,21 @@
           "columns": [
             {
               "expression": "invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "invoice_lines_delivery_note": {
+          "name": "invoice_lines_delivery_note",
+          "columns": [
+            {
+              "expression": "delivery_note_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -14876,6 +14897,19 @@
           "tableTo": "cost_centers",
           "columnsFrom": [
             "kost2_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invoice_lines_delivery_note_id_delivery_notes_id_fk": {
+          "name": "invoice_lines_delivery_note_id_delivery_notes_id_fk",
+          "tableFrom": "invoice_lines",
+          "tableTo": "delivery_notes",
+          "columnsFrom": [
+            "delivery_note_id"
           ],
           "columnsTo": [
             "id"
@@ -25778,24 +25812,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "article_id": {
-          "name": "article_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_rate_cents": {
-          "name": "billed_rate_cents",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_description": {
-          "name": "billed_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "non_billable": {
           "name": "non_billable",
           "type": "boolean",
@@ -25970,19 +25986,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "service_entries_article_id_articles_id_fk": {
-          "name": "service_entries_article_id_articles_id_fk",
-          "tableFrom": "service_entries",
-          "tableTo": "articles",
-          "columnsFrom": [
-            "article_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "service_entries_invoice_id_invoices_id_fk": {
           "name": "service_entries_invoice_id_invoices_id_fk",
           "tableFrom": "service_entries",
@@ -26001,10 +26004,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "service_entries_article_rate": {
-          "name": "service_entries_article_rate",
-          "value": "\"service_entries\".\"article_id\" is null or \"service_entries\".\"hourly_rate_cents\" is null"
-        },
         "service_entries_minutes": {
           "name": "service_entries_minutes",
           "value": "\"service_entries\".\"minutes\" between 1 and 1440"

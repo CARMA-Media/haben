@@ -65,6 +65,7 @@ export {
   type Company,
   type CompanyInput,
 } from "./company.ts";
+export { loadFrequencies } from "./voranmeldungszeitraum.ts";
 export {
   kleinunternehmerForMonth,
   kleinunternehmerForYear,
@@ -225,6 +226,7 @@ export {
   addMandateFile,
   createMandate,
   findMandate,
+  findMandates,
   lastCollections,
   listMandates,
   MandateError,
@@ -281,7 +283,7 @@ export {
   setLieferanschriften,
   type Lieferanschrift,
 } from "./lieferanschriften.ts";
-export { saveTaxpayer, taxpayerSchema } from "./taxpayer.ts";
+export { ruecklageSatzSchema, saveTaxpayer, setRuecklageSatz, taxpayerSchema } from "./taxpayer.ts";
 export {
   belegtextSchema,
   belegtexteSchema,
