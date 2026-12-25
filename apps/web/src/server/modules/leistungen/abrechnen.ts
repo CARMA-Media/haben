@@ -8,7 +8,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import { assertCustomer, type DraftInput, insertDraft, newDraftDefaults } from "../rechnungen/index.ts";
 import { UserError } from "../../errors.ts";
 import { kontaktMarkenprofil } from "../stammdaten/index.ts";
-import { articleNetPrice, hourDiscount } from "./artikel.ts";
+import { articleNetPrice, assertStillHourly, hourDiscount } from "./artikel.ts";
 import { onActiveInvoice, ServiceEntryError } from "./service-entries.ts";
 
 /*
@@ -72,6 +72,10 @@ async function openEntries(q: typeof db | Tx, input: z.infer<typeof billingSchem
       "Mindestens ein gewählter Eintrag ist nicht mehr offen und abrechenbar oder gehört zu einem anderen Kunden. Lade die Liste neu.",
     );
   }
+  await assertStillHourly(
+    q,
+    entries.flatMap((e) => e.article ?? []),
+  );
   return entries.map(withArticlePrice);
 }
 
