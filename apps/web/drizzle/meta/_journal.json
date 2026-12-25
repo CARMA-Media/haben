@@ -4257,6 +4257,13 @@
       "when": 1798190447428,
       "tag": "0607_monatliche_nummernkreise",
       "breakpoints": true
+    },
+    {
+      "idx": 608,
+      "version": "7",
+      "when": 1798197492409,
+      "tag": "0608_markenprofil_kostenstellen",
+      "breakpoints": true
     }
   ]
 }
