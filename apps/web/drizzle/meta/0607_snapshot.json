@@ -1,5 +1,5 @@
 {
-  "id": "18844fd5-083b-4ff6-945e-2d6620a74aa7",
+  "id": "c2d7862c-e458-42dd-84d6-3bda42953aa8",
   "prevId": "397373a2-7bbe-4ac2-9874-45ce6390c827",
   "version": "7",
   "dialect": "postgresql",
@@ -6327,6 +6327,13 @@
           "notNull": true,
           "default": false
         },
+        "invoice_counter_monthly": {
+          "name": "invoice_counter_monthly",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "quote_counter_running": {
           "name": "quote_counter_running",
           "type": "boolean",
@@ -6343,6 +6350,27 @@
         },
         "delivery_note_counter_running": {
           "name": "delivery_note_counter_running",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "quote_counter_monthly": {
+          "name": "quote_counter_monthly",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "order_confirmation_counter_monthly": {
+          "name": "order_confirmation_counter_monthly",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "delivery_note_counter_monthly": {
+          "name": "delivery_note_counter_monthly",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -8922,7 +8950,7 @@
         },
         "delivery_notes_number_circle": {
           "name": "delivery_notes_number_circle",
-          "value": "(\"delivery_notes\".\"number_year\" = 0 or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\")) and \"delivery_notes\".\"number_counter\" > 0"
+          "value": "(\"delivery_notes\".\"number_year\" = 0 or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\") or \"delivery_notes\".\"number_year\" = extract(year from \"delivery_notes\".\"issue_date\") * 12 + extract(month from \"delivery_notes\".\"issue_date\")) and \"delivery_notes\".\"number_counter\" > 0"
         }
       },
       "isRLSEnabled": false
@@ -21257,7 +21285,7 @@
         },
         "order_confirmations_number_circle": {
           "name": "order_confirmations_number_circle",
-          "value": "(\"order_confirmations\".\"number_year\" = 0 or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\")) and \"order_confirmations\".\"number_counter\" > 0"
+          "value": "(\"order_confirmations\".\"number_year\" = 0 or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\") or \"order_confirmations\".\"number_year\" = extract(year from \"order_confirmations\".\"issue_date\") * 12 + extract(month from \"order_confirmations\".\"issue_date\")) and \"order_confirmations\".\"number_counter\" > 0"
         }
       },
       "isRLSEnabled": false
@@ -25712,24 +25740,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "article_id": {
-          "name": "article_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_rate_cents": {
-          "name": "billed_rate_cents",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_description": {
-          "name": "billed_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "non_billable": {
           "name": "non_billable",
           "type": "boolean",
@@ -25904,19 +25914,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "service_entries_article_id_articles_id_fk": {
-          "name": "service_entries_article_id_articles_id_fk",
-          "tableFrom": "service_entries",
-          "tableTo": "articles",
-          "columnsFrom": [
-            "article_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "service_entries_invoice_id_invoices_id_fk": {
           "name": "service_entries_invoice_id_invoices_id_fk",
           "tableFrom": "service_entries",
@@ -25935,10 +25932,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "service_entries_article_rate": {
-          "name": "service_entries_article_rate",
-          "value": "\"service_entries\".\"article_id\" is null or \"service_entries\".\"hourly_rate_cents\" is null"
-        },
         "service_entries_minutes": {
           "name": "service_entries_minutes",
           "value": "\"service_entries\".\"minutes\" between 1 and 1440"

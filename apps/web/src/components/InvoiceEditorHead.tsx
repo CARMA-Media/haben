@@ -18,9 +18,11 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
   const {
     replaces,
     alreadyPaid,
+    assistant,
     busy,
     customerNumberIssue,
     dirty,
+    geaendert,
     issues,
     kind,
     letterIssues,
@@ -41,7 +43,7 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
     ...new Set([
       ...(customerNumberIssue ? [customerNumberIssue.replace(/\.$/, "")] : []),
       ...(numberLengthIssue ? [numberLengthIssue.replace(/\.$/, "")] : []),
-      ...(dirty ? [] : issues.filter((i) => !i.startsWith("Firmendaten"))),
+      ...(geaendert ? [] : issues.filter((i) => !i.startsWith("Firmendaten"))),
     ]),
   ];
   const blocking = currentSellerIssues.length + weitere.length > 0;
@@ -94,7 +96,21 @@ export function InvoiceEditorHead({ editor, preview, onCopy }: { editor: Invoice
       <LetterIssuesBanner issues={letterIssues} />
       <NoticeBanner notice={notice} />
       {replaces && <InvoiceReplacementNotice reference={replaces} />}
+      {assistant && <AssistantDraftBanner assistant={assistant} />}
     </>
+  );
+}
+
+/** Woher der Entwurf kommt (#3885): Festgeschrieben wird er erst, wenn der Inhaber ihn geprüft hat */
+function AssistantDraftBanner({ assistant }: { assistant: string }) {
+  return (
+    <div className="banner banner-info" role="status" id="assistant-draft">
+      <Icon name="info" />
+      {/* Den Namen wählt der Client: bis 80 Zeichen, auch ohne Leerzeichen */}
+      <span style={{ overflowWrap: "anywhere" }}>
+        Diesen Entwurf hat der KI-Assistent „{assistant}“ angelegt. Prüfe vor dem Festschreiben Kunde, Positionen, Preise und Texte.
+      </span>
+    </div>
   );
 }
 
@@ -117,7 +133,7 @@ function QuoteTaxNumberBanner({ hint }: { hint: string | null }) {
 }
 
 /** Hinweis bei GmbH und UG, keine Sperre: fehlende Pflichtangaben für Geschäftsbriefe */
-function LetterIssuesBanner({ issues }: { issues: string[] }) {
+export function LetterIssuesBanner({ issues }: { issues: string[] }) {
   if (issues.length === 0) return null;
   return (
     <div className="banner" role="status" id="letter-issues">
