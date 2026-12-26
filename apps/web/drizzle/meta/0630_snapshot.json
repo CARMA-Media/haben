@@ -1,5 +1,5 @@
 {
-  "id": "0a8d3893-7023-4181-89e5-85798b0f7e74",
+  "id": "9bcf8226-32e8-48bc-847e-6ef1363e5abe",
   "prevId": "6d9e3233-05ef-4ed3-ba5b-0b4c21488f68",
   "version": "7",
   "dialect": "postgresql",
@@ -26476,24 +26476,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "article_id": {
-          "name": "article_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_rate_cents": {
-          "name": "billed_rate_cents",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_description": {
-          "name": "billed_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "non_billable": {
           "name": "non_billable",
           "type": "boolean",
@@ -26668,19 +26650,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "service_entries_article_id_articles_id_fk": {
-          "name": "service_entries_article_id_articles_id_fk",
-          "tableFrom": "service_entries",
-          "tableTo": "articles",
-          "columnsFrom": [
-            "article_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "service_entries_invoice_id_invoices_id_fk": {
           "name": "service_entries_invoice_id_invoices_id_fk",
           "tableFrom": "service_entries",
@@ -26699,10 +26668,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "service_entries_article_rate": {
-          "name": "service_entries_article_rate",
-          "value": "\"service_entries\".\"article_id\" is null or \"service_entries\".\"hourly_rate_cents\" is null"
-        },
         "service_entries_minutes": {
           "name": "service_entries_minutes",
           "value": "\"service_entries\".\"minutes\" between 1 and 1440"
@@ -28740,6 +28705,12 @@
         "password_login_disabled_at": {
           "name": "password_login_disabled_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "overview_cards": {
+          "name": "overview_cards",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         }
