@@ -1,4 +1,16 @@
-import { type BasisPoints, type Cents, convertPrice, type Discount, discountFromColumns, UNITS } from "@haben/core";
+import {
+  type BasisPoints,
+  type Cents,
+  convertPrice,
+  type Discount,
+  discountFromColumns,
+  fixedRate,
+  kontaktSteuerVorgabe,
+  type KontaktSteuer,
+  type PriceMode,
+  type TaxTreatment,
+  UNITS,
+} from "@haben/core";
 import { asc, eq, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { loadUnitCodes } from "../stammdaten/index.ts";
@@ -8,9 +20,22 @@ import { ServiceEntryError } from "./fehler.ts";
 
 const HOUR_CODE = "HUR";
 
-/** Nettopreis eines Artikels je Stunde; ein Bruttopreis wird mit seinem Steuersatz umgerechnet */
-export const articleNetPrice = (article: { unitPrice: Cents; taxRate: BasisPoints; priceIncludesTax: boolean }): Cents =>
-  convertPrice(article.unitPrice, article.taxRate, article.priceIncludesTax ? "brutto" : "netto", "netto");
+/** Preisart, in die Artikelpreise umgerechnet werden; null ohne Umsatzsteuer: Dann gilt der Preis unverändert, wie beim Einfügen aus dem Katalog */
+export type ArticlePriceMode = "netto" | null;
+
+export const priceModeFor = (treatment: TaxTreatment): ArticlePriceMode => (fixedRate(treatment) === 0 ? null : "netto");
+
+/** Preisart für neue Belege dieses Kunden: seine Umsatzsteuer-Vorgabe, sonst die der Firma */
+export const contactPriceMode = (contact: KontaktSteuer | null, kleinunternehmer: boolean): ArticlePriceMode =>
+  priceModeFor(kontaktSteuerVorgabe(contact, kleinunternehmer)?.taxTreatment ?? (kleinunternehmer ? "kleinunternehmer" : "regulaer"));
+
+export const articlePreisart = (article: { priceIncludesTax: boolean }): PriceMode => (article.priceIncludesTax ? "brutto" : "netto");
+
+type PricedArticle = { unitPrice: Cents; taxRate: BasisPoints; priceIncludesTax: boolean };
+
+/** Preis eines Artikels je Stunde; ein Bruttopreis wird für Belege mit Umsatzsteuer mit seinem Steuersatz netto gerechnet */
+export const articleHourPrice = (article: PricedArticle, mode: ArticlePriceMode): Cents =>
+  convertPrice(article.unitPrice, article.taxRate, articlePreisart(article), mode ?? articlePreisart(article));
 
 /** Wirft, wenn der Artikel nicht neu an einen Zeiteintrag darf */
 export async function assertHourArticle(tx: Tx, articleId: string): Promise<void> {
@@ -38,18 +63,21 @@ export async function assertStillHourly(q: typeof db | Tx, articles: readonly { 
   }
 }
 
-/** Rabatt des Kunden auf den Artikel, wie beim Einfügen aus dem Katalog; ein fester Betrag netto je Stunde */
-export function hourDiscount(article: { taxRate: BasisPoints; priceIncludesTax: boolean }, percent: BasisPoints | null, amount: Cents | null): Discount | null {
+/** Rabatt des Kunden auf den Artikel, wie beim Einfügen aus dem Katalog; ein fester Betrag je Stunde in der Preisart des Belegs */
+export function hourDiscount(article: PricedArticle, percent: BasisPoints | null, amount: Cents | null, mode: ArticlePriceMode): Discount | null {
   const discount = discountFromColumns(percent, amount);
-  if (discount?.kind !== "betrag" || !article.priceIncludesTax) return discount;
-  return { kind: "betrag", value: convertPrice(discount.value, article.taxRate, "brutto", "netto") };
+  if (discount?.kind !== "betrag") return discount;
+  return { kind: "betrag", value: articleHourPrice({ ...article, unitPrice: discount.value }, mode) };
 }
 
 export interface HourArticle {
   id: string;
   number: string;
   description: string;
+  /** Netto je Stunde; ohne Umsatzsteuer (Kunde oder Firma) gilt unitPriceCents */
   rateCents: Cents;
+  /** Preis, wie er am Artikel steht */
+  unitPriceCents: Cents;
   /** Für neue Einträge nicht mehr wählbar */
   archived: boolean;
 }
@@ -80,7 +108,8 @@ export async function listHourArticles(): Promise<HourArticle[]> {
       id: row.id,
       number: row.number,
       description: row.description,
-      rateCents: articleNetPrice(row),
+      rateCents: articleHourPrice(row, "netto"),
+      unitPriceCents: row.unitPrice,
       archived: row.archivedAt !== null || codes[row.unit] !== HOUR_CODE,
     }));
 }

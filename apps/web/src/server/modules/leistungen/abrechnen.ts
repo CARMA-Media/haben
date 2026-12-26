@@ -1,4 +1,14 @@
-import { type BillingPreview, billingPreview, kontaktSteuerFelder, mitFestemSatz, type OffeneLeistung, SERVICE_UNIT, zahlungsVorgabe } from "@haben/core";
+import {
+  arbeitskostenFelder,
+  type BillingPreview,
+  billingPreview,
+  convertArbeitsanteil,
+  kontaktSteuerFelder,
+  mitFestemSatz,
+  type OffeneLeistung,
+  SERVICE_UNIT,
+  zahlungsVorgabe,
+} from "@haben/core";
 import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { articleTexts } from "../../../lib/editor-lines.ts";
@@ -7,8 +17,8 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { assertCustomer, type DraftInput, insertDraft, newDraftDefaults } from "../rechnungen/index.ts";
 import { UserError } from "../../errors.ts";
-import { kontaktMarkenprofil } from "../stammdaten/index.ts";
-import { articleNetPrice, assertStillHourly, hourDiscount } from "./artikel.ts";
+import { kontaktMarkenprofil, loadCompany } from "../stammdaten/index.ts";
+import { type ArticlePriceMode, articleHourPrice, articlePreisart, assertStillHourly, contactPriceMode, hourDiscount, priceModeFor } from "./artikel.ts";
 import { onActiveInvoice, ServiceEntryError } from "./service-entries.ts";
 
 /*
@@ -48,8 +58,11 @@ async function openEntries(q: typeof db | Tx, input: z.infer<typeof billingSchem
       article: getTableColumns(schema.articles),
       discountPercent: schema.articleDiscounts.discountPercent,
       discountAmount: schema.articleDiscounts.discountAmount,
+      taxTreatment: schema.contacts.taxTreatment,
+      taxExemption: schema.contacts.taxExemption,
     })
     .from(schema.serviceEntries)
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.serviceEntries.contactId))
     .leftJoin(schema.articles, eq(schema.articles.id, schema.serviceEntries.articleId))
     .leftJoin(
       schema.articleDiscounts,
@@ -76,20 +89,22 @@ async function openEntries(q: typeof db | Tx, input: z.infer<typeof billingSchem
     q,
     entries.flatMap((e) => e.article ?? []),
   );
-  return entries.map(withArticlePrice);
+  const { kleinunternehmer } = await loadCompany();
+  return entries.map(({ taxTreatment, taxExemption, ...entry }) => withArticlePrice(entry, contactPriceMode({ taxTreatment, taxExemption }, kleinunternehmer)));
 }
 
-/** Mit Artikel gelten sein Nettopreis und der Rabatt des Kunden, ein fester Betrag in der Preisart des Artikels */
-function withArticlePrice<
-  T extends { article: Article | null; discountPercent: number | null; discountAmount: number | null; hourlyRateCents: number | null },
->({ discountPercent, discountAmount, ...entry }: T) {
+/** Mit Artikel gelten sein Preis in der Preisart des Belegs und der Rabatt des Kunden */
+function withArticlePrice<T extends { article: Article | null; discountPercent: number | null; discountAmount: number | null; hourlyRateCents: number | null }>(
+  { discountPercent, discountAmount, ...entry }: T,
+  mode: ArticlePriceMode,
+) {
   const { article } = entry;
   if (!article) return entry;
   return {
     ...entry,
     articleId: article.id,
-    hourlyRateCents: articleNetPrice(article),
-    discount: hourDiscount(article, discountPercent, discountAmount),
+    hourlyRateCents: articleHourPrice(article, mode),
+    discount: hourDiscount(article, discountPercent, discountAmount, mode),
   };
 }
 
@@ -151,7 +166,7 @@ type TaxRate = DraftInput["lines"][number]["taxRate"];
  * Je Artikel eine Position mit seinen Texten, Steuersatz und Rabatt, ohne Artikel je Stundensatz „Leistungen“; darunter
  * die Projekte und der Verweis auf den Stundennachweis
  */
-function billingLines(preview: BillingPreview, articles: Map<string, Article>, language: keyof typeof LINE_TEXT, taxRate: TaxRate) {
+function billingLines(preview: BillingPreview, articles: Map<string, Article>, language: keyof typeof LINE_TEXT, taxRate: TaxRate, mode: ArticlePriceMode) {
   const text = LINE_TEXT[language];
   return preview.lines.map((line) => {
     const article = line.articleId ? articles.get(line.articleId)! : null;
@@ -161,7 +176,7 @@ function billingLines(preview: BillingPreview, articles: Map<string, Article>, l
       description: texts.description,
       detail: [...(texts.detail ? [texts.detail] : []), ...below].join("\n"),
       itemNumber: article?.number ?? "",
-      arbeitskosten: article?.arbeitskosten ?? false,
+      ...(article ? articleArbeitskosten(article, mode) : { arbeitskosten: false }),
       quantity: line.quantity,
       unit: SERVICE_UNIT,
       unitPrice: line.rateCents,
@@ -169,6 +184,13 @@ function billingLines(preview: BillingPreview, articles: Map<string, Article>, l
       discount: line.discount ?? null,
     };
   });
+}
+
+/** Kennzeichen und Arbeitsanteil des Artikels, ein fester Betrag in der Preisart des Belegs */
+function articleArbeitskosten(article: Article, mode: ArticlePriceMode) {
+  const { arbeitskosten, arbeitsanteil } = arbeitskostenFelder(article);
+  const from = articlePreisart(article);
+  return { arbeitskosten, arbeitsanteil: convertArbeitsanteil(arbeitsanteil, article.taxRate, from, mode ?? from) };
 }
 
 /** Merkt am Eintrag, zu welchem Preis und Positionstext er abgerechnet ist: Daran prüft das Festschreiben den Stundennachweis */
@@ -209,6 +231,7 @@ export async function billServiceEntries(actor: string, input: BillingInput, tod
     const { contact, contactPersonId } = await customerDefaults(tx, data.contactId);
     const language = contact?.language ?? defaults.language;
     const steuer = kontaktSteuerFelder(contact, defaults.taxTreatment === "kleinunternehmer");
+    const treatment = steuer?.taxTreatment ?? defaults.taxTreatment;
     const articles = new Map(entries.flatMap((e) => (e.article ? [[e.article.id, e.article] as const] : [])));
     const draft: DraftInput = {
       ...defaults,
@@ -222,7 +245,7 @@ export async function billServiceEntries(actor: string, input: BillingInput, tod
       serviceFrom: preview.from,
       serviceTo: preview.to,
       ...steuer,
-      lines: mitFestemSatz(billingLines(preview, articles, language, defaults.lines[0]!.taxRate), steuer?.taxTreatment ?? defaults.taxTreatment),
+      lines: mitFestemSatz(billingLines(preview, articles, language, defaults.lines[0]!.taxRate, priceModeFor(treatment)), treatment),
     };
     const invoice = await insertDraft(tx, draft);
     await linkEntries(tx, invoice.id, entries, language);

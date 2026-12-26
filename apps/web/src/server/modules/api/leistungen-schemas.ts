@@ -67,7 +67,12 @@ export const serviceEntrySchemaOut = z
     endTime: z.string().nullable().describe("Ende am Arbeitstag, HH:MM; null: ohne Uhrzeit"),
     description: z.string(),
     hourlyRateCents: inCents(z.number().int()).nullable().describe("Stundensatz in Cent, null: keiner bekannt (Abrechnen verlangt dann einen)"),
-    articleId: z.uuid().nullable().describe("Artikel des Eintrags; dann ist hourlyRateCents sein Nettopreis, auf einer Rechnung der beim Abrechnen"),
+    articleId: z
+      .uuid()
+      .nullable()
+      .describe(
+        "Artikel des Eintrags; dann ist hourlyRateCents sein Nettopreis (ohne Umsatzsteuer der Preis am Artikel), auf einer Rechnung der beim Abrechnen",
+      ),
     nonBillable: z.boolean(),
     billableMinutes: z.number().int().nullable().describe("Abrechenbare Dauer in Minuten; null: die erfasste"),
     project: z.string(),

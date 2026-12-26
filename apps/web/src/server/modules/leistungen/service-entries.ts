@@ -164,7 +164,7 @@ async function changedRate(
 ): Promise<number | null | undefined> {
   const articleId = data.articleId === undefined ? entry.articleId : data.articleId;
   if (articleId !== null) {
-    if (data.hourlyRateCents !== undefined) throw new ServiceEntryError(ARTICLE_RATE_MESSAGE);
+    // Ein Satz ohne articleId zählt hier nicht (ein wiederholter Umzug sendet ihn mit); beide zusammen lehnt withDuration ab
     // Der Artikel, den der Eintrag schon hat, darf inzwischen archiviert sein
     if (articleId !== entry.articleId) await assertHourArticle(tx, articleId);
     return null;
@@ -225,12 +225,11 @@ export async function upsertExternalServiceEntry(actor: string, input: ExternalS
     const contactDefault = await contactRate(tx, rest.contactId);
     // Ein genannter Artikel muss auch beim wiederholten Senden wählbar sein (#2920)
     if (rest.articleId) await assertHourArticle(tx, rest.articleId);
-    else if (rest.articleId === undefined && existing?.articleId && rest.hourlyRateCents !== undefined) {
-      throw new ServiceEntryError(ARTICLE_RATE_MESSAGE);
-    }
+    // Behält der Eintrag seinen Artikel, zählt ein mitgesendeter Satz nicht
+    const keepsArticle = rest.articleId === undefined && Boolean(existing?.articleId);
     const rate = rest.articleId ? null : (rest.hourlyRateCents ?? contactDefault);
     // Satz eines vorhandenen Eintrags: mit Artikel keiner, nach dem Entfernen der genannte oder der des Kunden, sonst nur der genannte
-    const changedRateValue = rest.articleId ? null : rest.articleId === null && existing?.articleId ? rate : rest.hourlyRateCents;
+    const changedRateValue = rest.articleId ? null : rest.articleId === null && existing?.articleId ? rate : keepsArticle ? undefined : rest.hourlyRateCents;
     const [row] = await tx
       .insert(schema.serviceEntries)
       .values({ ...rest, ...vorgaben(rest), hourlyRateCents: rate, externalSource: source, externalId, createdBy: actor })

@@ -46,7 +46,7 @@ Der Betrag eines Eintrags ist die abrechenbare Dauer mal Stundensatz, auf ganze 
 
 ## Sätze aus Artikeln
 
-Wer verschiedene Leistungen zu verschiedenen Sätzen abrechnet, etwa Beratung und Entwicklung, legt sie als [Artikel](rechnungen-texte.md#artikelkatalog) mit der Einheit Std. an und wählt den Artikel am Eintrag. Der Eintrag hat dann keinen eigenen Satz: Es gilt der Nettopreis des Artikels.
+Wer verschiedene Leistungen zu verschiedenen Sätzen abrechnet, etwa Beratung und Entwicklung, legt sie als [Artikel](rechnungen-texte.md#artikelkatalog) mit der Einheit Std. an und wählt den Artikel am Eintrag. Der Eintrag hat dann keinen eigenen Satz: Es gilt der Nettopreis des Artikels, auf Rechnungen ohne Umsatzsteuer (etwa Kleinunternehmer oder § 13b) sein Preis unverändert.
 
 - **Preis ändern:** Anders als beim Satz des Kunden zählt er **beim Abrechnen**. Offene Einträge ändern sich mit, abgerechnete behalten ihren Satz.
 - **Artikel archivieren:** Für neue Einträge steht er nicht mehr zur Wahl, offene rechnen weiter mit seinem letzten Preis ab.
@@ -72,7 +72,7 @@ Was in den Entwurf kommt:
 - Die angehakten Einträge des Kunden. Sie müssen **abrechenbar** und noch **offen** sein: Nicht abrechenbare Einträge und solche, die schon auf einer Rechnung stehen, bietet Haben nicht an. Wurde einer inzwischen anderweitig abgerechnet, legt Haben nichts an und bittet, die Liste neu zu laden.
 - Der [Ansprechpartner](kontakte.md#ansprechpartner), den auch eine neue Rechnung an den Kunden vorauswählt, und seine [Lieferanschrift](kontakte.md#lieferanschriften) aus der Vorgabe.
 - Kopf- und Fußtext aus dem [Standard-Textbaustein für Rechnungen](rechnungen-texte.md#standard-je-belegart), wenn es einen gibt.
-- **Je Artikel eine Position** mit Bezeichnung, Beschreibung (in der Sprache der Rechnung), Artikelnummer, Steuersatz und Kennzeichen für § 35a EStG des Artikels. Hat der Kunde einen Rabatt auf den Artikel, steht er als Positionsrabatt dabei.
+- **Je Artikel eine Position** mit Bezeichnung, Beschreibung (in der Sprache der Rechnung), Artikelnummer, Steuersatz sowie Kennzeichen und Arbeitsanteil für § 35a EStG des Artikels. Hat der Kunde einen Rabatt auf den Artikel, steht er als Positionsrabatt dabei.
 - Für Einträge ohne Artikel **eine Position je Stundensatz**, „Leistungen“ in Std.
 - Jede Position nennt darunter die Projekte mit dem Verweis auf den [Stundennachweis](#stundennachweis) als Anlage; den Text kannst du ändern. In die E-Rechnung kommt der Stundennachweis nur mit **Anhänge in die E-Rechnung** ([Anhänge in der E-Rechnung](rechnungen.md#anhänge-in-der-e-rechnung)).
 - **Leistungszeitraum** vom ersten bis zum letzten Arbeitstag der Einträge, Rechnungsdatum heute, ohne Artikel der Steuersatz wie bei einem neuen Entwurf. Format (bei einer Leitweg-ID XRechnung), Sprache, [Zahlungsziel](rechnungen-zahlung.md#zahlungsziel-vom-kunden), Skonto und die [Umsatzsteuer](rechnungen-umsatzsteuer.md#umsatzsteuer-vom-kunden) übernimmt Haben vom Kunden, wie im Rechnungseditor; bei § 13b stehen die Positionen dann auf 0 %.

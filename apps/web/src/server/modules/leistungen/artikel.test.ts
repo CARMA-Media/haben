@@ -37,7 +37,7 @@ describe.skipIf(!testDatabaseUrl)("Zeiteinträge mit Artikel (Postgres, #2920)",
   beforeEach(async () => {
     await leeren(
       sql,
-    )`truncate service_entries, article_discounts, articles, invoice_lines, invoices, invoice_number_counters, contact_versions, contacts, company cascade`;
+    )`truncate service_entries, article_discounts, articles, journal_lines, journal_entries, invoice_lines, invoices, invoice_number_counters, contact_versions, contacts, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
               'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank')`;
@@ -147,13 +147,19 @@ describe.skipIf(!testDatabaseUrl)("Zeiteinträge mit Artikel (Postgres, #2920)",
     await expect(sql`update service_entries set billed_description = 'x' where id = ${id}`).rejects.toThrow("unveränderlich");
   });
 
-  it("wiederholtes Senden mit Kennung: Artikel bleibt, eigener Satz daneben wird abgelehnt", async () => {
+  it("wiederholtes Senden mit Kennung: Artikel bleibt, ein Satz ohne articleId wird übergangen", async () => {
     const senden = (werte: Record<string, unknown>) =>
       entries.upsertExternalServiceEntry(actor, { contactId: kunde, workedOn: "2026-03-02", minutes: 60, source: "soll", externalId: "1", ...werte });
     const { id } = await senden({ articleId: software });
     await senden({});
     expect(await entries.getServiceEntry(id)).toMatchObject({ articleId: software, hourlyRateCents: 9_500 });
-    await expect(senden({ hourlyRateCents: 100 })).rejects.toThrow("Satz aus dem Artikel");
+    // Ein wiederholter Umzug sendet den Satz mit: ohne articleId zählt er nicht, der Rest wird übernommen
+    await senden({ hourlyRateCents: 100, description: "Nachtrag" });
+    expect(await entries.getServiceEntry(id)).toMatchObject({ articleId: software, hourlyRateCents: 9_500, description: "Nachtrag" });
+    await entries.updateServiceEntry(actor, id, { contactId: kunde, workedOn: "2026-03-02", minutes: 90, hourlyRateCents: 100 });
+    expect(await entries.getServiceEntry(id)).toMatchObject({ articleId: software, hourlyRateCents: 9_500, minutes: 90 });
+    expect((await sql`select hourly_rate_cents from service_entries where id = ${id}`)[0]!.hourly_rate_cents).toBeNull();
+    await expect(senden({ articleId: software, hourlyRateCents: 100 })).rejects.toThrow("Satz aus dem Artikel");
     await senden({ articleId: null });
     expect(await entries.getServiceEntry(id)).toMatchObject({ articleId: null, hourlyRateCents: 8_000 });
     await senden({ articleId: beratung });
@@ -217,5 +223,48 @@ describe.skipIf(!testDatabaseUrl)("Zeiteinträge mit Artikel (Postgres, #2920)",
     const { listHourArticles } = await import("./artikel.ts");
     expect((await listHourArticles()).find((a) => a.id === software)).toMatchObject({ archived: true });
     await expect(abrechnen.previewBilling({ contactId: kunde, entryIds: await offene() })).rejects.toThrow("Stunden");
+  });
+
+  it("übernimmt den Arbeitsanteil des Artikels, einen Betrag auf einen Bruttopreis netto", async () => {
+    await eintrag({
+      articleId: await artikel({ description: "Montage", unitPrice: 10_000, arbeitskosten: true, arbeitsanteil: { kind: "prozent", value: 6_000 } }),
+    });
+    // 59,50 € Arbeit je Stunde im Bruttopreis von 119,00 € sind 50,00 € netto
+    const brutto = { unitPrice: 11_900, priceIncludesTax: true, arbeitskosten: true, arbeitsanteil: { kind: "betrag" as const, value: 5_950 } };
+    await eintrag({ articleId: await artikel({ description: "Wartung", ...brutto }) });
+    const invoiceId = await abrechnen_();
+    const positionen = await sql`select description, arbeitsanteil_prozent, arbeitsanteil_betrag from invoice_lines
+      where invoice_id = ${invoiceId} order by description`;
+    expect(positionen).toEqual([
+      { description: "Montage", arbeitsanteil_prozent: 6_000, arbeitsanteil_betrag: null },
+      { description: "Wartung", arbeitsanteil_prozent: null, arbeitsanteil_betrag: 5_000 },
+    ]);
+  });
+
+  it("ein Artikel „Leistungen“ zum Satz des Kunden neben einem Eintrag ohne Artikel: der Entwurf bleibt festschreibbar", async () => {
+    await eintrag({ articleId: await artikel({ description: "Leistungen", unitPrice: 8_000 }) });
+    await eintrag({ minutes: 120 });
+    expect(await invoices.finalizeIssues(await abrechnen_())).toEqual([]);
+  });
+
+  it.each([
+    ["Kleinunternehmer", true, {}],
+    ["Kunde mit § 13b", false, { taxTreatment: "bauleistung_13b" }],
+  ])("%s: ohne Umsatzsteuer gilt der Bruttopreis des Artikels unverändert, wie aus dem Katalog", async (_name, klein, vorgabe) => {
+    await sql`update company set kleinunternehmer = ${klein} where id = 1`;
+    await sql`update contacts set tax_treatment = ${(vorgabe as { taxTreatment?: string }).taxTreatment ?? null} where id = ${kunde}`;
+    const werte = { description: "Schulung", unit: "Std.", taxRate: 1900 as const, unitPrice: 11_900, priceIncludesTax: true, arbeitskosten: true };
+    const anteil = { kind: "betrag" as const, value: 5_950 as import("@haben/core").Cents };
+    const id = await artikel({ ...werte, arbeitsanteil: anteil });
+    await articles.updateArticle(actor, id, { ...werte, unit: "Std.", taxRate: 1900, arbeitsanteil: anteil }, [
+      { contactId: kunde, discount: { kind: "betrag", value: 1_190 } },
+    ]);
+    const entry = await eintrag({ articleId: id, minutes: 120 });
+    expect(await entries.getServiceEntry(entry)).toMatchObject({ hourlyRateCents: 11_900, discount: { kind: "betrag", value: 1_190 } });
+    expect((await abrechnen.previewBilling({ contactId: kunde, entryIds: [entry] })).net).toBe(21_420);
+    const invoiceId = await abrechnen_();
+    expect(await sql`select unit_price, tax_rate, net, discount_amount, arbeitsanteil_betrag from invoice_lines where invoice_id = ${invoiceId}`).toEqual([
+      { unit_price: 11_900, tax_rate: 0, net: 21_420, discount_amount: 2_380, arbeitsanteil_betrag: 5_950 },
+    ]);
   });
 });

@@ -90,7 +90,7 @@ export interface OffeneLeistung extends Abrechenbar {
   workedOn: string;
   hourlyRateCents: Cents | null;
   project: string;
-  /** Artikel des Eintrags (#2920); hourlyRateCents ist dann sein Nettopreis */
+  /** Artikel des Eintrags (#2920); hourlyRateCents ist dann sein Preis in der Preisart des Belegs */
   articleId?: string | null;
   /** Rabatt des Kunden auf den Artikel, ein fester Betrag je Stunde */
   discount?: Discount | null;
@@ -196,7 +196,7 @@ export interface TimesheetMismatch {
  * Stunden oder Satz in der Position ändert, bekäme einen Nachweis, der der Rechnung widerspricht. Die Einträge
  * (abrechenbare Minuten) werden wie in billingPreview je Artikel (articleId) bzw. Satz einmal gerundet und je Satz mit der Summe der
  * Positionen in Std. zu diesem Einzelpreis verglichen. Teilen sich mehrere Artikel einen Preis, muss zusätzlich jeder
- * seine Menge in Positionen mit seiner Bezeichnung haben (billedDescription), gleich benannte zusammen. Weitere
+ * mindestens seine Menge in Positionen mit seiner Bezeichnung haben (billedDescription), gleich benannte zusammen. Weitere
  * Positionen, etwa Reisekosten, stören nicht.
  */
 export function timesheetMismatches(
@@ -220,11 +220,14 @@ export function timesheetMismatches(
       const expected = millis([...groups.values()]);
       if (sum(atRate) !== expected) return [{ rateCents, entries: expected, invoiced: sum(atRate) }];
       if (groups.size === 1) return [];
-      return [...new Set([...groups.values()].map((g) => g.description))].flatMap((description) => {
+      const named = [...new Set([...groups.values()].map((g) => g.description))].flatMap((description) => {
         if (description === null) return [];
         const invoiced = sum(atRate.filter((l) => l.description === description));
         const quantity = millis([...groups.values()].filter((g) => g.description === description));
-        return invoiced === quantity ? [] : [{ rateCents, description, entries: quantity, invoiced }];
+        return [{ rateCents, description, entries: quantity, invoiced }];
       });
+      // Nur wenn einem Artikel Stunden fehlen: Heißt einer wie die Position ohne Artikel („Leistungen“), stehen unter seiner
+      // Bezeichnung auch deren Stunden
+      return named.some((n) => n.invoiced < n.entries) ? named.filter((n) => n.invoiced !== n.entries) : [];
     });
 }

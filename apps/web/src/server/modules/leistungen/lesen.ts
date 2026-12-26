@@ -1,7 +1,8 @@
 import type { Discount } from "@haben/core";
 import { and, asc, count, desc, eq, gte, ilike, isNull, lte, or, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
-import { articleNetPrice, hourDiscount } from "./artikel.ts";
+import { loadCompany } from "../stammdaten/index.ts";
+import { articleHourPrice, contactPriceMode, hourDiscount } from "./artikel.ts";
 
 /* Zeiteinträge lesen (#417): Liste mit Filter, ein Eintrag, die Summen für Kontakt und Kundenauswahl. */
 
@@ -42,6 +43,8 @@ const columns = {
   articlePrice: { unitPrice: schema.articles.unitPrice, taxRate: schema.articles.taxRate, priceIncludesTax: schema.articles.priceIncludesTax },
   discountPercent: schema.articleDiscounts.discountPercent,
   discountAmount: schema.articleDiscounts.discountAmount,
+  taxTreatment: schema.contacts.taxTreatment,
+  taxExemption: schema.contacts.taxExemption,
   id: schema.serviceEntries.id,
   contactId: schema.serviceEntries.contactId,
   workedOn: schema.serviceEntries.workedOn,
@@ -72,18 +75,23 @@ const selectEntries = () =>
   db
     .select(columns)
     .from(schema.serviceEntries)
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.serviceEntries.contactId))
     .leftJoin(schema.invoices, withInvoice)
     .leftJoin(schema.articles, withArticle)
     .leftJoin(schema.articleDiscounts, withDiscount);
 
 /** Mit Artikel zeigt der Eintrag dessen Satz: auf einer Rechnung den beim Abrechnen, offen den aktuellen */
-function toEntry({ billedRateCents, articlePrice, discountPercent, discountAmount, ...row }: Awaited<ReturnType<typeof selectEntries>>[number]): ServiceEntry {
+function toEntry(
+  { billedRateCents, articlePrice, discountPercent, discountAmount, taxTreatment, taxExemption, ...row }: Awaited<ReturnType<typeof selectEntries>>[number],
+  kleinunternehmer: boolean,
+): ServiceEntry {
   if (row.articleId === null || !articlePrice) return { ...row, discount: null };
-  const current = articleNetPrice(articlePrice);
+  const mode = contactPriceMode({ taxTreatment, taxExemption }, kleinunternehmer);
+  const current = articleHourPrice(articlePrice, mode);
   return {
     ...row,
     hourlyRateCents: row.invoiceId === null ? current : (billedRateCents ?? current),
-    discount: hourDiscount(articlePrice, discountPercent, discountAmount),
+    discount: hourDiscount(articlePrice, discountPercent, discountAmount, mode),
   };
 }
 
@@ -120,7 +128,8 @@ export async function listServiceEntries(filter: ServiceEntryFilter = {}): Promi
       ),
     )
     .orderBy(desc(schema.serviceEntries.workedOn), sql`${schema.serviceEntries.startMinute} desc nulls last`, desc(schema.serviceEntries.createdAt));
-  return rows.map(toEntry);
+  const { kleinunternehmer } = await loadCompany();
+  return rows.map((row) => toEntry(row, kleinunternehmer));
 }
 
 /** Für die Kontaktseite (#1557): Zahl aller Einträge des Kunden und die offene, abrechenbare Zeit (wie billableMinutes in @haben/core) */
@@ -141,6 +150,8 @@ export interface EntryCustomer {
   id: string;
   name: string;
   hourlyRateCents: number | null;
+  /** Belege ohne Umsatzsteuer: Artikelpreise gelten unverändert */
+  ohneUmsatzsteuer: boolean;
   /** Archiviert oder kein Kunde mehr, aber mit Einträgen: steht in der Liste und im Filter, wird für neue Einträge nicht angeboten */
   inactive: boolean;
 }
@@ -150,17 +161,31 @@ export async function listEntryCustomers(): Promise<EntryCustomer[]> {
   const c = schema.contacts;
   const eintraege = count(schema.serviceEntries.id);
   const rows = await db
-    .select({ eintraege, id: c.id, name: c.name, hourlyRateCents: c.hourlyRateCents, archivedAt: c.archivedAt, isCustomer: c.isCustomer })
+    .select({
+      eintraege,
+      id: c.id,
+      name: c.name,
+      hourlyRateCents: c.hourlyRateCents,
+      archivedAt: c.archivedAt,
+      isCustomer: c.isCustomer,
+      taxTreatment: c.taxTreatment,
+      taxExemption: c.taxExemption,
+    })
     .from(c)
     .leftJoin(schema.serviceEntries, eq(schema.serviceEntries.contactId, c.id))
     .groupBy(c.id)
     .having(or(and(eq(c.isCustomer, true), isNull(c.archivedAt)), sql`${eintraege} > 0`))
     .orderBy(asc(c.name));
-  return rows.map(({ archivedAt, isCustomer, ...rest }) => ({ ...rest, inactive: archivedAt !== null || !isCustomer }));
+  const { kleinunternehmer } = await loadCompany();
+  return rows.map(({ archivedAt, isCustomer, taxTreatment, taxExemption, ...rest }) => ({
+    ...rest,
+    ohneUmsatzsteuer: contactPriceMode({ taxTreatment, taxExemption }, kleinunternehmer) === null,
+    inactive: archivedAt !== null || !isCustomer,
+  }));
 }
 
 /** Ein Eintrag; null, wenn es ihn nicht gibt */
 export async function getServiceEntry(id: string): Promise<ServiceEntry | null> {
   const [row] = await selectEntries().where(eq(schema.serviceEntries.id, id));
-  return row ? toEntry(row) : null;
+  return row ? toEntry(row, (await loadCompany()).kleinunternehmer) : null;
 }

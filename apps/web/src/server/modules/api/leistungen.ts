@@ -79,7 +79,9 @@ export const SERVICE_ENTRY_ROUTES: ApiRoute[] = [
       201: { schema: "ServiceEntry", description: "Angelegt; Location zeigt auf den Eintrag" },
       200: { schema: "ServiceEntry", description: "Diese Kennung gab es schon; der Eintrag ist aktualisiert" },
     },
-    errors: { 422: "Kontakt fehlt, ist kein Kunde oder archiviert; Artikel fehlt, ist archiviert, rechnet nicht in Stunden oder kommt mit hourlyRateCents" },
+    errors: {
+      422: "Kontakt fehlt, ist kein Kunde oder archiviert; Artikel fehlt, ist archiviert, rechnet nicht in Stunden oder articleId kommt zusammen mit hourlyRateCents",
+    },
     handler: createServiceEntryHandler,
   },
   {

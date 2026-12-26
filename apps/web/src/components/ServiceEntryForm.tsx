@@ -44,7 +44,7 @@ function useSpeichern(entry: ServiceEntryRow | null, onDone: (notice: Notice) =>
   return { busy, error, setError, speichern };
 }
 
-/** Artikel (#2920) und Stundensatz; mit Artikel ist der Satz gesperrt und zeigt dessen Nettopreis */
+/** Artikel (#2920) und Stundensatz; mit Artikel ist der Satz gesperrt und zeigt dessen Preis für diesen Kunden */
 function ArticleAndRate({
   entry,
   articles,
@@ -79,7 +79,14 @@ function ArticleAndRate({
       <Field label="Stundensatz (€, optional)" hint={hint} announceHint>
         {(control) =>
           article ? (
-            <input {...control} key="artikel" name="rate" value={formatDecimal(article.rateCents)} disabled readOnly />
+            <input
+              {...control}
+              key="artikel"
+              name="rate"
+              value={formatDecimal(customer?.ohneUmsatzsteuer ? article.unitPriceCents : article.rateCents)}
+              disabled
+              readOnly
+            />
           ) : (
             <input {...control} key="eigen" name="rate" inputMode="decimal" defaultValue={ownRate == null ? "" : formatDecimal(ownRate)} placeholder="95,00" />
           )
