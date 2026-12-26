@@ -4373,15 +4373,57 @@
     {
       "idx": 624,
       "version": "7",
-      "when": 1798233647183,
-      "tag": "0624_leistungen_artikel",
+      "when": 1798238211842,
+      "tag": "0624_vorgemerkte_umsaetze",
       "breakpoints": true
     },
     {
       "idx": 625,
       "version": "7",
-      "when": 1798233653103,
-      "tag": "0625_leistungen_artikel_sperre",
+      "when": 1798238223785,
+      "tag": "0625_vorgemerkte_umsaetze_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 626,
+      "version": "7",
+      "when": 1798240914508,
+      "tag": "0626_planposten",
+      "breakpoints": true
+    },
+    {
+      "idx": 627,
+      "version": "7",
+      "when": 1798240926228,
+      "tag": "0627_planposten_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 628,
+      "version": "7",
+      "when": 1798244193329,
+      "tag": "0628_guthaben_verrechnung",
+      "breakpoints": true
+    },
+    {
+      "idx": 629,
+      "version": "7",
+      "when": 1798249515421,
+      "tag": "0629_angebot_nachfassen",
+      "breakpoints": true
+    },
+    {
+      "idx": 630,
+      "version": "7",
+      "when": 1798269799777,
+      "tag": "0630_leistungen_artikel",
+      "breakpoints": true
+    },
+    {
+      "idx": 631,
+      "version": "7",
+      "when": 1798269808491,
+      "tag": "0631_leistungen_artikel_sperre",
       "breakpoints": true
     }
   ]

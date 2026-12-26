@@ -1,6 +1,6 @@
 {
-  "id": "ec967893-36c4-41bb-a8d9-8a234bdd369d",
-  "prevId": "83b942b6-a7bb-43ec-bf63-3800c5356d63",
+  "id": "9ed114e5-c6bb-4524-808f-a92aad42a92a",
+  "prevId": "e99bd513-fda8-4c53-9065-a068f9356346",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4495,6 +4495,101 @@
           "value": "\"bank_opening_balances\".\"kind\" in ('confirmed', 'set')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.bank_pending_transactions": {
+      "name": "bank_pending_transactions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "bank_account_id": {
+          "name": "bank_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_date": {
+          "name": "booking_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pending_counterparty_name": {
+          "name": "pending_counterparty_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "pending_counterparty_iban": {
+          "name": "pending_counterparty_iban",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pending_purpose": {
+          "name": "pending_purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "bank_pending_transactions_account": {
+          "name": "bank_pending_transactions_account",
+          "columns": [
+            {
+              "expression": "bank_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "bank_pending_transactions_bank_account_id_bank_accounts_id_fk": {
+          "name": "bank_pending_transactions_bank_account_id_bank_accounts_id_fk",
+          "tableFrom": "bank_pending_transactions",
+          "columnsFrom": [
+            "bank_account_id"
+          ],
+          "tableTo": "bank_accounts",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.bank_private_marks": {
@@ -26231,24 +26326,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "article_id": {
-          "name": "article_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_rate_cents": {
-          "name": "billed_rate_cents",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billed_description": {
-          "name": "billed_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "non_billable": {
           "name": "non_billable",
           "type": "boolean",
@@ -26423,19 +26500,6 @@
           "onUpdate": "no action",
           "onDelete": "no action"
         },
-        "service_entries_article_id_articles_id_fk": {
-          "name": "service_entries_article_id_articles_id_fk",
-          "tableFrom": "service_entries",
-          "columnsFrom": [
-            "article_id"
-          ],
-          "tableTo": "articles",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        },
         "service_entries_invoice_id_invoices_id_fk": {
           "name": "service_entries_invoice_id_invoices_id_fk",
           "tableFrom": "service_entries",
@@ -26454,10 +26518,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "service_entries_article_rate": {
-          "name": "service_entries_article_rate",
-          "value": "\"service_entries\".\"article_id\" is null or \"service_entries\".\"hourly_rate_cents\" is null"
-        },
         "service_entries_minutes": {
           "name": "service_entries_minutes",
           "value": "\"service_entries\".\"minutes\" between 1 and 1440"

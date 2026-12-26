@@ -346,7 +346,7 @@ Den Zustand eines Objekts (Rechnung, Angebot, Beleg, Umsatz, Bankverbindung, Fri
 | Stufe | Wann | Aussehen |
 | --- | --- | --- |
 | ohne | Der Normalfall, auch Erledigtes und Storniertes: das ist Geschichte, keine Aufgabe | Nur der Punkt trägt die Farbe |
-| `notice` | Du bist am Zug und der nächste Schritt ist klar, aber ohne Frist: Vorschlag bestätigen, Beleg zuordnen oder prüfen, angenommenes Angebot abrechnen, abgelaufenes Angebot nachfassen, Lohn gegenprüfen, fehlende Angabe nachtragen | Das Wort steht in der Farbe des Tons |
+| `notice` | Du bist am Zug und der nächste Schritt ist klar, aber ohne Frist: Vorschlag bestätigen, Beleg zuordnen oder prüfen, angenommenes Angebot abrechnen, abgelaufenes Angebot neu vorlegen, Lohn gegenprüfen, fehlende Angabe nachtragen | Das Wort steht in der Farbe des Tons |
 | `urgent` | Eine Frist ist überschritten oder kommt in höchstens 7 Tagen, Geld steht aus, etwas ist fehlgeschlagen | Das Wort auf weicher Fläche, die Auskunft in der Farbe |
 
 Die Grenze von 7 Tagen ist dieselbe wie auf der Seite Fristen. Was nur wartet, ohne dass du etwas tun kannst (Offen, Teilbezahlt, Wird ausgelesen, Hinweis), bleibt ruhig, auch wenn es noch nicht erledigt ist. Eine Liste, in der jede zweite Zeile dringend ist, hat die Stufe falsch gewählt: Dann ist der Zustand der Normalfall dieser Liste und bekommt `notice`.
@@ -491,6 +491,8 @@ Hinweise (`.banner`) als direkte Kinder von `<main>` stehen 24px von ihren Nachb
 Der Inhalt jeder Seite nutzt die ganze Breite neben der Navigation: Seitenkopf, Kennzahlen, Formulare und Listen enden an derselben Kante. Eine Karte, auch ein Formular als Karte (`card form-card`), hat keine eigene Breite, weder als Klasse noch im `style`; Felder stehen im Raster `form-grid`: so viele Spalten zu mindestens 220px, wie passen, höchstens drei, am Handy eine; das Nummernformat nutzt höchstens zwei. Ein langes Feld wie Text oder Anschrift steht über alle (`gridColumn: "1 / -1"`). Paare, die zusammengehören, stehen in `form-row cols-2`, Anschrift in ihrem eigenen Raster (`cols-address`). Schmaler wird nur Inhalt in der Karte, etwa Fließtext (`maxWidth: 760` am Absatz), damit die Zeilen lesbar bleiben.
 
 ### Konten der Bankseite
+
+Vorgemerkte Umsätze (`VorgemerkteUmsaetze`, #1394) stehen über den gebuchten, ohne Tag der Bank zuerst: dieselben Spalten in `--muted`, Status „Vorgemerkt“ mit dem Stand des Abrufs darunter. Sie haben keinen Link, kein Kästchen, keinen Knopf und keine Reaktion auf den Zeiger, denn es gibt nichts zu tun. Am Handy steht der Tag vor dem Zweck, weil dort die Spalte Datum fehlt; der Stand steht dort nur, wenn er nicht von heute ist.
 
 Die Umsatzzuordnung startet mit dem besten Rechnungstreffer, sonst mit der Rechnungsauswahl, auch ohne offene Posten. Ein Vorschlag mit eigenem Hauptknopf (Lastschrift, Dauerbeleg, Geldtransit über eine gemeinsame Referenz) steht ohne Rechnungsauswahl da, bis jemand am Pfeil einen anderen Weg wählt; der Geldtransit über die Referenz geht auch einem Rechnungstreffer vor. Ein Geldtransit nennt das Konto der Gegenbuchung („Geldtransit mit PayPal“), in der Liste wie im Panel. „Direkt buchen“ öffnet die Buchungsart und gegebenenfalls den gelernten Direktbuchungsvorschlag; sie ist nie die automatische Ausweichansicht.
 
