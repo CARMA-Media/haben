@@ -243,8 +243,7 @@ export {
   mixeNachVerrechnungen,
   mixNachKorrekturen,
   mixNachVerrechnungen,
-  stornosNachVerrechnung,
-  verrechnetJeGegenrechnung,
+  stornosWieGezahlt,
   verrechnungsZeilen,
 } from "./verrechnung-steuermix.ts";
 export { NumberFormatError, saveNumberFormats, type NumberFormats } from "./number-formats.ts";
