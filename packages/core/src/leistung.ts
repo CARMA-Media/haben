@@ -183,6 +183,9 @@ export interface InvoicedHours {
   description?: string;
 }
 
+/** Bezeichnung der Position für Einträge ohne Artikel, je Belegsprache */
+export const SERVICE_LINE_TITLE = { de: "Leistungen", en: "Services" } as const;
+
 /** Je Stundensatz (mit description: je Artikel darin): Menge aus den Einträgen und Menge der Positionen in Std. */
 export interface TimesheetMismatch {
   rateCents: Cents;
@@ -226,8 +229,9 @@ export function timesheetMismatches(
         const quantity = millis([...groups.values()].filter((g) => g.description === description));
         return [{ rateCents, description, entries: quantity, invoiced }];
       });
-      // Nur wenn einem Artikel Stunden fehlen: Heißt einer wie die Position ohne Artikel („Leistungen“), stehen unter seiner
-      // Bezeichnung auch deren Stunden
-      return named.some((n) => n.invoiced < n.entries) ? named.filter((n) => n.invoiced !== n.entries) : [];
+      // Mehr als erfasst darf nur unter einem Artikel stehen, der wie die Position ohne Artikel heißt: Dort stehen auch deren Stunden
+      const unnamed = [...groups.values()].some((g) => g.description === null);
+      const titles: readonly string[] = Object.values(SERVICE_LINE_TITLE);
+      return named.filter((n) => n.invoiced < n.entries || (n.invoiced > n.entries && !(unnamed && titles.includes(n.description))));
     });
 }

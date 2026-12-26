@@ -6,6 +6,7 @@ import {
   kontaktSteuerFelder,
   mitFestemSatz,
   type OffeneLeistung,
+  SERVICE_LINE_TITLE,
   SERVICE_UNIT,
   zahlungsVorgabe,
 } from "@haben/core";
@@ -156,8 +157,8 @@ async function customerDefaults(tx: Tx, contactId: string) {
  * Beschreibung der Position, im PDF und im XML (BT-154); ändert man ihn im Entwurf, gilt der geänderte.
  */
 const LINE_TEXT = {
-  de: { description: "Leistungen", project: "Projekt", timesheet: "Einzelaufstellung im Stundennachweis zu dieser Rechnung (Anlage)" },
-  en: { description: "Services", project: "Project", timesheet: "Itemised in the timesheet attached to this invoice" },
+  de: { description: SERVICE_LINE_TITLE.de, project: "Projekt", timesheet: "Einzelaufstellung im Stundennachweis zu dieser Rechnung (Anlage)" },
+  en: { description: SERVICE_LINE_TITLE.en, project: "Project", timesheet: "Itemised in the timesheet attached to this invoice" },
 } as const;
 
 type TaxRate = DraftInput["lines"][number]["taxRate"];
