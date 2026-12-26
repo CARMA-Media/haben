@@ -242,6 +242,16 @@ describe("timesheetMismatches mit Artikel (#2920)", () => {
     ]);
   });
 
+  it("meldet Stunden ohne Artikel, die auf einen Artikel umgebucht sind", () => {
+    expect(timesheetMismatches(eintraege, [zeile(2000, "Beratung"), zeile(2000, "Software")])).toEqual([
+      { rateCents: 9_500, description: "Beratung", entries: 1000, invoiced: 2000 },
+    ]);
+  });
+
+  it.each(["Leistungen", "Services"])("lässt unter „%s“ auch die Stunden ohne Artikel zu, wenn ein Artikel so heißt", (titel) => {
+    expect(timesheetMismatches([eintrag(60, titel), eintrag(120, null)], [zeile(1000, titel), zeile(2000, titel)])).toEqual([]);
+  });
+
   it("lässt bei nur einem Artikel zum Preis eine geänderte Bezeichnung zu", () => {
     expect(timesheetMismatches([eintrag(60, "Beratung")], [zeile(1000, "Beratung März")])).toEqual([]);
   });

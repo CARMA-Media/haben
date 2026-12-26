@@ -247,6 +247,18 @@ describe.skipIf(!testDatabaseUrl)("Zeiteinträge mit Artikel (Postgres, #2920)",
     expect(await invoices.finalizeIssues(await abrechnen_())).toEqual([]);
   });
 
+  it("Stunden ohne Artikel lassen sich im Entwurf nicht auf einen Artikel umbuchen", async () => {
+    await eintrag({ articleId: await artikel({ description: "Beratung vor Ort", unitPrice: 8_000 }) });
+    await eintrag({ articleId: await artikel({ description: "Entwicklung vor Ort", unitPrice: 8_000 }) });
+    await eintrag();
+    const invoiceId = await abrechnen_();
+    expect(await invoices.finalizeIssues(invoiceId)).toEqual([]);
+
+    await sql`update invoice_lines set quantity = 2000 where invoice_id = ${invoiceId} and description = 'Beratung vor Ort'`;
+    await sql`delete from invoice_lines where invoice_id = ${invoiceId} and description = 'Leistungen'`;
+    expect(await invoices.finalizeIssues(invoiceId)).toEqual([expect.stringContaining("Stundennachweis passt nicht")]);
+  });
+
   it.each([
     ["Kleinunternehmer", true, {}],
     ["Kunde mit § 13b", false, { taxTreatment: "bauleistung_13b" }],
