@@ -77,7 +77,7 @@ export function LeistungsFilter({
           ),
         )}
       </div>
-      <Field label="Kunde" hideLabel>
+      <Field label="Kunde" hideLabel className="filter-halb">
         {(control) => (
           <select {...control} value={search.kunde ?? ""} onChange={(e) => filter({ kunde: e.target.value || undefined })}>
             <option value="">Alle Kunden</option>
@@ -92,7 +92,7 @@ export function LeistungsFilter({
         )}
       </Field>
       {articles.length > 0 && (
-        <Field label="Artikel" hideLabel>
+        <Field label="Artikel" hideLabel className="filter-halb">
           {(control) => (
             <select {...control} value={search.artikel ?? ""} onChange={(e) => filter({ artikel: e.target.value || undefined })}>
               <option value="">Alle Artikel</option>
@@ -105,7 +105,7 @@ export function LeistungsFilter({
           )}
         </Field>
       )}
-      <Field label="Projekt" hideLabel>
+      <Field label="Projekt" hideLabel className="filter-halb">
         {(control) => <input {...control} type="search" placeholder="Projekt" value={projekt} onChange={(e) => setProjekt(e.target.value)} maxLength={200} />}
       </Field>
     </FilterLeiste>
