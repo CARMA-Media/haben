@@ -267,4 +267,14 @@ describe.skipIf(!testDatabaseUrl)("Zeiteinträge mit Artikel (Postgres, #2920)",
       { unit_price: 11_900, tax_rate: 0, net: 21_420, discount_amount: 2_380, arbeitsanteil_betrag: 5_950 },
     ]);
   });
+
+  it("Liste, Kunden- und Artikelauswahl beim Kleinunternehmer: der Preis, wie er am Artikel steht", async () => {
+    await sql`update company set kleinunternehmer = true where id = 1`;
+    const id = await artikel({ description: "Schulung", unitPrice: 11_900, priceIncludesTax: true });
+    await eintrag({ articleId: id });
+    const { listHourArticles } = await import("./artikel.ts");
+    expect((await entries.listServiceEntries({ contactId: kunde }))[0]).toMatchObject({ hourlyRateCents: 11_900 });
+    expect((await entries.listEntryCustomers())[0]).toMatchObject({ ohneUmsatzsteuer: true });
+    expect((await listHourArticles()).find((a) => a.id === id)).toMatchObject({ rateCents: 10_000, unitPriceCents: 11_900 });
+  });
 });

@@ -65,3 +65,29 @@ describe("Hinweis am Stundensatz nach der Wahl des Kunden (#3156)", () => {
     expect(hinweis(eintrag(aktiv.id))).toBe("Ohne Angabe gilt der Stundensatz des Kunden: 95,00 €.");
   });
 });
+
+describe("Gesperrter Satz eines Artikels (#2920)", () => {
+  it.each([
+    [false, "100,00"],
+    [true, "119,00"],
+  ])("ohne Umsatzsteuer %s: %s €", (ohneUmsatzsteuer, satz) => {
+    const artikel = { id: "a", number: "", description: "Schulung", rateCents: 10_000, unitPriceCents: 11_900, archived: false };
+    const entry = {
+      id: "e",
+      contactId: aktiv.id,
+      articleId: "a",
+      workedOn: "2026-03-02",
+      minutes: 60,
+      billableMinutes: null,
+      description: "",
+      project: "",
+      nonBillable: false,
+      startMinute: null,
+      endMinute: null,
+    } as never;
+    const html = renderToStaticMarkup(
+      createElement(ServiceEntryForm, { entry, articles: [artikel], customers: [{ ...aktiv, ohneUmsatzsteuer }], today: "2026-11-20", onDone: () => {} }),
+    );
+    expect(html).toContain(`value="${satz}"`);
+  });
+});
