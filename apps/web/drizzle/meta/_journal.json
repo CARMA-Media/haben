@@ -4579,6 +4579,13 @@
       "when": 1798407229656,
       "tag": "0653_kontakt_kundenart",
       "breakpoints": true
+    },
+    {
+      "idx": 654,
+      "version": "7",
+      "when": 1798409545974,
+      "tag": "0654_mail_kontakt",
+      "breakpoints": true
     }
   ]
 }
