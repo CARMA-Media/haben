@@ -4488,6 +4488,13 @@
       "when": 1798363127652,
       "tag": "0640_abgeloeste_spalten",
       "breakpoints": true
+    },
+    {
+      "idx": 641,
+      "version": "7",
+      "when": 1798365985467,
+      "tag": "0641_mail_signatur",
+      "breakpoints": true
     }
   ]
 }
