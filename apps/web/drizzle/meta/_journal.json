@@ -4572,6 +4572,13 @@
       "when": 1798405208183,
       "tag": "0652_personenkonto_export_sperre",
       "breakpoints": true
+    },
+    {
+      "idx": 653,
+      "version": "7",
+      "when": 1798407229656,
+      "tag": "0653_kontakt_kundenart",
+      "breakpoints": true
     }
   ]
 }
