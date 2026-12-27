@@ -4467,6 +4467,20 @@
       "when": 1798351302977,
       "tag": "0637_psp_abgerufen",
       "breakpoints": true
+    },
+    {
+      "idx": 638,
+      "version": "7",
+      "when": 1798356203091,
+      "tag": "0638_befund_erklaerungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 639,
+      "version": "7",
+      "when": 1798356213825,
+      "tag": "0639_befund_erklaerungen_trigger",
+      "breakpoints": true
     }
   ]
 }
