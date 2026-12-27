@@ -4544,6 +4544,20 @@
       "when": 1798402019698,
       "tag": "0648_zahlungslink",
       "breakpoints": true
+    },
+    {
+      "idx": 649,
+      "version": "7",
+      "when": 1798403759629,
+      "tag": "0649_kasse_zaehlungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 650,
+      "version": "7",
+      "when": 1798403783692,
+      "tag": "0650_kasse_zaehlungen_trigger",
+      "breakpoints": true
     }
   ]
 }
