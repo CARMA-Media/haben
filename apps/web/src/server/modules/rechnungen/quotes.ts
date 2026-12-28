@@ -117,13 +117,8 @@ export async function quoteIssues(id: string): Promise<string[]> {
   const kindProblem = quoteLineKindProblem(lines);
   if (kindProblem) issues.push(kindProblem);
   // Nur die Positionen, die zur Summe zählen: Aus ihnen entsteht der Zahlungsplan (#516)
-  issues.push(
-    ...quoteCurrencyIssues(
-      quote,
-      lines.filter((l) => countsInTotal(l) || l.recurring),
-      company,
-    ),
-  );
+  const berechnet = lines.filter((l) => countsInTotal(l) || l.recurring);
+  issues.push(...quoteCurrencyIssues(quote, berechnet, company));
   const planIssue = planProblem(quote.paymentPlan, quote.priceMode === "brutto" ? quote.gross : quote.net);
   if (planIssue) issues.push(planIssue);
   return issues;
