@@ -1,6 +1,6 @@
 import type { LayoutDocumentType } from "@haben/core";
 import { z } from "zod";
-import { laufendBlock } from "./layout-schema-laufend.ts";
+import { laufendBlock, totalsBlock } from "./layout-schema-summen.ts";
 import { absender, blocks, flag, row, runs, text } from "./layout-schema-text.ts";
 
 /*
@@ -168,26 +168,6 @@ const lieferanschrift = z
   .nullable()
   .optional()
   .describe("Lieferanschrift, wenn sie von der des Empfängers abweicht, sonst null oder fehlt; steht auch als Zeile in meta (Gruppe „referenz“)");
-
-const totalsBlock = z
-  .strictObject({
-    rows: z.array(row).describe("Zeilen über dem Gesamtbetrag: Rabatt, Summe netto, Umsatzsteuer je Satz, ggf. Kaution"),
-    gross: row.describe("Gesamtbetrag"),
-    included: z
-      .strictObject({
-        label: text("Überschrift, z. B. „darin enthalten“"),
-        rows: z.array(row).describe("Enthaltenes Netto und Umsatzsteuer je Satz, ggf. Kaution"),
-      })
-      .nullable()
-      .optional()
-      .describe("Bruttopreise: enthaltenes Netto und Umsatzsteuer je Satz; null bei Nettopreisen"),
-    euroTax: z
-      .strictObject({ label: text("Überschrift mit dem Kurs"), rows: z.array(row).describe("Umsatzsteuer in Euro je Satz, bei mehreren Sätzen auch gesamt") })
-      .nullable()
-      .optional()
-      .describe("Fremdwährung: Umsatzsteuer in Euro (§ 14 Abs. 4 Nr. 8 UStG); null in Euro"),
-  })
-  .describe("Summenblock");
 
 /** Daten für templates/rechnung.typ: Rechnung, Storno, Korrektur, Angebot, Auftragsbestätigung, Lieferschein */
 export const belegDatenSchema = z
