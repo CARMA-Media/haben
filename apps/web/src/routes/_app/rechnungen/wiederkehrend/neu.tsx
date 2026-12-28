@@ -50,6 +50,7 @@ function NewRecurringPage() {
         </div>
       </div>
       <NoticeBanner notice={notice} />
+      {angebot && <AngebotHinweis angebot={angebot} />}
       <RecurringForm
         initial={{
           name: "",
@@ -95,5 +96,21 @@ function NewRecurringPage() {
         }}
       />
     </>
+  );
+}
+
+/** Was das Anlegen am Angebot bewirkt und was Haben aus ihm übernimmt (#4218) */
+function AngebotHinweis({ angebot }: { angebot: Awaited<ReturnType<typeof getQuoteTemplate>> }) {
+  const { minTerm, notice } = angebot.laufzeit;
+  return (
+    <p className="small muted">
+      Aus Angebot{" "}
+      <Link to="/angebote/$id" params={{ id: angebot.quoteId }}>
+        {angebot.number}
+      </Link>
+      . Mit dem Anlegen gilt es als angenommen.
+      {minTerm && notice && " Mindestlaufzeit und Kündigungsfrist des Angebots setzt Haben ab dem ersten Termin, wenn du unten keine Laufzeit einträgst."}
+      {minTerm !== notice && " Das Angebot nennt nur eines von Mindestlaufzeit und Kündigungsfrist; trage die Laufzeit unten selbst ein."}
+    </p>
   );
 }

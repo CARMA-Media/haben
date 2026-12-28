@@ -1,4 +1,4 @@
-import { addDays, addMonthsAnchored, quoteRecurringProblem } from "@haben/core";
+import { addDays, addMonthsAnchored, keepLayout, quoteRecurringProblem } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { melden } from "../webhooks/index.ts";
@@ -18,6 +18,8 @@ export async function quoteTemplate(quoteId: string) {
   if (problem) throw new RecurringError(problem);
   return {
     quoteId,
+    number: quote.number,
+    laufzeit: { minTerm: quote.minTermMonths !== null, notice: quote.noticePeriod !== null },
     vorlage: {
       name: `Angebot ${quote.number}`,
       contactId: quote.contactId ?? "",
@@ -28,7 +30,8 @@ export async function quoteTemplate(quoteId: string) {
       exemptionReason: quote.exemptionReason,
       priceMode: quote.priceMode,
       recurrence: quote.recurrence!,
-      lines: lines.filter((line) => line.recurring).map(positionAus),
+      // Überschrift und Zwischensumme des Abschnitts wandern mit, wie bei den einmaligen Positionen (#2084)
+      lines: keepLayout(lines, (line) => Boolean(line.recurring)).map(positionAus),
     },
   };
 }
@@ -37,7 +40,11 @@ export async function quoteTemplate(quoteId: string) {
  * Beim Anlegen: das Angebot sperren, nur einmal und nur für denselben Kunden; es gilt damit als angenommen. Liefert die
  * Laufzeit aus dem Angebot, wenn das Formular keine nennt: Mindestlaufzeit ab dem ersten Termin, nur zusammen mit der Frist.
  */
-export async function takeOverQuote(tx: Tx, quoteId: string, vorlage: { contactId: string; nextDate: string; minTermEnd?: string | null }) {
+export async function takeOverQuote(
+  tx: Tx,
+  quoteId: string,
+  vorlage: { contactId: string; nextDate: string; minTermEnd?: string | null; noticePeriod?: string | null },
+) {
   const quote = await lockQuote(tx, quoteId);
   const problem = quoteRecurringProblem(quote) ?? (quote.contactId === vorlage.contactId ? null : "Die Vorlage geht an den Kunden des Angebots.");
   if (problem) throw new RecurringError(problem);
@@ -46,7 +53,7 @@ export async function takeOverQuote(tx: Tx, quoteId: string, vorlage: { contactI
     await melden(tx, "angebot.angenommen", quoteId);
   }
   const { minTermMonths, noticePeriod } = quote;
-  if (vorlage.minTermEnd || !minTermMonths || !noticePeriod) return {};
+  if (vorlage.minTermEnd || vorlage.noticePeriod || !minTermMonths || !noticePeriod) return {};
   const anchor = Number(vorlage.nextDate.slice(8, 10));
   return { minTermEnd: addDays(addMonthsAnchored(vorlage.nextDate, minTermMonths, anchor), -1), noticePeriod };
 }

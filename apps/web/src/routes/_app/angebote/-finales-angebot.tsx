@@ -249,10 +249,17 @@ function AnswerCard({
                 ? "Als abgelehnt markiert."
                 : schreiben
                   ? quote.recurrence
-                    ? "Nimmt der Kunde an, legst du die wiederkehrende Rechnung an und erstellst für einmalige Positionen den Rechnungsentwurf."
+                    ? quote.nurLaufend
+                      ? "Nimmt der Kunde an, legst du die wiederkehrende Rechnung an."
+                      : "Nimmt der Kunde an, legst du die wiederkehrende Rechnung an und erstellst für einmalige Positionen den Rechnungsentwurf."
                     : "Nimmt der Kunde an, entsteht aus dem Angebot ein Rechnungsentwurf mit denselben Positionen, den du vor dem Festschreiben noch anpassen kannst."
                   : "Halte hier die Antwort des Kunden fest."}
           </p>
+          {quote.recurringId && (
+            <p className="small muted" style={{ margin: 0 }}>
+              Bleibt angenommen: Die wiederkehrende Rechnung ist angelegt.
+            </p>
+          )}
           {geliefert && <p className="small muted" style={{ margin: 0 }}>{`Bleibt angenommen: Lieferschein ${geliefert.number} ist festgeschrieben.`}</p>}
           {schreiben && data.confirmationInvoice && (
             <p className="small muted" style={{ margin: 0 }}>
@@ -295,7 +302,7 @@ function AnswerCard({
           </div>
         </>
       )}
-      {quote.decision === "angenommen" && auftragsbestaetigungen && !quote.nurLaufend && (
+      {quote.decision === "angenommen" && auftragsbestaetigungen && quote.einmaligGewaehlt && (
         <div className="actions" style={{ flexWrap: "wrap" }}>
           <NewTabLink className="btn btn-sm" href={`/api/dokument/auftragsbestaetigung/${quote.id}`}>
             Auftragsbestätigung (PDF)

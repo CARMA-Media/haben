@@ -165,4 +165,28 @@ describe.skipIf(!testDatabaseUrl)("Angebote mit laufenden Positionen (Postgres, 
   it("lehnt einen Positionsrabatt an laufenden Positionen ab: die Vorlage kennt keinen", async () => {
     await expect(festgeschrieben({ lines: [{ ...line(8900, true), discount: { kind: "prozent" as const, value: 1000 } }] })).rejects.toThrow(/keinen Rabatt/);
   });
+
+  const nurOptional = () => festgeschrieben({ lines: [{ ...line(50_000), kind: "optional" }, line(8900, true)] });
+
+  it("legt ohne gewählte Option weder Rechnung noch Auftragsbestätigung ohne Positionen an", async () => {
+    const quote = await nurOptional();
+    await expect(quotes.quoteToInvoice(actor, quote.id, "2026-10-05")).rejects.toThrow(/optionalen Positionen/);
+    const { setQuoteDecision } = await import("./quote-decision.ts");
+    await setQuoteDecision(actor, quote.id, "angenommen", []);
+    const { confirmationPdf } = await import("./order-documents.ts");
+    await expect(confirmationPdf(quote.id)).rejects.toThrow(/nichts zu bestätigen/);
+  });
+
+  it("lehnt einen Zahlungsplan ab, wenn alle Positionen laufend sind", async () => {
+    const paymentPlan = [
+      { label: "Anzahlung", due: "", share: { kind: "prozent", value: 3000 } },
+      { label: "Rest", due: "", share: { kind: "rest" } },
+    ];
+    await expect(festgeschrieben({ lines: [line(8900, true)], paymentPlan })).rejects.toThrow(/Zahlungsplan/);
+  });
+
+  it("nimmt die Überschrift des Abschnitts in die Vorlage mit", async () => {
+    const quote = await festgeschrieben({ lines: [{ ...line(240_000), heading: "Betreuung" }, line(8900, true)] });
+    expect((await quoteTemplate(quote.id)).vorlage.lines[0]).toMatchObject({ heading: "Betreuung" });
+  });
 });

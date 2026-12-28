@@ -111,6 +111,7 @@ export async function quoteIssues(id: string): Promise<string[]> {
   const summe =
     lines.some(countsInTotal) || !lines.some((l) => l.recurring) ? quote.gross : recurringCalculation(calcLines(lines), quote.priceMode).totals.gross;
   if (summe <= 0) issues.push("Angebotssumme muss positiv sein");
+  if (quote.paymentPlan.length > 0 && lines.every((l) => l.recurring)) issues.push("Ein Zahlungsplan gilt nur für einmalige Leistungen");
   const kindProblem = quoteLineKindProblem(lines);
   if (kindProblem) issues.push(kindProblem);
   // Nur die Positionen, die zur Summe zählen: Aus ihnen entsteht der Zahlungsplan (#516)
@@ -274,6 +275,9 @@ export async function quoteToInvoice(
     }
     const { lines: allLines, contact, choices } = (await getQuote(id, tx))!;
     const lines = withLineDetails(orderLines(allLines, choices), options.lineDetails ?? []);
+    if (lines.length === 0 && !options.extraLines?.length) {
+      throw new InvoiceError("Halte zuerst fest, welche optionalen Positionen der Kunde nimmt; laufende werden zur wiederkehrenden Rechnung.");
+    }
     const company = await loadCompany(tx);
     const planned = variant === "abschlag" && options.planLines ? await options.planLines(tx, locked, allLines, choices) : null;
     const advances =
