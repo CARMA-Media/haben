@@ -4810,6 +4810,13 @@
       "when": 1798476046653,
       "tag": "0686_weiterberechnungen_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 687,
+      "version": "7",
+      "when": 1798477572337,
+      "tag": "0687_zins_privatkonten",
+      "breakpoints": true
     }
   ]
 }
