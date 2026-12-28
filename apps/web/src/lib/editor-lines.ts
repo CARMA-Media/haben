@@ -20,6 +20,7 @@ import {
   type InvoiceLineInput,
   type QuoteLineKind,
 } from "@haben/core";
+import { wirksam } from "./editor-kaution.ts";
 import { mitWertenAus, ohnePflichtwerte, ohneVorgabe, vergleichbar } from "./pflichtfelder.ts";
 import type { DraftInput } from "../server/modules/rechnungen/index.ts";
 
@@ -60,6 +61,8 @@ export interface LineState extends PositionsZuordnung {
   confirmationPosition?: number | null;
   /** Lieferschein, den die Position abrechnet (#3546); der Editor nennt ihn und speichert ihn wieder mit */
   deliveryNoteId?: string | null;
+  /** Nur in der Rechnung: Kaution (#1664), siehe wirksam */
+  kaution?: boolean;
 }
 
 /** Ein fester Positionsrabatt gilt für die ganze Zeile. Der Katalog nennt den Betrag je Einheit. */
@@ -143,14 +146,12 @@ export const nullPosition = (line: { valid: boolean; quantity: number; unitPrice
 
 export function toLineState(line: EditorLine): LineState {
   return {
-    key: newLineKey(),
+    ...emptyLine(line.unit, line.kaution ? 1900 : line.taxRate), // gespeichert ist die Kaution mit 0 %
     description: line.description,
     detail: line.detail ?? "",
     itemNumber: line.itemNumber ?? "",
     quantity: formatQuantity(line.quantity),
-    unit: line.unit,
     unitPrice: preisEingabe(line),
-    taxRate: line.taxRate,
     ...(line.kost1Id === undefined ? {} : { kost1Id: line.kost1Id }),
     ...(line.kost2Id === undefined ? {} : { kost2Id: line.kost2Id }),
     ...(line.ownAccountId === undefined ? {} : { ownAccountId: line.ownAccountId }),
@@ -166,6 +167,7 @@ export function toLineState(line: EditorLine): LineState {
     hideImage: line.hideImage ?? false,
     confirmationPosition: line.confirmationPosition ?? null,
     ...(line.deliveryNoteId ? { deliveryNoteId: line.deliveryNoteId } : {}),
+    ...(line.kaution ? { kaution: true } : {}),
   };
 }
 
@@ -207,6 +209,7 @@ export type ParsedLine = InvoiceLineInput &
     hideImage: boolean;
     confirmationPosition?: number | null;
     deliveryNoteId?: string;
+    kaution?: boolean;
     valid: boolean;
     discountError: boolean;
   };
@@ -230,7 +233,8 @@ export function parseArbeitskosten({ arbeitskosten, arbeitsanteil: text, unitPri
   return { arbeitskosten, arbeitsanteil: anteil, fehler: problem && `${problem}.` };
 }
 
-export function parseLine(line: LineState): ParsedLine {
+export function parseLine(eingabe: LineState): ParsedLine {
+  const line = wirksam(eingabe);
   const quantity = parseQuantity(line.quantity);
   const unitPrice = parseEuro(line.unitPrice);
   const discount = parseEditorDiscount(line.discount, (unitPrice ?? 0) < 0);
@@ -257,7 +261,8 @@ export function parseLine(line: LineState): ParsedLine {
     hideImage: line.hideImage,
     confirmationPosition: line.confirmationPosition ?? null,
     ...(line.deliveryNoteId ? { deliveryNoteId: line.deliveryNoteId } : {}),
-  };
+    ...(line.kaution ? { kaution: true } : {}),
+  } satisfies Partial<ParsedLine>;
   const discountError = discount === "ungültig" || lineDiscountProblem(parsed) !== null;
   return {
     ...parsed,
@@ -275,7 +280,7 @@ export const positionsSchluessel = (key: number, feld: PositionsFeld) => `pos-${
 
 /** Was die Fehler einer Position braucht; ohne Rabatt (Serienrechnung) und ohne Arbeitsanteil bleibt deren Fehler null */
 type PositionsEingabe = Pick<LineState, "description" | "quantity" | "unitPrice"> & { discount?: string } & Partial<
-    Pick<LineState, "arbeitskosten" | "arbeitsanteil">
+    Pick<LineState, "arbeitskosten" | "arbeitsanteil" | "kaution">
   >;
 
 // Meldungen nennen das Feld mit dem Namen über ihm und sagen knapp, was fehlt oder nicht stimmt; ohne Anrede und ohne
@@ -319,7 +324,8 @@ function rabattFehler(line: PositionsEingabe & { discount: string }): string | n
  * Je Feld der Position der Fehler, der nur dieses Feld nennt, mit den Grenzen des Servers (invoiceLineInputSchema,
  * discountSchema); null, wo die Angabe stimmt. Die Meldungen stehen untereinander unter der Zeile (DESIGN.md, Gesperrte Knöpfe).
  */
-export function positionsFehler(line: PositionsEingabe): Record<PositionsFeld, string | null> {
+export function positionsFehler(eingabe: PositionsEingabe): Record<PositionsFeld, string | null> {
+  const line = wirksam(eingabe);
   return {
     bezeichnung: bezeichnungFehler(line.description),
     arbeitsanteil: parseArbeitskosten({ arbeitskosten: false, arbeitsanteil: null, ...line }).fehler,

@@ -159,6 +159,7 @@ function draftInitial(data: Detail, invoice: Detail["invoice"]): InvoiceEditorPr
         // Bezug zur Auftragsbestätigung (#2828): zeigt der Editor nicht, speichert ihn aber wieder mit
         confirmationPosition: line.confirmationPosition,
         deliveryNoteId: line.deliveryNoteId,
+        kaution: line.kaution ?? false,
       })),
   };
 }

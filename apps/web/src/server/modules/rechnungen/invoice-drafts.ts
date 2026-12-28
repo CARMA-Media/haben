@@ -1,4 +1,5 @@
 import {
+  KAUTION_IN_KORREKTUR,
   arbeitskostenFelder,
   computeInvoice,
   discountColumns,
@@ -81,6 +82,7 @@ export const lineInputOf = (line: InvoiceLine): LineInput => ({
   ...lineLayout(line),
   confirmationPosition: line.confirmationPosition,
   deliveryNoteId: line.deliveryNoteId,
+  kaution: line.kaution ?? false,
 });
 
 /** Positionen und Steuerzeilen eines Entwurfs speichern, wie sie draftValues berechnet hat */
@@ -110,6 +112,7 @@ function draftValues(
   kind = "rechnung",
   basis?: CorrectionBasis,
 ) {
+  if (kind === "korrektur" && lines.some((line) => line.kaution)) throw new InvoiceError(`${KAUTION_IN_KORREKTUR}.`);
   const priceMode = effectivePriceMode(input);
   const own = computeInvoice(lines, priceMode, input.discount ?? null);
   // Gebucht wird in Euro: bei Fremdwährung je Satz mit dem Kurs umgerechnet
@@ -119,7 +122,8 @@ function draftValues(
   if (rate.currency !== "EUR" && taxes.some((t) => Math.abs(t.base) > MAX_EURO_CENTS || Math.abs(t.tax) > MAX_EURO_CENTS)) {
     throw new InvoiceError("Der umgerechnete Betrag ist zu groß. Stimmt der Kurs (1 EUR = … Fremdwährung)?");
   }
-  const totals = totalsFromTaxes(taxes);
+  // Eine Kaution gibt es nur in Euro (kautionProblem), sie braucht keinen Kurs
+  const totals = totalsFromTaxes(taxes, own.totals.kaution);
   const payment = paymentColumns(input, kind);
   const factoring = input.factoring ? factoringSchema.safeParse(input.factoring) : null;
   if (factoring) {

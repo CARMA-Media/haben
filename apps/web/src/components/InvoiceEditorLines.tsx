@@ -131,6 +131,7 @@ function PositionenSummen({ editor, rabattOffen, onRabattZu }: { editor: Invoice
       netto={editor.previewNet}
       brutto={editor.previewGross}
       steuern={editor.showsVat ? editor.previewTaxes : null}
+      kaution={editor.previewKaution}
       name={quote ? "Angebotssumme" : "Gesamtbetrag"}
       hinweis={quote && lines.some((l) => l.kind !== null) ? "Optionale Positionen und Alternativen zählen nicht mit" : null}
       rabatt={rabattOffen ? rabatt : null}
@@ -225,12 +226,14 @@ export function Summen(props: {
   netto: number;
   brutto: number;
   steuern: readonly TaxBreakdown[] | null;
+  /** Kaution im Gesamtbetrag (#1664); 0 = keine Zeile */
+  kaution?: number;
   name: string;
   hinweis: string | null;
   rabatt: RabattZeile | null;
 }) {
-  const { geld, netto, brutto, steuern, name, hinweis, rabatt } = props;
-  const rows = steuern
+  const { geld, netto, brutto, steuern, kaution = 0, name, hinweis, rabatt } = props;
+  const steuerzeilen = steuern
     ? [
         { label: "Summe netto", amount: geld(netto) },
         ...(steuern.length > 0 ? steuern : [{ rate: 1900, tax: 0 }]).map((satz) => ({
@@ -239,6 +242,9 @@ export function Summen(props: {
         })),
       ]
     : [];
+  const rows = kaution
+    ? [...(steuern ? steuerzeilen : [{ label: "Summe netto", amount: geld(netto) }]), { label: "Kaution (ohne Umsatzsteuer)", amount: geld(kaution) }]
+    : steuerzeilen;
   return (
     <TotalsTable
       className="editor-summe"

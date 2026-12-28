@@ -18,7 +18,7 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { invoiceDocumentTotals } from "./invoice-taxes.ts";
 import type { Invoice, InvoiceLine } from "./invoices.ts";
 
-type Zugeordnet = Pick<InvoiceLine, "taxRate" | "net"> & Partial<Pick<InvoiceLine, "deductionOf" | "ownAccountId">> & CostCenterAssignment;
+type Zugeordnet = Pick<InvoiceLine, "taxRate" | "net"> & Partial<Pick<InvoiceLine, "deductionOf" | "ownAccountId" | "kaution">> & CostCenterAssignment;
 
 /** Positionen eines Belegs mit den Kennungen ihrer Kostenstellen und eigenen Erlöskonten, dazu seine Steuerzeilen in Euro und bei Fremdwährung der Kurs */
 export interface Belegpositionen {
@@ -47,7 +47,7 @@ async function eigeneErloeskonten(q: Db | Tx, positionen: readonly Zugeordnet[])
   return new Map(konten.map((k) => [k.id, k.kontenrahmen === kontenrahmen ? { konto: k.account } : { frueheresKonto: k.account }]));
 }
 
-/** Kostenstelle und Konto einer Position sind unveränderlich. Archivierte Zuordnungen bleiben buchbar. */
+/** Kostenstelle und Konto einer Position sind unveränderlich. Archivierte Zuordnungen bleiben buchbar. Eine Kaution ist kein Erlös und fehlt. */
 export async function mitErloesziel(
   q: Db | Tx,
   positionen: readonly Zugeordnet[],
@@ -56,19 +56,27 @@ export async function mitErloesziel(
 ): Promise<InvoiceRevenuePosition[]> {
   const codes = await prepareCostCenterCodes(q, positionen, false);
   const konten = await eigeneErloeskonten(q, positionen);
-  return positionen.map((line, i) => ({
-    taxRate: line.taxRate,
-    net: neueNettos?.[i] ?? line.net,
-    deductionOf: line.deductionOf,
-    discount,
-    ...codes(line, { allowArchived: true }),
-    ...(line.ownAccountId ? konten.get(line.ownAccountId) : {}),
-  }));
+  return positionen.flatMap((line, i) =>
+    line.kaution
+      ? []
+      : [
+          {
+            taxRate: line.taxRate,
+            net: neueNettos?.[i] ?? line.net,
+            deductionOf: line.deductionOf,
+            discount,
+            ...codes(line, { allowArchived: true }),
+            ...(line.ownAccountId ? konten.get(line.ownAccountId) : {}),
+          },
+        ],
+  );
 }
 
 /** Wie `mitErloesziel`, ohne eine Zuordnung am Beleg undefined: Dann bucht er je Satz auf das eingebaute Konto */
 export async function zugeordneteErloesPositionen(q: Db | Tx, positionen: readonly Zugeordnet[], discount?: DocumentDiscountShare) {
-  return positionen.some(({ kost1Id, kost2Id, ownAccountId }) => kost1Id || kost2Id || ownAccountId) ? mitErloesziel(q, positionen, discount) : undefined;
+  return positionen.some(({ kaution, kost1Id, kost2Id, ownAccountId }) => !kaution && (kost1Id || kost2Id || ownAccountId))
+    ? mitErloesziel(q, positionen, discount)
+    : undefined;
 }
 
 export const belegrabatt = (beleg: Invoice, lines: readonly InvoiceLine[]) =>

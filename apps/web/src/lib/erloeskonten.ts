@@ -20,11 +20,12 @@ export function erloeskontoEltern(art: Erloesart, taxRate: number): string | nul
 }
 
 /** Nach einem Wechsel von Satz oder Behandlung bucht die Position ohne passendes Konto auf das eingebaute */
-export function mitPassendemErloeskonto<L extends { taxRate: number; ownAccountId?: string | null | undefined }>(
+export function mitPassendemErloeskonto<L extends { taxRate: number; ownAccountId?: string | null | undefined; kaution?: boolean }>(
   line: L,
   konten: readonly OwnAccountChoice[],
   art: Erloesart,
 ): L {
+  if (line.kaution) return line.ownAccountId ? { ...line, ownAccountId: null } : line;
   const eltern = erloeskontoEltern(art, line.taxRate);
   return !line.ownAccountId || konten.some((k) => k.id === line.ownAccountId && k.parentCategory === eltern) ? line : { ...line, ownAccountId: null };
 }

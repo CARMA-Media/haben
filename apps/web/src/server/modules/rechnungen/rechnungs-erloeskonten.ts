@@ -41,8 +41,9 @@ export async function pruefeErloeskonten(tx: Tx, input: DraftInput, lines: reado
         .from(zeilen)
         .where(and(eq(zeilen.invoiceId, bisherigeRechnung), isNotNull(zeilen.ownAccountId)))
     : [];
-  lines.forEach(({ ownAccountId, taxRate }, i) => {
+  lines.forEach(({ ownAccountId, taxRate, kaution }, i) => {
     if (!ownAccountId) return;
+    if (kaution) throw new InvoiceError(`Position ${i + 1}: Eine Kaution bucht auf „Erhaltene Kautionen“, nicht auf ein eigenes Erlöskonto.`);
     const konto = gefunden.get(ownAccountId);
     if (!konto) throw new InvoiceError(`Position ${i + 1}: Das eigene Erlöskonto gibt es nicht mehr.`);
     const eltern = ertragElternDerRechnung(input.taxTreatment ?? "regulaer", taxRate);

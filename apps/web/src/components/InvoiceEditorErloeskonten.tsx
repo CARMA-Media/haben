@@ -11,13 +11,14 @@ export function InvoiceEditorErloeskonten({ editor }: { editor: InvoiceEditorMod
   const { quote, replaces, lines, parsed, erloeskonten, groupedNumbering } = editor;
   const nummern = positionNumbers(lines, false, groupedNumbering);
   const felder = lines.flatMap((line, i) => {
+    if (line.kaution) return [];
     const eltern = erloeskontoEltern(editor, line.taxRate);
     const value = parsed[i]!.ownAccountId ?? "";
     const wahl = erloeskonten.some((k) => k.parentCategory === eltern && (!k.archived || k.id === value));
     return eltern && wahl ? [{ line, eltern, value, nummer: nummern[i] }] : [];
   });
   if (quote) return null;
-  const weggefallen = lines.flatMap((line, i) => (line.ownAccountId && !parsed[i]!.ownAccountId ? [nummern[i]] : []));
+  const weggefallen = lines.flatMap((line, i) => (!line.kaution && line.ownAccountId && !parsed[i]!.ownAccountId ? [nummern[i]] : []));
   const positionen = weggefallen.length === 1 ? "Position" : "den Positionen";
   const gewaehlt = felder.filter(({ value }) => value).length;
 
