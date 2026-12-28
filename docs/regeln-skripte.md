@@ -31,7 +31,7 @@ Ein Fehler hält den Pull Request auf, ein Hinweis nicht. Wie du die Prüfungen 
 | Kein `waitForTimeout` in Playwright-Tests ([Ende-zu-Ende-Tests](entwicklung.md#ende-zu-ende-tests-mit-playwright)) | `scripts/warten/keine-feste-wartezeit.grit` (Biome-Regel) in `bun run lint` | Fehler |
 | Dateien aus dem Formular einer Server Function über `formDateien`, nicht über `getAll` mit Filter auf `File` ([Dateiablage](architektur.md#dateiablage)) | `scripts/uploads/dateien-ueber-formdateien.grit` (Biome-Regel) in `bun run lint` | Fehler |
 | Kein `void` vor einer Abfrage über `db` oder `tx` ([Server, Module und Abfragen](entwicklung.md#server-module-und-abfragen)) | `scripts/abfragen/kein-void-vor-abfrage.grit` (Biome-Regel) in `bun run lint` | Fehler |
-| Der gemeinsame Code, den jede Seite beim ersten Aufruf zusätzlich zu ihrem eigenen lädt, bleibt bei höchstens 290 KB (brotli, [Oberfläche](entwicklung.md#oberfläche-und-belegvorlagen)) | `scripts/startcode/` nach dem Build im CI-Job `e2e-teil` | Fehler |
+| Der gemeinsame Code, den jede Seite beim ersten Aufruf zusätzlich zu ihrem eigenen lädt, bleibt bei höchstens 280 KB (brotli, [Oberfläche](entwicklung.md#oberfläche-und-belegvorlagen)) | `scripts/startcode/` nach dem Build im CI-Job `e2e-teil` | Fehler |
 | Alte große Datei wächst um 20 Zeilen oder mehr (außer `schema.ts`) | PR-Regeln der Werkbank | Hinweis |
 | Eine Komponente überschreitet die [Richtgröße für Props](entwicklung.md#oberfläche-und-belegvorlagen) neu oder wächst darüber hinaus | `checks pr` in der CI | Hinweis |
 | Funktion über 80 Zeilen neu oder gewachsen, außer in Tests | PR-Regeln der Werkbank, gezählt wie die Biome-Regel | Hinweis |
@@ -53,6 +53,6 @@ Ein Fehler hält den Pull Request auf, ein Hinweis nicht. Wie du die Prüfungen 
 | Eyebrow der Menüseiten ist `menueGruppe(…)`, nicht von Hand getippt | `menue-gruppe.test.ts` in `bun run test` | Fehler |
 | Doku baut ohne Warnung | Workflow „Docs“ auch im Pull Request | Fehler |
 | Jede Seite in `docs/` mit `description:` im Front Matter | Workflow „Docs“ (`docs.yml`) | Fehler |
-| Leerzeile vor jeder Liste in `docs/` ([Seiten der Doku](entwicklung.md#befehle), „Listen“) | `scripts/doku-listen/` im Workflow „Docs“ | Fehler |
+| Keine Markdown-Zeichen oder Listenpunkte, die als Text auf der Website stehen ([Seiten der Doku](entwicklung.md#befehle), „Listen“); keine kaputten Links und Anker | `bun run check:dist` in `website/` im Workflow „Docs“ | Fehler |
 | Jede versiegelte, nur anhängbare oder gegen Löschen gesperrte Tabelle und jede, deren Löschen das Audit-Log aufzeichnet, hat einen Trigger vor `TRUNCATE` | `apps/web/src/server/db/truncate.test.ts` in `bun run test` (mit Postgres) | Fehler |
 | Jede nur anhängbare Tabelle hat ein Siegel oder steht mit Audit-Trigger in `haben_audited_append_only_tables()` | `apps/web/src/server/modules/auswertungen/integrity-anhaengbar.test.ts` in `bun run test` (mit Postgres) | Fehler |
