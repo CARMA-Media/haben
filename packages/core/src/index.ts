@@ -154,6 +154,7 @@ export * from "./dauerbeleg-erkennen.ts";
 export * from "./dauerbeleg-vorsteuer.ts";
 export * from "./dauerbeleg-preis.ts";
 export * from "./vertraege.ts";
+export * from "./vertragslaufzeit.ts";
 export * from "./base-rate.ts";
 export * from "./belegart.ts";
 export * from "./dunning.ts";
