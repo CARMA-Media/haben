@@ -125,9 +125,9 @@ describe("Lebenszyklus eines Angebots", () => {
   it("Übergänge", () => {
     expect(quoteEditProblem({ status: "draft" })).toBeNull();
     expect(quoteEditProblem({ status: "final" })).toMatch(/festgeschrieben/);
-    expect(quoteDecisionProblem(angebot)).toBeNull();
-    expect(quoteDecisionProblem({ ...angebot, status: "draft" })).toMatch(/Entwurf/);
-    expect(quoteDecisionProblem({ ...angebot, invoiceId: "x" })).toMatch(/bereits eine Rechnung/);
+    expect(quoteDecisionProblem(angebot, "angenommen")).toBeNull();
+    expect(quoteDecisionProblem({ ...angebot, status: "draft" }, "angenommen")).toMatch(/Entwurf/);
+    expect(quoteDecisionProblem({ ...angebot, invoiceId: "x" }, "angenommen")).toMatch(/bereits eine Rechnung/);
     expect(quoteInvoiceProblem(angebot)).toBeNull();
     expect(quoteInvoiceProblem({ ...angebot, decision: "angenommen" })).toBeNull();
     expect(quoteInvoiceProblem({ ...angebot, status: "draft" })).toMatch(/Nur festgeschriebene/);
@@ -137,7 +137,7 @@ describe("Lebenszyklus eines Angebots", () => {
 
   it("eine ersetzte Fassung lässt sich weder annehmen noch abrechnen (#1570)", () => {
     const ersetzt = { ...angebot, replacedBy: "AN-1 Rev. 2" };
-    expect(quoteDecisionProblem(ersetzt)).toMatch(/ersetzt durch AN-1 Rev\. 2/);
+    expect(quoteDecisionProblem(ersetzt, "angenommen")).toMatch(/ersetzt durch AN-1 Rev\. 2/);
     expect(quoteInvoiceProblem(ersetzt)).toMatch(/ersetzt durch AN-1 Rev\. 2/);
   });
 
@@ -192,7 +192,7 @@ describe("Lebenszyklus einer Voranmeldung", () => {
 
 describe("Angebot mit laufenden Positionen (#4218)", () => {
   const angebot = { status: "final" as const, decision: "angenommen" as const, invoiceId: null, validUntil: "2026-10-31", replacedBy: null };
-  const beides = { ...angebot, recurrence: "P1M", gross: 100, recurringId: null };
+  const beides = { ...angebot, recurrence: "P1M", recurringId: null };
 
   it("ist erst abgerechnet, wenn Rechnung und Vorlage angelegt sind", () => {
     expect(quoteStatus({ ...beides, invoiceId: "r" }, "2026-10-01")).toBe("angenommen");
@@ -201,8 +201,8 @@ describe("Angebot mit laufenden Positionen (#4218)", () => {
   });
 
   it("braucht ohne einmalige Positionen nur die Vorlage", () => {
-    expect(quoteStatus({ ...beides, gross: 0, recurringId: "v" }, "2026-10-01")).toBe("abgerechnet");
-    expect(quoteInvoiceProblem({ ...beides, gross: 0 })).toMatch(/nur laufende/);
+    expect(quoteStatus({ ...beides, einmaligGewaehlt: false, recurringId: "v" }, "2026-10-01")).toBe("abgerechnet");
+    expect(quoteInvoiceProblem({ ...beides, nurLaufend: true })).toMatch(/nur laufende/);
   });
 
   it("legt die Vorlage nur einmal an und nur mit laufenden Positionen", () => {
@@ -212,6 +212,7 @@ describe("Angebot mit laufenden Positionen (#4218)", () => {
     expect(quoteRecurringProblem({ ...beides, recurringId: "v" })).toMatch(/schon/);
     expect(quoteRecurringProblem({ ...beides, recurrence: null })).toMatch(/keine laufenden/);
     expect(quoteRecurringProblem({ ...beides, decision: "abgelehnt" })).toMatch(/abgelehnt/);
-    expect(quoteDecisionProblem({ ...beides, recurringId: "v" })).toMatch(/wiederkehrende/);
+    expect(quoteDecisionProblem({ ...beides, recurringId: "v" }, null)).toMatch(/wiederkehrende/);
+    expect(quoteDecisionProblem({ ...beides, recurringId: "v" }, "angenommen")).toBeNull();
   });
 });

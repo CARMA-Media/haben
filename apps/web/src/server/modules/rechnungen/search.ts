@@ -11,7 +11,7 @@ import { today } from "../../today.ts";
 import { dunningsFor } from "./dunning.ts";
 import { invoiceListFields, invoiceListQuery, withListStatus } from "./invoices.ts";
 import { geltendeMahnungen } from "./mahnstufe.ts";
-import { recurringIdSql, replacedBySql } from "./quotes-read.ts";
+import { einmaligSql, recurringIdSql, replacedBySql } from "./quotes-read.ts";
 import { deliveryNotesPart } from "./search-delivery-notes.ts";
 import { recurringInvoicesPart } from "./search-recurring.ts";
 import { invoiceFundstelle, invoiceTextIds, quoteFundstelle, quoteTextIds } from "./search-volltext.ts";
@@ -153,6 +153,7 @@ function quotesPart(query: Lookup, limit: number) {
       replacedBy: replacedBySql,
       recurrence: quotes.recurrence,
       recurringId: recurringIdSql,
+      ...einmaligSql,
       invoiceNumber: sql<string | null>`(select i.number from invoices i where i.id = ${quotes.invoiceId})`,
       contactName: schema.contacts.name,
       buyerName: sql<string | null>`${quotes.buyer} ->> 'name'`,

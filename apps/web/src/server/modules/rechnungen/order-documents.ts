@@ -75,6 +75,7 @@ export async function confirmationQuoteDocument(q: Db | Tx, { quote, lines, choi
 export async function confirmationPdf(quoteId: string) {
   const accepted = await acceptedQuote(quoteId);
   const { quote } = accepted;
+  if (accepted.lines.every((l) => l.recurring)) throw new OrderDocumentError("Das Angebot hat nur laufende Positionen; es gibt nichts zu bestätigen.");
   const company = await loadCompany();
   // Platzhalter mit den Werten der Bestätigung (gewählte Positionen), nicht mit denen des Angebots (#1334); unter der Summe
   // steht der eigene Satz der Bestätigung (confirmationText), nicht der Schlusssatz des Angebots (#1211)

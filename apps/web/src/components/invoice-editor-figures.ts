@@ -203,7 +203,9 @@ export function editorPayment(
     parsedDiscount === "ungültig" ? "Rabatt muss ein Prozentsatz bis 100 % oder ein Betrag sein" : documentDiscountProblem(counted, discount);
   const previewTotals = previewTotalsOf(counted, grossPrices ? "brutto" : "netto", discountIssue ? null : discount, correctionBasis);
   const previewGross = previewTotals.gross;
-  const kindIssue = quote ? quoteLineKindProblem(parsed.map((l, i) => ({ position: i + 1, kind: l.kind, recurring: l.recurring }))) : null;
+  const kindIssue = quote
+    ? quoteLineKindProblem(parsed.map((l, i) => ({ position: i + 1, kind: l.kind, recurring: l.recurring, discount: l.discount })))
+    : null;
   const kaution = quote ? null : kautionBefund({ lines: counted, taxTreatment, currency: foreign ? currency : "EUR", variant, skonto: skonto.stufen });
   const skontoIssue = stufenIssue ?? (kaution?.feld === "skonto" ? `${kaution.text}.` : null);
   const plan = parsePlanRows(quote ? planRows : []);

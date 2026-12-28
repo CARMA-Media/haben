@@ -151,4 +151,18 @@ describe.skipIf(!testDatabaseUrl)("Angebote mit laufenden Positionen (Postgres, 
     expect(vorbelegt).toMatchObject({ recurrence: "P1M", lines: [{ description: "Pflege", unitPrice: 8900 }] });
     expect(await vorlage(quote.id)).toMatchObject({ minTermEnd: "2027-11-30", noticePeriod: "P1M" });
   });
+
+  it("rechnet eine gewählte optionale Position neben der laufenden ab, auch nach der Vorlage", async () => {
+    const quote = await festgeschrieben({ lines: [{ ...line(50_000), kind: "optional" }, line(8900, true)] });
+    await vorlage(quote.id);
+    const { setQuoteDecision } = await import("./quote-decision.ts");
+    await expect(setQuoteDecision(actor, quote.id, "abgelehnt")).rejects.toThrow(/wiederkehrende/);
+    await setQuoteDecision(actor, quote.id, "angenommen", [1]);
+    const invoice = await quotes.quoteToInvoice(actor, quote.id, "2026-10-02");
+    expect(invoice.net).toBe(50_000);
+  });
+
+  it("lehnt einen Positionsrabatt an laufenden Positionen ab: die Vorlage kennt keinen", async () => {
+    await expect(festgeschrieben({ lines: [{ ...line(8900, true), discount: { kind: "prozent" as const, value: 1000 } }] })).rejects.toThrow(/keinen Rabatt/);
+  });
 });

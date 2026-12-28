@@ -26,6 +26,10 @@ interface KindLine {
   position: number;
   kind: QuoteLineKind | null;
   recurring?: boolean | null;
+  /** Positionsrabatt, im Entwurf bzw. aus der Datenbank */
+  discount?: unknown;
+  discountPercent?: number | null;
+  discountAmount?: number | null;
 }
 
 /** Zählt zur einmaligen Angebotssumme: nur normale, nicht laufende Positionen */
@@ -148,6 +152,9 @@ export function canRemoveQuoteLine(kinds: Kinds, index: number): boolean {
 
 /** Aufbau prüfen: Alternativen direkt unter ihrer Hauptposition, mindestens eine Position zählt; null = in Ordnung */
 export function quoteLineKindProblem<T extends KindLine>(lines: T[]): string | null {
+  // Wiederkehrende Rechnungen kennen keinen Positionsrabatt: Er ginge beim Anlegen der Vorlage verloren (#4218)
+  const rabattiert = lines.find((l) => l.recurring && (l.discount || l.discountPercent || l.discountAmount));
+  if (rabattiert) return `Position ${rabattiert.position}: Eine laufende Position hat keinen Rabatt, trag den Preis abzüglich Rabatt ein`;
   for (const line of lines) {
     if (line.recurring && line.kind !== null) return `Position ${line.position}: Eine laufende Position ist weder optional noch Alternative`;
     const main = line.kind === "alternative" ? alternativeMain(lines, line.position) : null;

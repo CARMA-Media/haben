@@ -63,7 +63,7 @@ Einmaliges und Wiederkehrendes stehen in einem Angebot, etwa eine Website und de
 
 - Laufende Positionen haben ihre eigene Summe und zählen nicht zur Angebotssumme, auch nicht für Gesamtrabatt und Zahlungsplan.
 - Für alle gilt ein **Intervall**. **Mindestlaufzeit** und **Kündigungsfrist** sind freiwillig und stehen im PDF unter der laufenden Summe.
-- Eine laufende Position ist weder optional noch Alternative. Laufende Leistungen gibt es nur in Euro.
+- Eine laufende Position hat keinen Positionsrabatt (trag den Preis abzüglich Rabatt ein) und ist weder optional noch Alternative. Laufende Leistungen gibt es nur in Euro.
 - Auftragsbestätigung und Lieferschein enthalten nur die einmaligen Positionen.
 
 ### Artikelbilder

@@ -116,15 +116,17 @@ export interface QuoteFacts {
   replacedBy: string | null;
   /** Intervall der laufenden Positionen (#4218); null oder fehlt = keine */
   recurrence?: string | null;
-  /** Einmalige Angebotssumme; 0 = das Angebot hat nur laufende Positionen */
-  gross?: Cents;
+  /** Keine einmalige Position, auch keine optionale: nichts zu berechnen als die wiederkehrende Rechnung */
+  nurLaufend?: boolean;
+  /** Es gibt feste oder vom Kunden gewählte einmalige Positionen; fehlt = ja */
+  einmaligGewaehlt?: boolean;
   /** Wiederkehrende Rechnung aus den laufenden Positionen; null oder fehlt = keine angelegt */
   recurringId?: string | null;
 }
 
 /** Abgerechnet ist, was angelegt ist, wenn nichts mehr fehlt: Rechnung über das Einmalige und Vorlage für das Laufende */
 const quoteBilled = (q: QuoteFacts) =>
-  Boolean(q.invoiceId || q.recurringId) && !(q.recurrence && !q.recurringId) && !(q.recurringId && !q.invoiceId && q.gross !== 0);
+  Boolean(q.invoiceId || q.recurringId) && !(q.recurrence && !q.recurringId) && !(q.recurringId && !q.invoiceId && q.einmaligGewaehlt !== false);
 
 export function quoteStatus(q: QuoteFacts, today: string): QuoteListStatus {
   if (q.status === "draft") return "entwurf";
@@ -142,18 +144,24 @@ function replacedProblem(q: Pick<QuoteFacts, "replacedBy">): string | null {
   return q.replacedBy ? `Das Angebot ist ersetzt durch ${q.replacedBy}; nur die jüngste Revision gilt.` : null;
 }
 
-/** Antwort des Kunden festhalten oder zurücknehmen: nur festgeschrieben, nicht ersetzt und solange keine Rechnung daraus entstanden ist */
-export function quoteDecisionProblem(q: Pick<QuoteFacts, "status" | "invoiceId" | "replacedBy" | "recurringId">): string | null {
+/**
+ * Antwort des Kunden festhalten oder zurücknehmen: nur festgeschrieben, nicht ersetzt und solange keine Rechnung daraus
+ * entstanden ist. Mit wiederkehrender Rechnung bleibt „angenommen“; die Auswahl lässt sich weiter festhalten.
+ */
+export function quoteDecisionProblem(
+  q: Pick<QuoteFacts, "status" | "invoiceId" | "replacedBy" | "recurringId">,
+  decision: QuoteDecision | null,
+): string | null {
   if (q.status !== "final") return "Das Angebot ist noch ein Entwurf.";
   if (q.invoiceId) return "Aus dem Angebot ist bereits eine Rechnung entstanden.";
-  if (q.recurringId) return "Aus dem Angebot ist bereits eine wiederkehrende Rechnung entstanden.";
+  if (q.recurringId && decision !== "angenommen") return "Aus dem Angebot ist bereits eine wiederkehrende Rechnung entstanden.";
   return replacedProblem(q);
 }
 
 /** Rechnung aus dem Angebot: festgeschrieben, noch nicht abgerechnet, nicht abgelehnt, nicht ersetzt */
-export function quoteInvoiceProblem(q: Pick<QuoteFacts, "status" | "invoiceId" | "decision" | "replacedBy" | "recurrence" | "gross">): string | null {
+export function quoteInvoiceProblem(q: Pick<QuoteFacts, "status" | "invoiceId" | "decision" | "replacedBy" | "nurLaufend">): string | null {
   if (q.status !== "final") return "Nur festgeschriebene Angebote lassen sich abrechnen.";
-  if (q.recurrence && q.gross === 0) return "Das Angebot hat nur laufende Positionen; lege die wiederkehrende Rechnung an.";
+  if (q.nurLaufend) return "Das Angebot hat nur laufende Positionen; lege die wiederkehrende Rechnung an.";
   if (q.invoiceId) return "Aus dem Angebot ist bereits eine Rechnung entstanden.";
   if (q.decision === "abgelehnt") return "Das Angebot ist als abgelehnt markiert.";
   return replacedProblem(q);

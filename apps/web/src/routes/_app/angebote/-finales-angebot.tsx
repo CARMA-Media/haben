@@ -40,7 +40,7 @@ export function FinalQuote({ data }: { data: Detail }) {
   // Kopf und Zahlungsplan bieten dieselben Rechnungen an (#4047). Rechnungen zu einer Auftragsbestätigung (#2828): Das
   // Angebot rechnet nicht mehr selbst ab, die Knöpfe fehlen
   // Nur laufende Positionen (#4218): Es gibt nichts in eine Rechnung zu übernehmen
-  const nurLaufend = Boolean(quote.recurrence) && quote.gross === 0;
+  const nurLaufend = quote.nurLaufend;
   const canBill = schreiben && quote.decision !== "abgelehnt" && !invoice && !quote.replacedBy && !data.confirmationInvoice && !nurLaufend;
   const vertrieb = useVertrieb();
   const canRecur = schreiben && !vertrieb && quote.decision !== "abgelehnt" && !quote.replacedBy;
@@ -295,7 +295,7 @@ function AnswerCard({
           </div>
         </>
       )}
-      {quote.decision === "angenommen" && auftragsbestaetigungen && !(quote.recurrence && quote.gross === 0) && (
+      {quote.decision === "angenommen" && auftragsbestaetigungen && !quote.nurLaufend && (
         <div className="actions" style={{ flexWrap: "wrap" }}>
           <NewTabLink className="btn btn-sm" href={`/api/dokument/auftragsbestaetigung/${quote.id}`}>
             Auftragsbestätigung (PDF)
