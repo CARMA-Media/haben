@@ -1,5 +1,6 @@
 import { addDays, addMonthsAnchored, keepLayout, quoteRecurringProblem } from "@haben/core";
 import { eq } from "drizzle-orm";
+import { referenzWerte } from "../../../lib/referenzen.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { melden } from "../webhooks/index.ts";
 import { positionAus } from "./quote-draft-input.ts";
@@ -30,6 +31,7 @@ export async function quoteTemplate(quoteId: string) {
       exemptionReason: quote.exemptionReason,
       priceMode: quote.priceMode,
       recurrence: quote.recurrence!,
+      ...referenzWerte(quote),
       // Überschrift und Zwischensumme des Abschnitts wandern mit, wie bei den einmaligen Positionen (#2084)
       lines: keepLayout(lines, (line) => Boolean(line.recurring)).map(positionAus),
     },

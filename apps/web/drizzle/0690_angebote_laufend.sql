@@ -1,5 +1,5 @@
 -- Laufende Positionen im Angebot (#4218). Ohne Standardwerte, damit festgeschriebene Angebote bleiben, wie sie sind; neue
--- Siegel nehmen die neuen Spalten in Format 7 auf.
+-- Siegel nehmen die neuen Spalten in Format 8 auf.
 SELECT set_config('haben.actor', 'system:migration', true);
 --> statement-breakpoint
 SELECT haben_migration_begin();
@@ -17,10 +17,10 @@ ALTER TABLE "quotes" ADD CONSTRAINT "quotes_min_term" CHECK ("quotes"."min_term_
 ALTER TABLE "quotes" ADD CONSTRAINT "quotes_notice_period" CHECK ("quotes"."notice_period" ~ '^P[1-9][0-9]?[WM]$');
 --> statement-breakpoint
 DO $$
-DECLARE angebote jsonb := '{"tabelle":"quotes","ohne":["decision","decided_at","invoice_id","updated_at"],"teile":[{"tabelle":"quote_lines","fk":"quote_id","reihenfolge":["id"]},{"tabelle":"quote_attachments","fk":"quote_id","reihenfolge":["id"]}]}';
+DECLARE angebote jsonb := '{"art":"quotes","tabelle":"quotes","ohne":["decision","decided_at","invoice_id","updated_at"],"teile":[{"tabelle":"quote_lines","fk":"quote_id","reihenfolge":["id"]},{"tabelle":"quote_attachments","fk":"quote_id","reihenfolge":["id"]}]}';
 BEGIN
-  EXECUTE haben_seal_builder_sql('haben_doc_quotes_7', angebote);
-  PERFORM haben_seal_format('quotes', 'haben_doc_quotes_7', haben_seal_paths('quotes', angebote));
+  EXECUTE haben_seal_builder_sql('haben_doc_quotes_8', angebote);
+  PERFORM haben_seal_format('quotes', 'haben_doc_quotes_8', haben_seal_paths('quotes', angebote));
 END;
 $$;
 --> statement-breakpoint

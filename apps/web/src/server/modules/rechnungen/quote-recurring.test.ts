@@ -152,6 +152,11 @@ describe.skipIf(!testDatabaseUrl)("Angebote mit laufenden Positionen (Postgres, 
     expect(await vorlage(quote.id)).toMatchObject({ minTermEnd: "2027-11-30", noticePeriod: "P1M" });
   });
 
+  it("nimmt die Referenznummern des Angebots in die Vorlage mit (#688)", async () => {
+    const quote = await festgeschrieben({ buyerOrderReference: "B-4711", projectReference: "P-12" });
+    expect((await quoteTemplate(quote.id)).vorlage).toMatchObject({ buyerOrderReference: "B-4711", projectReference: "P-12" });
+  });
+
   it("rechnet eine gewählte optionale Position neben der laufenden ab, auch nach der Vorlage", async () => {
     const quote = await festgeschrieben({ lines: [{ ...line(50_000), kind: "optional" }, line(8900, true)] });
     await vorlage(quote.id);
@@ -177,12 +182,19 @@ describe.skipIf(!testDatabaseUrl)("Angebote mit laufenden Positionen (Postgres, 
     await expect(confirmationPdf(quote.id)).rejects.toThrow(/nichts zu bestätigen/);
   });
 
-  it("lehnt einen Zahlungsplan ab, wenn alle Positionen laufend sind", async () => {
+  it("lehnt einen Zahlungsplan ab, wenn keine einmalige Position zur Summe zählt", async () => {
     const paymentPlan = [
       { label: "Anzahlung", due: "", share: { kind: "prozent", value: 3000 } },
       { label: "Rest", due: "", share: { kind: "rest" } },
     ];
     await expect(festgeschrieben({ lines: [line(8900, true)], paymentPlan })).rejects.toThrow(/Zahlungsplan/);
+    await expect(festgeschrieben({ lines: [{ ...line(50_000), kind: "optional" }, line(8900, true)], paymentPlan })).rejects.toThrow(/Zahlungsplan/);
+  });
+
+  it("verlangt auch neben Einmaligem eine positive laufende Summe", async () => {
+    for (const unitPrice of [0, -8900]) {
+      await expect(festgeschrieben({ lines: [line(240_000), line(unitPrice, true)] })).rejects.toThrow(/laufenden Positionen muss positiv/);
+    }
   });
 
   it("nimmt die Überschrift des Abschnitts in die Vorlage mit", async () => {

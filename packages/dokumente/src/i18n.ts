@@ -15,6 +15,7 @@ import {
   datumDeutsch,
 } from "@haben/core";
 import { LAUFEND } from "./i18n-laufend.ts";
+import { REFERENZ_TEXTE } from "./i18n-referenzen.ts";
 import type { InvoiceKind, InvoiceVariant } from "./types.ts";
 
 /** Sprache der Belege für den Kunden; XML und Buchhaltung bleiben unverändert */
@@ -76,7 +77,7 @@ export const TEXTS = {
     invoiceRef: "Zu Rechnung",
     deliveryDate: "Lieferdatum",
     deliveryAddress: "Lieferanschrift",
-    orderReferences: { buyerOrder: "Ihre Bestellung", sellerOrder: "Unser Auftrag", despatchAdvice: "Lieferschein" },
+    orderReferences: REFERENZ_TEXTE.de,
     orderTotal: "Auftragssumme",
     confirmationText: "Vielen Dank für Ihren Auftrag. Wir bestätigen ihn mit den oben genannten Positionen und Preisen.",
     received: "Leistung vollständig und ordnungsgemäß erhalten:",
@@ -231,7 +232,7 @@ export const TEXTS = {
     invoiceRef: "Invoice",
     deliveryDate: "Delivery date",
     deliveryAddress: "Delivery address",
-    orderReferences: { buyerOrder: "Your order", sellerOrder: "Our order", despatchAdvice: "Delivery note" },
+    orderReferences: REFERENZ_TEXTE.en,
     orderTotal: "Order total",
     confirmationText: "Thank you for your order. We hereby confirm it with the items and prices listed above.",
     received: "Received in full and in good order:",

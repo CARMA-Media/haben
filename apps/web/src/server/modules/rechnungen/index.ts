@@ -5,7 +5,8 @@
  * Öffentliche Schnittstelle des Moduls: Andere Module, Server Functions und Routen importieren nur von hier
  * (Modulgrenzen, scripts/modulgrenzen/regel.ts).
  */
-export { cancelledIds } from "./cancelled-invoices.ts";
+export { cancelledIds, onValidInvoice } from "./cancelled-invoices.ts";
+export { customerDraft } from "./customer-draft.ts";
 export { factoringSchema } from "./factoring.ts";
 export {
   addInvoiceAttachment,
@@ -271,6 +272,8 @@ export {
 export { recurringPreview, type RecurringPreviewInput, recurringPreviewSchema } from "./recurring-preview.ts";
 export { recurringKuendigungAbhaken, recurringKuendigungOeffnen } from "./recurring-kuendigung.ts";
 export { recurringInputSchema, recurringPatchSchema } from "./recurring-schema.ts";
+export { referenceFieldsSchema } from "./order-references.ts";
+export { referenzenFuerNeuenKunden } from "./kontakt-referenzen.ts";
 export { lastFinalizedByCircle, startRunning, type NumberKind } from "./number-counter.ts";
 export {
   InvoiceSettlementError,

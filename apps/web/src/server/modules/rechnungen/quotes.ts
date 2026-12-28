@@ -16,6 +16,7 @@ import {
 import { buildQuotePdf, companyFilename, texts } from "@haben/dokumente";
 import { asc, eq } from "drizzle-orm";
 import { land } from "../../../lib/land.ts";
+import { referenzWerte } from "../../../lib/referenzen.ts";
 import {
   ansprechpartnerSnapshot,
   contactPersonProblem,
@@ -57,7 +58,7 @@ import { markenKostenstellenSperren } from "./marken-kostenstellen.ts";
 import { copyQuoteAttachments, listQuoteAttachments } from "./quote-attachments.ts";
 import { storeQuoteChoices } from "./quote-choices.ts";
 import { confirmationInvoiceOfQuote } from "./quote-billing.ts";
-import { referenceColumns, referencesFromQuote } from "./order-references.ts";
+import { referencesFromQuote } from "./order-references.ts";
 import { angebotMitPlatzhaltern, mitVorlage, textMitVorlage } from "./beleg-platzhalter.ts";
 import { generatedPdf, storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
@@ -107,11 +108,12 @@ export async function quoteIssues(id: string): Promise<string[]> {
   }
   issues.push(...buyerIssues(company.quoteNumberFormat, contact));
   if (lines.length === 0) issues.push("Keine Positionen");
-  // Nur laufende Positionen (#4218): Dann zählt ihre Summe
-  const summe =
-    lines.some(countsInTotal) || !lines.some((l) => l.recurring) ? quote.gross : recurringCalculation(calcLines(lines), quote.priceMode).totals.gross;
-  if (summe <= 0) issues.push("Angebotssumme muss positiv sein");
-  if (quote.paymentPlan.length > 0 && lines.every((l) => l.recurring)) issues.push("Ein Zahlungsplan gilt nur für einmalige Leistungen");
+  // Einmaliges und Laufendes je für sich (#4218); nur Laufendes: dann zählt allein dessen Summe
+  const laufend = lines.some((l) => l.recurring);
+  const einmalig = lines.some(countsInTotal);
+  if (quote.gross <= 0 && (einmalig || !laufend)) issues.push("Angebotssumme muss positiv sein");
+  if (laufend && recurringCalculation(calcLines(lines), quote.priceMode).totals.gross <= 0) issues.push("Summe der laufenden Positionen muss positiv sein");
+  if (quote.paymentPlan.length > 0 && !einmalig) issues.push("Ein Zahlungsplan gilt nur für einmalige Leistungen");
   const kindProblem = quoteLineKindProblem(lines);
   if (kindProblem) issues.push(kindProblem);
   // Nur die Positionen, die zur Summe zählen: Aus ihnen entsteht der Zahlungsplan (#516)
@@ -362,7 +364,7 @@ export async function copyQuote(actor: string, id: string, today: string, revisi
     serviceTo: revision ? quote.serviceTo : null,
     // Mit Platzhaltern, wie im Entwurf des Originals, nicht mit dessen Werten (#1334)
     ...mitVorlage(quote),
-    ...referenceColumns(quote),
+    ...referenzWerte(quote),
     taxTreatment: quote.taxTreatment,
     exemptionReason: quote.exemptionReason,
     taxDetails: quote.taxDetails,
