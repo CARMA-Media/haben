@@ -25,7 +25,7 @@ const STEUERBERATUNG_LIEST = [
   "datev-export.ts:getDatevExportStand",
   "documents.ts:getDocumentDetail",
   "documents.ts:getDocuments",
-  "documents.ts:getDocumentSettlements",
+  "beleg-verrechnung.ts:getDocumentSettlements",
   "documents.ts:getDocumentTextHits",
   "beleg-standardfilter.ts:getBelegStandardfilter",
   "beleg-umsaetze.ts:getBelegUmsaetze",

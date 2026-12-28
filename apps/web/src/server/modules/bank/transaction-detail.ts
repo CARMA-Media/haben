@@ -19,6 +19,7 @@ import { freieGegenbuchungen } from "./transfers.ts";
 import { duplicateReviewsForTransaction } from "./duplicate-review.ts";
 import { transactionAllocations } from "./transaction-allocations.ts";
 import { reassignmentSources } from "./allocation-reassignment.ts";
+import { zahlerIban } from "./zahler-iban.ts";
 
 export async function transactionDetail(id: string, jeAufruf = postenJeAufruf()) {
   const [tx] = await db
@@ -83,6 +84,8 @@ export async function transactionDetail(id: string, jeAufruf = postenJeAufruf())
     duplicateReviews,
     transaction: tx,
     allocations,
+    // Zahlt der Kunde von einer Bankverbindung, die sein Kontakt nicht kennt: „Im Kontakt speichern“ (#915)
+    zahlerIban: allocations.some((a) => a.invoiceId && !a.reversed) ? await zahlerIban(id) : null,
     reassignment,
     suggestions: ohneBelege ? [] : vorschlaege,
     sammelrechnung,

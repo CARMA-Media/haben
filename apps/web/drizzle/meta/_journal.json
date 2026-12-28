@@ -4677,6 +4677,20 @@
       "when": 1798424581314,
       "tag": "0667_lohn_ueberweisung_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 668,
+      "version": "7",
+      "when": 1798430098360,
+      "tag": "0668_kontakt_bankverbindungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 669,
+      "version": "7",
+      "when": 1798430133626,
+      "tag": "0669_kontakt_bankverbindungen_daten",
+      "breakpoints": true
     }
   ]
 }

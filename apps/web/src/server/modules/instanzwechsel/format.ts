@@ -111,4 +111,6 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // kennt die Art nicht und lehnte die Datei sonst mit „Unbekannte Vorlage“ ab (mailTemplateMapSchema in packages/core).
 // 59: Schalter „Zahlungserinnerungen vorbereiten“ am Kontakt und die Tage bis dahin im Mahnwesen (paymentReminders, reminderAfterDays,
 // #4064). Eine ältere Datei hat beide nicht; ihre Kontakte kommen ausgeschaltet an, die Tage bleiben, wie sie sind.
-export const SETTINGS_EXPORT_VERSION = 59;
+// 60: Bankverbindungen am Kontakt (bankverbindungen, #915). Eine ältere Datei hat nur iban; daraus wird die bevorzugte (bankfelder in
+// stammdaten/kontakt-bankverbindungen.ts).
+export const SETTINGS_EXPORT_VERSION = 60;
