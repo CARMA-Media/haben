@@ -13,6 +13,7 @@ export {
   lastMails,
   loadMailSettings,
   MailError,
+  MailUnresolvedError,
   mailSettingsSchema,
   MAIL_ACTOR,
   mailSettingsSummary,
