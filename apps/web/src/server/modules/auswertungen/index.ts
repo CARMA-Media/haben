@@ -8,6 +8,7 @@
 export { abgleichJahr, abweichungen, befundText, euerAbgleich, ohneUebernommeneZeilen, vatAbgleich, type AbgleichZeile } from "./abgleich.ts";
 export { freigabenHinweise, monatsVorpruefung, vorpruefung, type MonatsVorpruefung } from "./vorpruefung.ts";
 export { datevBackup, datevExport, DatevExportError, datevNumbers, datevNumbersSchema, gebuchteJahre, saveDatevNumbers } from "./datev-export.ts";
+export { DATEV_STAND_HOECHSTENS, datevExportStand, type DatevStand } from "./datev-stand.ts";
 export {
   chainHead,
   checkIntegrity,
