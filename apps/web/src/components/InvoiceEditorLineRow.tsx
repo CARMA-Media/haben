@@ -60,6 +60,7 @@ export function EditorLineRow(props: { editor: InvoiceEditorModel; line: LineSta
             mainNumber={line.kind === "alternative" ? mainNumberOf(nummer) : null}
             hidePrice={line.hidePrice}
             kaution={line.kaution}
+            recurring={quote && line.recurring}
           />
         }
         aktionen={<InvoiceLineActions editor={editor} line={line} index={index} nummer={nummer} p={editor.parsed[index]!} />}

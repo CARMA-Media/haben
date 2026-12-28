@@ -38,7 +38,7 @@ import { belegSaetze, uebernommenesMarkenprofil } from "./beleg-markenprofil.ts"
 import type { ExternalReference } from "./external-reference.ts";
 import { buyerFrom, buyerIssues, draftSeller, invoiceDiscountOf } from "./invoice-document.ts";
 import { insertDraft } from "./invoice-drafts.ts";
-import { orderCalculation, orderLines } from "./quote-calculation.ts";
+import { calcLines, orderCalculation, orderLines, recurringCalculation } from "./quote-calculation.ts";
 import { quoteDocumentFor } from "./quote-document.ts";
 import { angebotspositionAus, positionAus } from "./quote-draft-input.ts";
 import { lineImageFiles, withLineImages } from "./quote-images.ts";
@@ -107,11 +107,20 @@ export async function quoteIssues(id: string): Promise<string[]> {
   }
   issues.push(...buyerIssues(company.quoteNumberFormat, contact));
   if (lines.length === 0) issues.push("Keine Positionen");
-  if (quote.gross <= 0) issues.push("Angebotssumme muss positiv sein");
+  // Nur laufende Positionen (#4218): Dann zählt ihre Summe
+  const summe =
+    lines.some(countsInTotal) || !lines.some((l) => l.recurring) ? quote.gross : recurringCalculation(calcLines(lines), quote.priceMode).totals.gross;
+  if (summe <= 0) issues.push("Angebotssumme muss positiv sein");
   const kindProblem = quoteLineKindProblem(lines);
   if (kindProblem) issues.push(kindProblem);
   // Nur die Positionen, die zur Summe zählen: Aus ihnen entsteht der Zahlungsplan (#516)
-  issues.push(...quoteCurrencyIssues(quote, lines.filter(countsInTotal), company));
+  issues.push(
+    ...quoteCurrencyIssues(
+      quote,
+      lines.filter((l) => countsInTotal(l) || l.recurring),
+      company,
+    ),
+  );
   const planIssue = planProblem(quote.paymentPlan, quote.priceMode === "brutto" ? quote.gross : quote.net);
   if (planIssue) issues.push(planIssue);
   return issues;
@@ -361,6 +370,9 @@ export async function copyQuote(actor: string, id: string, today: string, revisi
     discount: discountFromColumns(quote.discountPercent, quote.discountAmount),
     paymentPlan: quote.paymentPlan,
     paymentPlanInConfirmation: quote.paymentPlanInConfirmation,
+    recurrence: quote.recurrence,
+    minTermMonths: quote.minTermMonths,
+    noticePeriod: quote.noticePeriod,
     lines: lines.map(angebotspositionAus),
   };
   const parsed = quoteDraftSchema.parse(input);

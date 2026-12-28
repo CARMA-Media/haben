@@ -30,6 +30,9 @@ export async function findQuoteIdByReference(reference: ExternalReference, q: Db
  */
 export const replacedBySql = sql<string | null>`(select r.number from quotes r where r.replaces_quote_id = quotes.id and r.status = 'final')`;
 
+/** Wiederkehrende Rechnung aus den laufenden Positionen des Angebots (#4218), sonst null */
+export const recurringIdSql = sql<string | null>`(select t.id from recurring_invoices t where t.quote_id = quotes.id)`;
+
 /** Vorige und nächste Fassung eines Angebots (#1570); die nächste auch als Entwurf */
 async function quoteRevisions(quote: Quote, q: Db | Tx) {
   const { quotes } = schema;
@@ -43,7 +46,8 @@ export async function getQuote(id: string, q: Db | Tx = db) {
   const [row] = await q.select().from(schema.quotes).where(eq(schema.quotes.id, id));
   if (!row) return null;
   const revisions = await quoteRevisions(row, q);
-  const quote = { ...row, replacedBy: revisions.next?.status === "final" ? revisions.next.number : null };
+  const [template] = await q.select({ id: schema.recurringInvoices.id }).from(schema.recurringInvoices).where(eq(schema.recurringInvoices.quoteId, id));
+  const quote = { ...row, replacedBy: revisions.next?.status === "final" ? revisions.next.number : null, recurringId: template?.id ?? null };
   const lines = await q.select().from(schema.quoteLines).where(eq(schema.quoteLines.quoteId, id)).orderBy(asc(schema.quoteLines.position));
   const [contact] = quote.contactId ? await q.select().from(schema.contacts).where(eq(schema.contacts.id, quote.contactId)) : [];
   const [invoice] = quote.invoiceId
@@ -102,11 +106,12 @@ export async function quoteBilling(quoteId: string, invoiceId: string | null, q:
 export const quoteFollowUpColumns = {
   invoice: sql<boolean>`exists (select 1 from invoices i where i.quote_id = quotes.id and i.kind = 'rechnung' and i.id not in (${cancelledIds}))`,
   orderConfirmation: sql<boolean>`exists (select 1 from order_confirmations c where c.quote_id = quotes.id)`,
+  recurringId: recurringIdSql,
 };
 
 /** Status für die Liste; Regeln in @haben/core (lebenszyklus.ts) */
 export function quoteStatus(
-  quote: Pick<Quote, "status" | "decision" | "invoiceId" | "validUntil"> & { replacedBy: string | null },
+  quote: Pick<Quote, "status" | "decision" | "invoiceId" | "validUntil" | "recurrence" | "gross"> & { replacedBy: string | null; recurringId: string | null },
   today: string,
 ): QuoteListStatus {
   return coreQuoteStatus(quote, today);
@@ -128,6 +133,8 @@ export async function listQuotes(today: string, id?: string) {
       currency: schema.quotes.currency,
       decision: schema.quotes.decision,
       invoiceId: schema.quotes.invoiceId,
+      recurrence: schema.quotes.recurrence,
+      recurringId: recurringIdSql,
       replacedBy: replacedBySql,
       invoiceNumber: sql<string | null>`(select i.number from invoices i where i.id = ${schema.quotes.invoiceId})`,
       contactName: schema.contacts.name,

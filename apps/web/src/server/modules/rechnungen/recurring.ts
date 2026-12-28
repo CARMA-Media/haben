@@ -14,6 +14,7 @@ import { withActor } from "../../db/actor.ts";
 import { laufzeitSpalten } from "../../../lib/vertragslaufzeit-eingabe.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { hatKostenstellenwahl, pruefeVorlagenKostenstellen } from "./recurring-cost-centers.ts";
+import { takeOverQuote } from "./recurring-from-quote.ts";
 import { pflichtfeldIssues } from "./pflichtfeld-pruefung.ts";
 import { recurringInputSchema, type recurringPatchSchema, type RecurringInput } from "./recurring-schema.ts";
 import { contactPersonProblem, contactRoleProblem, markenprofilProblem } from "../stammdaten/index.ts";
@@ -137,13 +138,18 @@ export async function createRecurring(actor: string, input: RecurringInput): Pro
     await checkAnsprechpartner(tx, row.contactId, row.contactPersonId);
     await pruefeVorlagenKostenstellen(tx, row.lines);
     await checkPflichtfelder(tx, row);
-    const [created] = await tx.insert(schema.recurringInvoices).values(row).returning();
+    const ausAngebot = row.quoteId ? await takeOverQuote(tx, row.quoteId, row) : {};
+    const [created] = await tx
+      .insert(schema.recurringInvoices)
+      .values({ ...row, ...ausAngebot })
+      .returning();
     return created!;
   });
 }
 
 export async function updateRecurring(actor: string, id: string, input: RecurringInput): Promise<RecurringInvoice> {
-  const row = { ...values(input), lastError: null };
+  // Der Verweis auf das Angebot entsteht nur beim Anlegen
+  const { quoteId: _, ...row } = { ...values(input), lastError: null };
   const updated = await saveRecurringUpdate(actor, id, () => row);
   if (!updated) throw new RecurringError("Vorlage nicht gefunden.");
   return updated;

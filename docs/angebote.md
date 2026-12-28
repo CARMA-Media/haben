@@ -17,6 +17,7 @@ Rechts in jeder Zeile eines eigenen Angebots stehen dieselben Schnellaktionen wi
 
 - **Gültig bis**, vorbelegt mit 30 Tagen,
 - **optionale** und **alternative** Positionen, die nicht zur Summe zählen (unten),
+- **laufende Leistungen** wie einen Pflegevertrag mit eigener Summe (unten),
 - einen **Zahlungsplan** (unten),
 - **Anhänge** wie AGB oder eine Leistungsbeschreibung (unten).
 
@@ -55,6 +56,15 @@ So legst du sie an:
 Beide zählen nicht zur Angebotssumme, auch nicht für Gesamtrabatt und Zahlungsplan. Im PDF steht darüber „Optional“ bzw. „Alternative zu Pos. 1“ und unter dem Betrag „nicht in der Angebotssumme“.
 
 Auf dem festgeschriebenen Angebot hältst du unter **Auswahl des Kunden** fest, was er nimmt: optionale Positionen per Haken, je Hauptposition eine Variante. Rechnung, Abschläge, Auftragsbestätigung und Lieferschein übernehmen nur die gewählten Positionen, ohne Auswahl die Hauptpositionen. Überschrift und Zwischensumme einer Hauptposition gehen auf die gewählte Alternative über, ihre [Textzeile](rechnungen.md#überschriften-textzeilen-zwischensummen-und-paketpreise) nicht: Gilt der Text für beide, trage ihn auch an der Alternative ein. Sobald eine Rechnung zum Angebot festgeschrieben ist, ist die Auswahl fest; nach dem Storno dieser Rechnung lässt sie sich wieder ändern.
+
+### Laufende Leistungen
+
+Einmaliges und Wiederkehrendes stehen in einem Angebot, etwa eine Website und der monatliche Pflegevertrag. Wähle im Menü `⋯` der Position **Als laufende Leistung anbieten**.
+
+- Laufende Positionen haben ihre eigene Summe und zählen nicht zur Angebotssumme, auch nicht für Gesamtrabatt und Zahlungsplan.
+- Für alle gilt ein **Intervall**. **Mindestlaufzeit** und **Kündigungsfrist** sind freiwillig und stehen im PDF unter der laufenden Summe.
+- Eine laufende Position ist weder optional noch Alternative. Laufende Leistungen gibt es nur in Euro.
+- Auftragsbestätigung und Lieferschein enthalten nur die einmaligen Positionen.
 
 ### Artikelbilder
 
@@ -160,6 +170,15 @@ Bei eingeschaltetem **Rechnungen schreiben** unter [Einstellungen › Bereiche](
 Vor dem Festschreiben passt du den Entwurf an, etwa die tatsächlich geleisteten Stunden. Jedes Angebot lässt sich nur einmal abrechnen; löschst du den Rechnungsentwurf, wieder. Gibt es schon eine [Rechnung zu einer Auftragsbestätigung](#rechnungen-zur-auftragsbestätigung) des Angebots, fehlen hier die Knöpfe für Rechnungen; du rechnest an der Bestätigung weiter ab. Ein abgelehntes Angebot rechnet Haben nicht ab; mit **Antwort zurücknehmen** setzt du es wieder auf offen.
 
 Eigene Werkzeuge lesen Angebote und legen Entwürfe über die [REST-API](api.md#angebote) an; welche Rechte das Token dafür braucht, steht dort. Auch ein [KI-Assistent](ki-assistenten.md#entwürfe-für-rechnungen-und-angebote) kann mit eigenem Recht Entwürfe anlegen.
+
+### Angebot mit laufenden Leistungen
+
+Rechnung und [wiederkehrende Rechnung](rechnungen.md#wiederkehrende-rechnungen) legst du einzeln an, jede nur einmal. Von selbst entsteht nichts.
+
+- **Rechnung erstellen** übernimmt nur die einmaligen Positionen.
+- **Wiederkehrende Rechnung anlegen** füllt die neue Vorlage mit Kunde, laufenden Positionen und Intervall. Den ersten Termin wählst du; erst mit **Vorlage anlegen** läuft sie, und das Angebot gilt als angenommen.
+- Stehen Mindestlaufzeit und Kündigungsfrist beide im Angebot, bekommt die Vorlage sie ab dem ersten Termin.
+- **Abgerechnet** ist das Angebot, wenn alles Vorhandene angelegt ist.
 
 ### In Abschlägen abrechnen
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  quoteRecurringProblem,
   cancellationProblem,
   documentListStatus,
   documentOpen,
@@ -186,5 +187,31 @@ describe("Lebenszyklus einer Voranmeldung", () => {
     expect(vatReturnCorrectionProblem({ status: "sent" })).toBeNull();
     expect(vatReturnCorrectionProblem({ status: "draft" })).toMatch(/keine gesendete/);
     expect(vatReturnCorrectionProblem(undefined)).toMatch(/keine gesendete/);
+  });
+});
+
+describe("Angebot mit laufenden Positionen (#4218)", () => {
+  const angebot = { status: "final" as const, decision: "angenommen" as const, invoiceId: null, validUntil: "2026-10-31", replacedBy: null };
+  const beides = { ...angebot, recurrence: "P1M", gross: 100, recurringId: null };
+
+  it("ist erst abgerechnet, wenn Rechnung und Vorlage angelegt sind", () => {
+    expect(quoteStatus({ ...beides, invoiceId: "r" }, "2026-10-01")).toBe("angenommen");
+    expect(quoteStatus({ ...beides, recurringId: "v" }, "2026-10-01")).toBe("angenommen");
+    expect(quoteStatus({ ...beides, invoiceId: "r", recurringId: "v" }, "2026-10-01")).toBe("abgerechnet");
+  });
+
+  it("braucht ohne einmalige Positionen nur die Vorlage", () => {
+    expect(quoteStatus({ ...beides, gross: 0, recurringId: "v" }, "2026-10-01")).toBe("abgerechnet");
+    expect(quoteInvoiceProblem({ ...beides, gross: 0 })).toMatch(/nur laufende/);
+  });
+
+  it("legt die Vorlage nur einmal an und nur mit laufenden Positionen", () => {
+    expect(quoteRecurringProblem(beides)).toBeNull();
+    const mitRechnung = { ...beides, invoiceId: "r" };
+    expect(quoteRecurringProblem(mitRechnung)).toBeNull();
+    expect(quoteRecurringProblem({ ...beides, recurringId: "v" })).toMatch(/schon/);
+    expect(quoteRecurringProblem({ ...beides, recurrence: null })).toMatch(/keine laufenden/);
+    expect(quoteRecurringProblem({ ...beides, decision: "abgelehnt" })).toMatch(/abgelehnt/);
+    expect(quoteDecisionProblem({ ...beides, recurringId: "v" })).toMatch(/wiederkehrende/);
   });
 });

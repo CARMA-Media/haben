@@ -1,5 +1,6 @@
 import type { LayoutDocumentType } from "@haben/core";
 import { z } from "zod";
+import { laufendBlock } from "./layout-schema-laufend.ts";
 import { absender, blocks, flag, row, runs, text } from "./layout-schema-text.ts";
 
 /*
@@ -215,7 +216,8 @@ export const belegDatenSchema = z
     itemNumbers: flag("Spalte Artikelnummer zeigen"),
     hideVatColumn: flag("Spalte Steuersatz weglassen (ein einziger Satz, abgewählt); fehlt auf dem Lieferschein").optional(),
     lines: z.array(line).describe("Positionen"),
-    totals: totalsBlock.nullable().describe("Summenblock; null auf dem Lieferschein"),
+    totals: totalsBlock.nullable().describe("Summenblock; null auf dem Lieferschein und beim Angebot nur mit laufenden Positionen"),
+    recurring: laufendBlock,
     taxNote: text(
       "Feste Hinweise unter den Summen: ohne Steuerausweis (etwa Kleinunternehmer, Reverse Charge), zur Aufbewahrung privater Grundstücksleistungen und zum Anteil der Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG); null ohne",
     ).nullable(),

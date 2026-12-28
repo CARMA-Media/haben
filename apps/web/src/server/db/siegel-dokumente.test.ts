@@ -80,14 +80,15 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
     // asset_depreciations und leased_vehicle_years Format 2 mit haben_wirtschaftsjahr (0491, #2880);
     // vat_returns Format 2 mit Kz 64 (0495, #3144), Format 3 mit Kz 87 (0535, #3407);
     // quotes Format 2 mit revision/replaces_quote_id (0543, #1570), Format 3 mit Textzeilen (0571, #1210),
-    // Format 4 mit dem Markenprofil des Entwurfs (0574, #245), Format 5 mit dem Arbeitsanteil (0617, #3620)
+    // Format 4 mit dem Markenprofil des Entwurfs (0574, #245), Format 5 mit dem Arbeitsanteil (0617, #3620), Format 6 mit Bildern (0662, #3342),
+    // Format 7 mit laufenden Positionen (0675, #4218)
     expect(arten.filter((a) => a.format !== 1)).toEqual([
       { table_name: "asset_depreciations", format: 2 },
       { table_name: "assets", format: 2 },
       { table_name: "documents", format: 7 },
       { table_name: "invoices", format: 13 },
       { table_name: "leased_vehicle_years", format: 2 },
-      { table_name: "quotes", format: 6 },
+      { table_name: "quotes", format: 7 },
       { table_name: "vat_returns", format: 3 },
     ]);
     for (const { table_name: art, format: neuestes } of arten) {

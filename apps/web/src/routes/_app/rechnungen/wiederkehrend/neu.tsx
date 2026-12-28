@@ -1,17 +1,21 @@
 import { tabTitel } from "../../../../lib/tab-titel.ts";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { z } from "zod/mini";
 import { useDocumentPreview } from "../../../../components/DocumentPreview.tsx";
 import { PreviewButton } from "../../../../components/PreviewButton.tsx";
 import { RECURRING_FORM_ID, RecurringForm } from "../../../../components/RecurringForm.tsx";
-import { getRecurringForm, saveRecurring } from "../../../../server/functions/recurring.ts";
+import { getQuoteTemplate, getRecurringForm, saveRecurring } from "../../../../server/functions/recurring.ts";
 import { NoticeBanner } from "../../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../../lib/use-action.ts";
 import { LEERE_LAUFZEIT } from "../../../../lib/vertragslaufzeit.ts";
 import { kalenderjahrZeitraum, kalenderjahr } from "@haben/core";
 
 export const Route = createFileRoute("/_app/rechnungen/wiederkehrend/neu")({
-  loader: () => getRecurringForm(),
+  // ?angebot=<id>: laufende Positionen eines angenommenen Angebots übernehmen (#4218)
+  validateSearch: z.object({ angebot: z.optional(z.uuid()) }),
+  loaderDeps: ({ search }) => search,
+  loader: async ({ deps }) => ({ ...(await getRecurringForm()), angebot: deps.angebot ? await getQuoteTemplate({ data: deps.angebot }) : null }),
   head: () => ({ meta: [{ title: tabTitel("Neue wiederkehrende Rechnung") }] }),
   component: NewRecurringPage,
 });
@@ -24,7 +28,7 @@ function nextMonthStart(today: string): string {
 }
 
 function NewRecurringPage() {
-  const { contacts, textBlocks, units, articles, defaults, today, kostenstellen, markenprofile, contactPersons } = Route.useLoaderData();
+  const { contacts, textBlocks, units, articles, defaults, today, kostenstellen, markenprofile, contactPersons, angebot } = Route.useLoaderData();
   const navigate = useNavigate();
   const save = useServerFn(saveRecurring);
   const { busy, notice, run } = useAction();
@@ -72,6 +76,7 @@ function NewRecurringPage() {
           letterheadProfileId: null,
           contactPersonId: null,
           laufzeit: LEERE_LAUFZEIT,
+          ...angebot?.vorlage,
         }}
         contacts={contacts}
         contactPersons={contactPersons}
@@ -85,7 +90,7 @@ function NewRecurringPage() {
         run={run}
         preview={preview}
         onSubmit={async (values) => {
-          const result = await save({ data: { id: null, recurring: values } });
+          const result = await save({ data: { id: null, recurring: { ...values, ...(angebot ? { quoteId: angebot.quoteId } : {}) } } });
           await navigate({ to: "/rechnungen/wiederkehrend/$id", params: { id: result.id } });
         }}
       />

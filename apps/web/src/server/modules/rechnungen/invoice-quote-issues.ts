@@ -15,6 +15,8 @@ export async function quoteIssues(invoice: Invoice, quoteId: string, lines: Invo
       status: schema.quotes.status,
       contactId: schema.quotes.contactId,
       decision: schema.quotes.decision,
+      recurrence: schema.quotes.recurrence,
+      gross: schema.quotes.gross,
       replacedBy: replacedBySql,
     })
     .from(schema.quotes)
@@ -22,6 +24,7 @@ export async function quoteIssues(invoice: Invoice, quoteId: string, lines: Invo
   if (quote?.status !== "final") issues.push("Das gewählte Angebot ist nicht festgeschrieben");
   else if (quote.contactId !== invoice.contactId) issues.push(`Angebot ${quote.number} gehört zu einem anderen Kunden`);
   else if (quote.decision === "abgelehnt") issues.push(`Angebot ${quote.number} ist als abgelehnt markiert`);
+  else if (quote.recurrence && quote.gross === 0) issues.push(`Angebot ${quote.number} hat nur laufende Positionen`);
   else if (quote.replacedBy) issues.push(`Angebot ${quote.number} ist ersetzt durch ${quote.replacedBy}; abgerechnet wird die jüngste Revision`);
   else {
     // Schon über das Ganze abgerechnet (auch ältere Rechnungen, die nur über quotes.invoice_id verknüpft sind):

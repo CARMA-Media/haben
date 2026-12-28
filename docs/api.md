@@ -157,6 +157,8 @@ Ein Rechnungsentwurf nimmt `buyerOrderReference` (BT-13), `sellerOrderReference`
 
 Weitere Felder an Rechnungs- und Angebotsentwürfen, beschrieben in der OpenAPI: `deliveryAddress` ([Lieferanschrift](rechnungen.md#lieferanschrift); die gespeicherten [Lieferanschriften](kontakte.md#lieferanschriften) am Kontakt nimmt ein Entwurf aus der API nicht von selbst), `propertyRetention` ([Aufbewahrungshinweis](rechnungen-umsatzsteuer.md#aufbewahrungshinweis-bei-grundstücksleistungen)) und `attachmentsInEInvoice` ([Anhänge in der E-Rechnung](rechnungen.md#anhänge-in-der-e-rechnung)). Für alle gilt: `PATCH` ohne das Feld behält den Wert.
 
+Angebote nehmen außerdem [laufende Positionen](angebote.md#laufende-leistungen) an: `recurring: true` an der Position, dazu `recurrence` (ISO 8601, etwa `P1M`) und freiwillig `minTermMonths` und `noticePeriod`. `net` und `gross` enthalten sie nicht.
+
 ## Umsatzsteuer und Gesamtumsatz
 
 `taxTreatment` bestimmt die [Umsatzsteuer-Behandlung](rechnungen.md#umsatzsteuer-auf-der-rechnung), `taxDetails` die ausdrücklich geprüfte Zuordnung für den ganzen Beleg: Befreiungsvorschrift, Hilfsumsatz für den [Gesamtumsatz nach § 19 UStG](auswertungen.md#gesamtumsatz-nach--19-ustg), Leistungsort, Verkauf von Anlagevermögen und Privatkunde in einem anderen EU-Land. Beispiel für Unterricht nach § 4 Nr. 21 UStG:
