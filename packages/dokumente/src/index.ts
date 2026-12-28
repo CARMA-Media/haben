@@ -84,6 +84,7 @@ export {
 export { buildEroeffnungsbilanzPdf, eroeffnungsbilanzPdfData } from "./eroeffnungsbilanz.ts";
 export { buildHinterlegungPdf, hinterlegungPdfData } from "./hinterlegung.ts";
 export { buildUstidBestaetigungPdf, ustidBestaetigungPdfData, type UstidBestaetigungDocument } from "./ustid-bestaetigung.ts";
+export { buildRatenzahlungPdf, type RatenzahlungDocument, ratenzahlungFilename, ratenzahlungPdfData } from "./ratenzahlung.ts";
 export { buildTimesheetDraftPdf, timesheetPdf, timesheetPdfData, type TimesheetDocument, type TimesheetEntry } from "./stundennachweis.ts";
 export { buildEInvoice } from "./xml.ts";
 export { validateForFormat } from "./validate.ts";

@@ -4691,6 +4691,20 @@
       "when": 1798430133626,
       "tag": "0669_kontakt_bankverbindungen_daten",
       "breakpoints": true
+    },
+    {
+      "idx": 670,
+      "version": "7",
+      "when": 1798432356619,
+      "tag": "0670_ratenzahlung",
+      "breakpoints": true
+    },
+    {
+      "idx": 671,
+      "version": "7",
+      "when": 1798432383872,
+      "tag": "0671_ratenzahlung_trigger",
+      "breakpoints": true
     }
   ]
 }
