@@ -23,7 +23,7 @@ import {
 import { mitWertenAus, ohnePflichtwerte, ohneVorgabe, vergleichbar } from "./pflichtfelder.ts";
 import type { DraftInput } from "../server/modules/rechnungen/index.ts";
 
-export interface LineState extends PositionsKostenstellen {
+export interface LineState extends PositionsZuordnung {
   key: number;
   description: string;
   /** Mehrzeilige Beschreibung unter der Bezeichnung */
@@ -75,9 +75,10 @@ export function updateEditorLine(line: LineState, patch: Partial<LineState>): Li
   return next;
 }
 
-/** Position im Entwurf; im Angebot zusätzlich die Art */
-export type PositionsKostenstellen = Pick<DraftInput["lines"][number], "kost1Id" | "kost2Id">;
+/** Kostenstellen und eigenes Erlöskonto (#1281) einer Position */
+export type PositionsZuordnung = Pick<DraftInput["lines"][number], "kost1Id" | "kost2Id" | "ownAccountId">;
 
+/** Position im Entwurf; im Angebot zusätzlich die Art und das Artikelbild */
 export type EditorLine = DraftInput["lines"][number] & { kind?: QuoteLineKind | null; imageSha256?: string | null; hideImage?: boolean | null };
 
 let nextKey = 1;
@@ -152,6 +153,7 @@ export function toLineState(line: EditorLine): LineState {
     taxRate: line.taxRate,
     ...(line.kost1Id === undefined ? {} : { kost1Id: line.kost1Id }),
     ...(line.kost2Id === undefined ? {} : { kost2Id: line.kost2Id }),
+    ...(line.ownAccountId === undefined ? {} : { ownAccountId: line.ownAccountId }),
     discount: discountInput(line.discount),
     kind: line.kind ?? null,
     arbeitskosten: line.arbeitskosten ?? false,
@@ -190,7 +192,7 @@ export const emptyLine = (unit: string, taxRate: 1900 | 700 | 0): LineState => (
 });
 
 export type ParsedLine = InvoiceLineInput &
-  PositionsKostenstellen & {
+  PositionsZuordnung & {
     detail: string;
     itemNumber: string;
     discount: Discount | null;
@@ -243,6 +245,7 @@ export function parseLine(line: LineState): ParsedLine {
     taxRate: line.taxRate,
     ...(line.kost1Id === undefined ? {} : { kost1Id: line.kost1Id }),
     ...(line.kost2Id === undefined ? {} : { kost2Id: line.kost2Id }),
+    ...(line.ownAccountId === undefined ? {} : { ownAccountId: line.ownAccountId }),
     discount: discount === "ungültig" ? null : discount,
     kind: line.kind,
     ...kosten,
