@@ -4705,6 +4705,20 @@
       "when": 1798432383872,
       "tag": "0671_ratenzahlung_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 672,
+      "version": "7",
+      "when": 1798435847673,
+      "tag": "0672_wiederkehrend_zusammenfassen",
+      "breakpoints": true
+    },
+    {
+      "idx": 673,
+      "version": "7",
+      "when": 1798435882026,
+      "tag": "0673_wiederkehrend_zusammenfassen_trigger",
+      "breakpoints": true
     }
   ]
 }

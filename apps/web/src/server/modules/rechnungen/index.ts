@@ -249,6 +249,7 @@ export {
   getRecurring,
   importRecurringPaused,
   invoiceForDate,
+  invoiceIdsMergedFrom,
   listRecurring,
   type ImportedRecurring,
   patchPausedRecurring,
