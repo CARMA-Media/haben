@@ -4796,6 +4796,20 @@
       "when": 1798474315361,
       "tag": "0684_fahrtenbuch_buchungen_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 685,
+      "version": "7",
+      "when": 1798476019203,
+      "tag": "0685_weiterberechnungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 686,
+      "version": "7",
+      "when": 1798476046653,
+      "tag": "0686_weiterberechnungen_trigger",
+      "breakpoints": true
     }
   ]
 }
