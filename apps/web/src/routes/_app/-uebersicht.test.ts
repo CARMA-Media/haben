@@ -12,6 +12,7 @@ vi.mock("../../server/functions/backup.ts", () => ({}));
 vi.mock("../../server/functions/bank-dauerbelege.ts", () => ({}));
 vi.mock("../../server/functions/invoices.ts", () => ({}));
 vi.mock("../../server/functions/vat.ts", () => ({}));
+vi.mock("../../server/functions/zahlungserinnerung.ts", () => ({}));
 vi.mock("../../server/functions/liquiditaet.ts", () => ({}));
 vi.mock("../../server/functions/quotes.ts", () => ({}));
 vi.mock("../../server/functions/uebersicht.ts", () => ({}));
@@ -55,6 +56,7 @@ function fixture() {
     current: null,
     recent: [],
     certificate: null,
+    erinnerungen: { bereit: 0, nichtGesendet: 0, angehalten: 0 },
     companyIssues: [],
     companyName: "Musterfirma",
     mode: "simuliert",
