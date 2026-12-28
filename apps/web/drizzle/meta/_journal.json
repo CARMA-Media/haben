@@ -4663,6 +4663,20 @@
       "when": 1798423199969,
       "tag": "0665_zahlungserinnerung",
       "breakpoints": true
+    },
+    {
+      "idx": 666,
+      "version": "7",
+      "when": 1798424542668,
+      "tag": "0666_lohn_ueberweisung",
+      "breakpoints": true
+    },
+    {
+      "idx": 667,
+      "version": "7",
+      "when": 1798424581314,
+      "tag": "0667_lohn_ueberweisung_trigger",
+      "breakpoints": true
     }
   ]
 }

@@ -129,6 +129,7 @@ export {
   manuelleDublettenOriginale,
   markiereManuelleDublette,
 } from "./duplicate-review.ts";
+export { createLohnTransfer, lohnTransferSchema, lohnZahlungen, type LohnZahlung } from "./lohn-transfers.ts";
 export {
   createSepaTransfer,
   documentSepaTransfers,
