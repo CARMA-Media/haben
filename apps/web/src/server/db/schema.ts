@@ -4810,6 +4810,7 @@ export const importMovements = pgTable(
     batchId: uuid("batch_id")
       .notNull()
       .references(() => importBatches.id),
+    /** Kennung beim Anbieter; bei einem Dateiumsatz, den Haben nur am Inhalt erkennt, eine eigene (`~datei:`, bank/laufende-referenz.ts) */
     sourceEventId: text("source_event_id").notNull(),
     component: text("component", { enum: ["main", "fee"] }).notNull(),
     kind: text("kind").notNull(),
