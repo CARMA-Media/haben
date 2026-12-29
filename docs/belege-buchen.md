@@ -11,7 +11,7 @@ Vor dem Buchen prüft Haben den Beleg. Danach ist er festgeschrieben.
 
 ## Was du zum Buchen brauchst
 
-- **Lieferant und Belegdatum.**
+- **Lieferant und Belegdatum.** Belegdatum und Leistungszeitraum müssen zwischen dem 01.01.2000 und dem 31.12.2100 liegen.
 - **Kategorie** in jeder Position und mindestens ein eingetragener **Betrag**.
 - **Gesamt:** Steht ein Gesamt laut Beleg da, müssen die Positionen es ergeben ([Trinkgeld](belege-bewirtung.md#trinkgeld) ausgenommen).
 - **Abrechnung über einen Zeitraum:** Haben prüft stattdessen die Positionen gegen die Kosten des Zeitraums und den Betrag gegen den Saldo ([Abrechnung](belege-abrechnung.md)).
