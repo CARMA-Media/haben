@@ -1,6 +1,6 @@
 import { createSign } from "node:crypto";
-import { networkErrorText } from "@haben/core";
 import { ladeBegrenzt } from "../begrenzt-laden.ts";
+import { fetchWithTimeout, isTimeout, noAnswerText } from "../fetch-timeout.ts";
 import { backoff, parseRetryAfter, RETRY_STATUSES } from "../retry.ts";
 
 /*
@@ -10,7 +10,7 @@ import { backoff, parseRetryAfter, RETRY_STATUSES } from "../retry.ts";
 
 /** Fehler beim Zugriff auf die API eines App-Stores */
 export class StoreApiError extends Error {
-  /** HTTP-Status; 0 bei Netzwerkfehlern */
+  /** HTTP-Status; 0, wenn keiner vorliegt (Netzwerkfehler, Zeitgrenze) */
   readonly status: number;
   readonly path: string;
   constructor(message: string, status: number, path: string, options?: { cause?: unknown }) {
@@ -21,7 +21,7 @@ export class StoreApiError extends Error {
   }
 }
 
-/** Für Tests injizierbar: Netzwerk, Uhr und Warten */
+/** Für Tests injizierbar: Netzwerk, Uhr, Warten und Zeitgrenze */
 export interface StoreRuntime {
   fetch?: typeof fetch;
   now?: () => number;
@@ -35,12 +35,7 @@ const REQUEST_TIMEOUT_MS = 120_000;
 /** Größter Bericht, so wie der Anbieter ihn liefert (gepackt) */
 export const MAX_STORE_REPORT_BYTES = 50 * 1024 * 1024;
 
-export interface ResolvedRuntime {
-  fetch: typeof fetch;
-  now: () => number;
-  sleep: (ms: number) => Promise<void>;
-  requestTimeoutMs: number;
-}
+export type ResolvedRuntime = Required<StoreRuntime>;
 
 export function resolveRuntime(runtime: StoreRuntime): ResolvedRuntime {
   return {
@@ -66,28 +61,13 @@ export function signJwt(alg: "RS256" | "ES256", header: Record<string, string>, 
   return `${input}.${base64url(signature)}`;
 }
 
-/** Netzwerkfehler oder Zeitgrenze (`zeitgrenze`), beim Senden wie beim Lesen des Berichts */
-function connectionError(label: string, path: string, cause: unknown) {
-  const zeitgrenze = cause instanceof DOMException && cause.name === "TimeoutError";
-  const message = zeitgrenze ? `${label} antwortet nicht` : `${label} nicht erreichbar: ${networkErrorText(cause)}`;
-  return { zeitgrenze, error: new StoreApiError(message, 0, path, { cause }) };
-}
-
-/** Die Datei aus der Antwort, höchstens MAX_STORE_REPORT_BYTES */
-export async function reportBytes(label: string, path: string, response: Response): Promise<Uint8Array> {
-  const bytes = await ladeBegrenzt(response, MAX_STORE_REPORT_BYTES).catch((cause: unknown) => {
-    throw connectionError(label, path, cause).error;
-  });
-  if (!bytes) throw new StoreApiError(`${label}: Der Bericht ist größer als ${MAX_STORE_REPORT_BYTES / 1024 / 1024} MB.`, 0, path);
-  return bytes;
-}
-
 /** Wiederholungen lesender Abrufe bei 429/502/503/504 und Netzwerkfehlern */
 const MAX_RETRIES = 3;
 
 /**
  * Ein Request mit Wiederholung, wenn er lesend ist (GET) oder ausdrücklich als wiederholbar markiert (Token holen).
- * Liefert die Antwort bei 2xx und bei den Status in `accept` (z. B. 404 für „kein Bericht“); sonst StoreApiError.
+ * Liefert die Antwort bei 2xx und bei den Status in `accept` (z. B. 404 für „kein Bericht“); sonst StoreApiError. Bei 2xx ist
+ * sie schon ganz gelesen, höchstens MAX_STORE_REPORT_BYTES.
  */
 export async function storeRequest(
   rt: ResolvedRuntime,
@@ -99,18 +79,23 @@ export async function storeRequest(
   const method = init.method ?? "GET";
   const retries = method === "GET" || init.retry ? MAX_RETRIES : 0;
   const path = new URL(url).pathname;
+  const request: RequestInit = { method, headers: init.headers, body: init.body, redirect: "error" };
+  const read = async (response: Response) => {
+    const bytes = await ladeBegrenzt(response, MAX_STORE_REPORT_BYTES);
+    if (!bytes) throw new StoreApiError(`${label}: Der Bericht ist größer als ${MAX_STORE_REPORT_BYTES / 1024 / 1024} MB.`, 0, path);
+    return bytes;
+  };
   for (let attempt = 0; ; attempt++) {
     let response: Response;
     try {
-      const signal = AbortSignal.timeout(rt.requestTimeoutMs);
-      response = await rt.fetch(url, { method, headers: init.headers, body: init.body, redirect: "error", signal });
+      response = await fetchWithTimeout(rt.fetch, url, request, rt.requestTimeoutMs, read);
     } catch (cause) {
-      const { zeitgrenze, error } = connectionError(label, path, cause);
-      if (!zeitgrenze && attempt < retries) {
+      if (cause instanceof StoreApiError) throw cause;
+      if (attempt < retries && !isTimeout(cause)) {
         await rt.sleep(backoff(attempt));
         continue;
       }
-      throw error;
+      throw new StoreApiError(noAnswerText(label, cause), 0, path, { cause });
     }
     if (response.ok || init.accept?.includes(response.status)) return response;
     const text = await response.text().catch(() => "");
