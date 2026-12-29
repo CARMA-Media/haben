@@ -55,7 +55,7 @@ Besteht die Kennung der Bank nur aus Tag und laufender Nummer, gibt es keinen Ko
 
 ## Wenn etwas schiefgeht
 
-### Fehler an der Verbindung, nur ein Konto steht
+### „Fehlgeschlagen“ mit „HTTP 4…“, nur ein Konto steht
 
 Haben hat für dieses Konto nichts übernommen; der nächste Abruf versucht es noch einmal. Die Meldung steht auch im [Abrufprotokoll](bank-konten.md#abrufprotokoll).
 
@@ -80,6 +80,7 @@ Bei einem Umsatz der Bank widersprechen sich Richtung und Vorzeichen. Damit kein
 | --- | --- |
 | Meldung nach dem Abruf, Bank nicht erreichbar | Nichts: Der nächste planmäßige Abruf versucht es wieder. War es der erste Abruf eines Kontos, wie oben bei „HTTP 408“. |
 | **Abgelaufen** | Zustimmung abgelaufen oder widerrufen: **Neu anmelden**. |
+| **Fehlgeschlagen** an einem Konto | Der Grund steht dabei, weiter wie bei der Meldung nach dem Abruf. **Jetzt abrufen** versucht es sofort wieder. |
 | **Fehlgeschlagen** an einer Zeile „kein Konto in Haben“ | Das Verbinden hat nicht geklappt, der Grund steht dabei: **Neu anmelden**. |
 
 Die Zeile „kein Konto in Haben“ verschwindet, sobald ein neuer Versuch bei derselben Bank mit derselben Kontoart gelingt. Scheitert er wieder, ersetzt er sie.
