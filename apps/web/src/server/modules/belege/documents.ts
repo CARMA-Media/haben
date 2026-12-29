@@ -25,7 +25,7 @@ import {
   SYSTEM_ACTOR,
 } from "./extraction-queue.ts";
 import { loadFile, sniff } from "../../storage.ts";
-import { dateiname, documentFileProblem } from "./belegdatei.ts";
+import { belegDateiname, documentFileProblem } from "./belegdatei.ts";
 import { belegHinweis, detectBeleg, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
 import { pdfTextLines, pdfTextMitSeitenzahl } from "./pdf-text.ts";
 import { ocrTextZuDatei, textebeneNachUpload } from "../textebene/index.ts";
@@ -261,7 +261,7 @@ async function aufnehmen(actor: string, file: { bytes: Uint8Array; filename: str
     actor,
     {
       bytes: file.bytes,
-      filename: dateiname(file.filename),
+      filename: belegDateiname(file.filename, type.kind),
       mimeType: type.mimeType,
       note: options.note ?? "",
       reference: options.reference ?? null,
