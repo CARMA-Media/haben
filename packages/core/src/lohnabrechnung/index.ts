@@ -1,4 +1,4 @@
-import { lohnkirchensteuer, lohnsteuer, type LohnsteuerEingabe } from "../lohnsteuer/index.ts";
+import { lohnkirchensteuer, lohnsteuer, type LohnsteuerEingabe, lohnsteuerVorlaeufig } from "../lohnsteuer/index.ts";
 import type { Cents } from "../money.ts";
 import { type SvEingabe, sozialversicherung } from "../sozialversicherung/index.ts";
 import { dienstwagenBestandteile, dienstwagenImMonat, dienstwagenUngueltig, sachbezugKfzAus } from "./dienstwagen.ts";
@@ -184,6 +184,7 @@ export function lohnabrechnung(e: LohnabrechnungEingabe): LohnabrechnungErgebnis
       "Der Sachbezug für den Dienstwagen ist höher als das Netto; eine Abrechnung mit negativer Auszahlung ist nicht unterstützt.",
     );
   }
+  const vorlaeufig = pauschal ? null : lohnsteuerVorlaeufig(e.jahr);
   return {
     ok: true,
     stufe: pauschal ? "B" : "A",
@@ -199,6 +200,6 @@ export function lohnabrechnung(e: LohnabrechnungEingabe): LohnabrechnungErgebnis
     auszahlung,
     steuertage: 30,
     svTage: s.art === "ggf" ? 0 : 30,
-    hinweise: [],
+    hinweise: vorlaeufig ? [vorlaeufig] : [],
   };
 }

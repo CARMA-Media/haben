@@ -128,6 +128,24 @@ describe("Stufe A: Gesellschafter-Geschäftsführer ohne SV-Pflicht", () => {
   });
 });
 
+describe("Lohnsteuer 2027 vorläufig nach dem PAP 2026 (#2327)", () => {
+  it.each([
+    ["ohne Dienstwagen", GGF],
+    ["mit Dienstwagen", { ...GGF, dienstwagen: { ...WAGEN, ab: "2026-01-01", bis: null } }],
+  ])("rechnet den Geschäftsführer %s wie 2026 und sagt, dass die Lohnsteuer vorläufig ist", (_, stammdaten) => {
+    const { hinweise, ...r } = rechne(eingabe(stammdaten, { jahr: 2027, monat: 1 }));
+    const { hinweise: ohne, ...vorjahr } = rechne(eingabe(stammdaten, { jahr: 2026, monat: 1 }));
+    expect(r).toEqual(vorjahr);
+    expect(r.lohnsteuer).toBeGreaterThan(0);
+    expect(ohne).toEqual([]);
+    expect(hinweise).toEqual([expect.stringMatching(/^Lohnsteuer vorläufig: Der Programmablaufplan 2027 fehlt noch\./)]);
+  });
+
+  it("nicht beim Minijob: Die Pauschsteuer kommt nicht aus dem PAP", () => {
+    expect(rechne(eingabe(MINIJOB, { jahr: 2027, monat: 1 })).hinweise).toEqual([]);
+  });
+});
+
 describe("Dienstwagen als Sachbezug (#2293)", () => {
   const bezug = (bezeichnung: string, betrag: number) => ({
     bezeichnung,

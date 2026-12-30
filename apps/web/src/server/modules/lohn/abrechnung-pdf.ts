@@ -1,4 +1,4 @@
-import { BESCHAEFTIGUNGSARTEN, KONFESSIONEN, legalInfo, monatsgrenzen, sachbezugKfzAus } from "@haben/core";
+import { BESCHAEFTIGUNGSARTEN, KONFESSIONEN, legalInfo, monatsgrenzen, sachbezugKfzAus, vorlaeufigHinweis } from "@haben/core";
 import { buildLohnabrechnungPdf, type LohnabrechnungDocument } from "@haben/dokumente";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import type { PayslipMitarbeiter } from "../../db/schema.ts";
@@ -92,6 +92,7 @@ export async function abrechnungDokument(p: Payslip, options: { entwurf: boolean
       sachbezug,
       auszahlung: p.auszahlung,
     },
+    vorlaeufig: vorlaeufigHinweis(p.hinweise),
     entwurf: options.entwurf,
   };
 }
