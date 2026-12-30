@@ -4929,6 +4929,13 @@
       "when": 1798622049192,
       "tag": "0703_dauerfrist_beginn",
       "breakpoints": true
+    },
+    {
+      "idx": 704,
+      "version": "7",
+      "when": 1798624057554,
+      "tag": "0704_rechnung_xml_original",
+      "breakpoints": true
     }
   ]
 }
