@@ -88,3 +88,9 @@ export function profilDesBelegs(beleg: { letterheadProfileId?: string | null; se
 export function belegSaetze(q: Db | Tx, company: Company, beleg: Parameters<typeof profilDesBelegs>[0]): Promise<Company> {
   return mitMarkenBelegtexten(q, company, profilDesBelegs(beleg));
 }
+
+/** Texte der Rechnung aus Angebot oder Auftragsbestätigung (#4387): Standard der Rechnung, der Bezug vor dessen Fußtext */
+export async function folgerechnungTexte(q: Db | Tx, profil: string | null | undefined, bisherIntro: string, bezug: string) {
+  const { kopf, fuss } = await standardTexte("rechnung", profil, q);
+  return { intro: kopf || bisherIntro, note: [bezug, fuss].filter(Boolean).join("\n\n") };
+}

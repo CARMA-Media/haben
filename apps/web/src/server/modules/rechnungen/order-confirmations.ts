@@ -32,6 +32,7 @@ import {
   withCustomLayout,
   type Company,
 } from "../stammdaten/index.ts";
+import { belegSaetze } from "./beleg-markenprofil.ts";
 import { bestaetigungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 import { invoiceDraftLineSchema } from "./draft-line.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
@@ -254,7 +255,10 @@ export async function createOrderConfirmationInTransaction(
 
   const numbered = await peekDocumentNumber(tx, "auftragsbestaetigung", issueDate, content.buyer.kundennummer);
   const { number, numberYear, numberCounter } = numbered;
-  const document = bestaetigungMitPlatzhaltern({ ...content, ...(archivedQuote ? { quoteReference: archivedQuote } : {}), issueDate, number });
+  const document = bestaetigungMitPlatzhaltern(
+    { ...content, ...(archivedQuote ? { quoteReference: archivedQuote } : {}), issueDate, number },
+    await belegSaetze(tx, company, { seller: content.seller }),
+  );
   const pdf = await withCustomLayout(
     "auftragsbestaetigung",
     await loadLetterhead(tx, content.seller.profil?.id),

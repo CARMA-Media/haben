@@ -58,7 +58,7 @@ Eine Integration legt solche Entwürfe über die [REST-API](api-angebote.md#rech
     - Umsatzsteuer, Leistungszeitraum, Lieferanschrift und Währung (in Fremdwährung ohne Skonto),
     - die [Referenznummern](rechnungen-angaben.md#referenznummern) ohne Lieferschein, auch die aus ihrem Angebot.
 - Als Auftrag steht die der Bestätigung da, ohne eine solche ihre Nummer.
-- Dazu kommt der Hinweis „Gemäß unserer Auftragsbestätigung AB-2026-001 vom …“.
+- Dazu kommt der Hinweis „Gemäß unserer Auftragsbestätigung AB-2026-001 vom …“, darunter der Fußtext aus dem [Standard für Rechnungen](rechnungen-texte.md#standard-je-belegart), wenn es einen gibt.
 - [Zahlungsziel](rechnungen-zahlung.md#zahlungsziel-vom-kunden) und Skonto kommen vom Kunden, sonst aus den Firmendaten.
 
     Bei einer Bestätigung ohne Angebot kommen auch fehlende Bestellung und Vertrag vom Kunden.

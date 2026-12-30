@@ -3,10 +3,10 @@ import { texts } from "@haben/dokumente";
 import { and, eq, or, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { contactPersonProblem, loadCompany, standardTexte } from "../stammdaten/index.ts";
+import { contactPersonProblem, loadCompany } from "../stammdaten/index.ts";
 import { uebernommeneBankverbindung } from "./beleg-bankverbindung.ts";
-import { uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { mitVorlage } from "./beleg-platzhalter.ts";
+import { folgerechnungTexte, uebernommenesMarkenprofil } from "./beleg-markenprofil.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import { invoicedByPosition } from "./confirmation-invoiced.ts";
 import { billsConfirmation, lockConfirmationBilling } from "./delivery-note-billed.ts";
@@ -229,8 +229,13 @@ export async function confirmationToInvoice(actor: string, confirmationId: strin
       ...servicePeriod(doc, invoiced, chosen, deliveries),
       ...zahlungsVorgabe(company, contact),
       format: contact?.defaultFormat ?? (contact?.leitwegId ? "xrechnung-cii" : company.defaultFormat),
-      intro: quote ? mitVorlage(quote).intro : (await standardTexte("rechnung", letterheadProfileId, tx)).kopf,
-      note: options.note ?? t.fromConfirmation(confirmation.number, t.date(confirmation.issueDate)),
+      ...(await folgerechnungTexte(
+        tx,
+        letterheadProfileId,
+        quote ? mitVorlage(quote).intro : "",
+        t.fromConfirmation(confirmation.number, t.date(confirmation.issueDate)),
+      )),
+      ...(options.note === undefined ? {} : { note: options.note }),
       ...referencesFromConfirmation(confirmation, contact),
       taxTreatment: doc.taxTreatment ?? "regulaer",
       exemptionReason: doc.exemptionReason ?? "",

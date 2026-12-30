@@ -32,13 +32,20 @@ export function confirmationPdfData(doc: QuoteDocument, date: string) {
 export interface NumberedConfirmationDocument extends PricedOrderDocument {
   quoteReference?: { number: string; issueDate: string };
   taxDetails?: OutgoingTaxDetails;
+  /** Eigener Satz unter der Summe (#4387), Platzhalter eingesetzt; statt des Danks */
+  closingText?: string;
 }
 
 export function numberedConfirmationPdfData(doc: NumberedConfirmationDocument) {
   return confirmationData(doc, doc.issueDate, doc.quoteReference, true);
 }
 
-function confirmationData(doc: PricedOrderDocument, date: string, quote: NumberedConfirmationDocument["quoteReference"], numbered: boolean) {
+function confirmationData(
+  doc: PricedOrderDocument & Pick<NumberedConfirmationDocument, "closingText">,
+  date: string,
+  quote: NumberedConfirmationDocument["quoteReference"],
+  numbered: boolean,
+) {
   const t = texts(doc.language);
   const base = pricedOrderPdfData(doc);
   return {
@@ -52,7 +59,7 @@ function confirmationData(doc: PricedOrderDocument, date: string, quote: Numbere
       ...quoteDetails(doc, t),
     ],
     totals: { ...base.totals, gross: { ...base.totals.gross, label: showsGrossPrices(doc) ? t.inclVat(t.orderTotal) : t.orderTotal } },
-    payment: t.confirmationText,
+    payment: doc.closingText ?? t.confirmationText,
   };
 }
 
