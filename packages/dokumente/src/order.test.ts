@@ -49,6 +49,12 @@ describe("Auftragsbestätigung und Lieferschein", () => {
     expect(meta.map(({ label }) => label)).not.toContain("Gültig bis");
   });
 
+  it("druckt den eigenen Satz unter der Summe statt des Danks, auf Abruf wie festgeschrieben (#4387)", () => {
+    const eigen = { ...quote, closingText: "Wir bestätigen den Auftrag." };
+    expect(confirmationPdfData(eigen, "2026-09-25").payment).toBe("Wir bestätigen den Auftrag.");
+    expect(numberedConfirmationPdfData(eigen).payment).toBe("Wir bestätigen den Auftrag.");
+  });
+
   it("Lieferschein: Mengen ohne Preise, Feld für die Unterschrift", () => {
     const doc = {
       reference: { kind: "rechnung" as const, number: "2026-034", issueDate: "2026-10-02" },
