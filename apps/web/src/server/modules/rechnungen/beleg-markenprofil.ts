@@ -89,8 +89,12 @@ export function belegSaetze(q: Db | Tx, company: Company, beleg: Parameters<type
   return mitMarkenBelegtexten(q, company, profilDesBelegs(beleg));
 }
 
-/** Texte der Rechnung aus Angebot oder Auftragsbestätigung (#4387): Standard der Rechnung, der Bezug vor dessen Fußtext */
+/**
+ * Texte der Rechnung aus Angebot, Auftragsbestätigung oder Lieferscheinen (#4387): Standard der Rechnung, der Bezug vor dessen
+ * Fußtext. Passt beides nicht in den Hinweis (draft-schema.ts), bleibt der Fußtext; den Bezug nennen auch die Referenzen.
+ */
 export async function folgerechnungTexte(q: Db | Tx, profil: string | null | undefined, bisherIntro: string, bezug: string) {
   const { kopf, fuss } = await standardTexte("rechnung", profil, q);
-  return { intro: kopf || bisherIntro, note: [bezug, fuss].filter(Boolean).join("\n\n") };
+  const note = [bezug, fuss].filter(Boolean).join("\n\n");
+  return { intro: kopf || bisherIntro, note: note.length > 2000 ? fuss : note };
 }

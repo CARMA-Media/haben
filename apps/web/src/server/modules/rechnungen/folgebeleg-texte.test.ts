@@ -89,4 +89,11 @@ describe.skipIf(!testDatabaseUrl)("Texte der Folgebelege (Postgres)", () => {
       note: `Gemäß unserer Auftragsbestätigung ${confirmation.number} vom 02.05.2029.\n\nGruß zur Rechnung`,
     });
   });
+
+  it("lässt den Bezug weg, wenn er mit dem Fußtext nicht mehr in den Hinweis passt", async () => {
+    const lang = "x".repeat(2000);
+    await sql`update text_blocks set text = ${lang} where standard_fuer = 'rechnung' and kind = 'fuss'`;
+    const invoice = await rechnungen.quoteToInvoice(actor, (await angebot()).id, heute);
+    expect(invoice.note).toBe(lang);
+  });
 });

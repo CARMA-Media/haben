@@ -97,8 +97,9 @@ export function bestaetigungMitPlatzhaltern(doc: NumberedConfirmationDocument, s
 }
 
 /** Auftragsbestätigung auf Abruf: Werte wie beim Angebot, unter der Summe aber ihr eigener Satz, nie der des Angebots (#1211) */
-export function abrufbestaetigungMitPlatzhaltern(doc: QuoteDocument, saetze: Saetze): QuoteDocument {
-  const werte = angebotsWerte(doc);
+export function abrufbestaetigungMitPlatzhaltern(doc: QuoteDocument, saetze: Saetze, datum: string): QuoteDocument {
+  const t = texts(doc.language, doc.currency);
+  const werte = { ...angebotsWerte(doc), art: t.confirmation, datum: t.date(datum), gueltig: "" };
   const closingText = eigenerBelegtext(saetze, "auftragsbestaetigung.schlusssatz", doc.language ?? "de", werte);
   return { ...mitPlatzhaltern(doc, werte), closingText };
 }
