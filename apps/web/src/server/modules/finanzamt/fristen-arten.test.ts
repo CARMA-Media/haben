@@ -7,7 +7,7 @@ vi.mock("../lohn/index.ts", () => ({}));
 vi.mock("../umsatzsteuer/index.ts", () => ({}));
 vi.mock("../sv-meldungen/index.ts", () => ({}));
 
-import { erklaerungFristen, vorauszahlungFristen, type Kontext } from "./fristen-arten.ts";
+import { erklaerungFristen, hinterlegungFristen, vorauszahlungFristen, type Kontext } from "./fristen-arten.ts";
 
 /*
  * Erklärungen und Vorauszahlungen je Rechtsform, ohne Datenbank: Die GbR gibt eine Anlage EÜR ab, aber keine
@@ -17,7 +17,7 @@ import { erklaerungFristen, vorauszahlungFristen, type Kontext } from "./fristen
 
 const PERSON = { a: { vorname: "Max", name: "Muster" } };
 
-function kontext(rechtsform: "einzelunternehmen" | "ek" | "gbr" | "gmbh"): Kontext {
+function kontext(rechtsform: "einzelunternehmen" | "ek" | "gbr" | "gmbh" | "ug"): Kontext {
   return {
     today: "2026-03-01",
     bis: "2027-03-01",
@@ -106,5 +106,78 @@ describe("Einkommensteuer-Vorauszahlungen je Rechtsform", () => {
   });
   it("e.K. hat dieselben Einkommensteuer-Vorauszahlungstermine", () => {
     expect(vorauszahlungFristen(kontext("ek"))).toEqual(vorauszahlungFristen(kontext("einzelunternehmen")));
+  });
+});
+
+describe("Hinterlegung des Jahresabschlusses (#4378)", () => {
+  const firma = (company: Partial<Kontext["company"]>, start = "2024-10"): Kontext => {
+    const c = kontext("gmbh");
+    return { ...c, start, company: { ...c.company, ...company } };
+  };
+  const termine = (c: Kontext, vermerkt: number[] = []) => hinterlegungFristen(c, vermerkt).map((f) => [f.id, f.datum, f.status]);
+
+  it.each(["einzelunternehmen", "ek", "gbr"] as const)("%s: keine", (rechtsform) => {
+    expect(hinterlegungFristen(kontext(rechtsform), [])).toEqual([]);
+  });
+
+  it.each(["gmbh", "ug"] as const)("%s: ein Jahr nach dem Stichtag (§ 325 Abs. 1a HGB), auch am Sonntag, erledigt mit dem Vermerk", (rechtsform) => {
+    // 31.12.2028 ist ein Sonntag; die Frist ist keine der Abgabenordnung und bleibt stehen
+    const c = { ...firma({ rechtsform }, "2025-03"), today: "2028-01-02" };
+    expect(termine(c, [2025])).toEqual([
+      ["hinterlegung-2025", "2026-12-31", "erledigt"],
+      ["hinterlegung-2026", "2027-12-31", "offen"],
+      ["hinterlegung-2027", "2028-12-31", "offen"],
+      ["hinterlegung-2028", "2029-12-31", "offen"],
+    ]);
+  });
+
+  it("Wirtschaftsjahr ab Oktober: ein Jahr nach dem 30. September", () => {
+    const c = { ...firma({ wirtschaftsjahrBeginn: 10 }, "2025-10"), today: "2026-10-01" };
+    expect(termine(c)).toEqual([["hinterlegung-2026", "2027-09-30", "offen"]]);
+  });
+
+  it("nach einem Umzug: gegründet 2020, Buchungen ab 2023 übernommen, erste Jahreserklärung aus Haben 2025: frühere Jahre fehlen", () => {
+    const c = { ...firma({ foundedOn: "2020-05-01", ersteJahreserklaerung: 2025 }, "2023-01"), today: "2026-12-21" };
+    expect(termine(c)).toEqual([
+      ["hinterlegung-2025", "2026-12-31", "offen"],
+      ["hinterlegung-2026", "2027-12-31", "offen"],
+    ]);
+  });
+
+  it("nach einem Umzug mit erster Jahreserklärung aus Haben 2026: Der Abschluss 2025 fehlt, auch wenn es die Firma schon gab", () => {
+    const c = { ...firma({ foundedOn: "2020-05-01", ersteJahreserklaerung: 2026 }, "2023-01"), today: "2027-03-01" };
+    expect(termine(c)).toEqual([
+      ["hinterlegung-2026", "2027-12-31", "offen"],
+      ["hinterlegung-2027", "2028-12-31", "offen"],
+    ]);
+  });
+
+  it("beginnt mit dem Jahr, in dem das erste Wirtschaftsjahr endet, oder mit der ersten Jahreserklärung aus Haben", () => {
+    const erste = (company: Partial<Kontext["company"]>, start = "2025-10") =>
+      hinterlegungFristen({ ...firma(company, start), today: "2027-03-01" }, [])[0]?.id;
+    expect(erste({})).toBe("hinterlegung-2025");
+    expect(erste({ wirtschaftsjahrBeginn: 10 })).toBe("hinterlegung-2026");
+    expect(erste({ ersteJahreserklaerung: 2026 })).toBe("hinterlegung-2026");
+    expect(erste({ wirtschaftsjahrBeginn: 10, ersteJahreserklaerung: 2025, foundedOn: "2025-10-01" })).toBe("hinterlegung-2026");
+  });
+
+  it.each([
+    ["Buchungen seit 2022", {}],
+    ["erste Jahreserklärung aus Haben 2023", { ersteJahreserklaerung: 2023, foundedOn: "2020-05-01" }],
+  ])("%s: frühestens der Abschluss 2025, ältere stehen nicht als überfällig da", (_, company) => {
+    const c = { ...firma(company, "2022-01"), today: "2026-12-29" };
+    expect(termine(c)).toEqual([
+      ["hinterlegung-2025", "2026-12-31", "offen"],
+      ["hinterlegung-2026", "2027-12-31", "offen"],
+    ]);
+  });
+
+  it("frühestens der Abschluss 2025 heißt bei abweichendem Wirtschaftsjahr: das 2025 endende", () => {
+    const c = { ...firma({ wirtschaftsjahrBeginn: 10 }, "2022-01"), today: "2026-03-01" };
+    expect(termine(c)[0]).toEqual(["hinterlegung-2025", "2026-09-30", "offen"]);
+  });
+
+  it("nur im Fenster der Liste", () => {
+    expect(termine({ ...firma({}), relevant: (datum) => datum <= "2026-12-31" })).toEqual([["hinterlegung-2025", "2026-12-31", "offen"]]);
   });
 });
