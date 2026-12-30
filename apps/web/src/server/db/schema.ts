@@ -587,15 +587,21 @@ export const vatFrequencies = pgTable(
 /**
  * Dauerfristverlängerung je Jahr (§ 46–48 UStDV): besteht sie, und welche Sondervorauszahlung ist angemeldet? Gesetzt
  * mit der Echtübermittlung des Antrags oder von Hand, wenn der Antrag außerhalb von Haben gestellt wurde. Ein Jahr ohne
- * Zeile übernimmt die letzte davor.
+ * Zeile übernimmt die letzte davor, aber ohne deren Beginn.
  */
-export const vatExtensions = pgTable("vat_extensions", {
-  year: smallint("year").primaryKey(),
-  active: boolean("active").notNull(),
-  /** Angemeldete Sondervorauszahlung (volle Euro); null bei vierteljährlicher Abgabe oder ohne Anmeldung */
-  sondervorauszahlung: bigint("sondervorauszahlung", { mode: "number" }).$type<Cents>(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const vatExtensions = pgTable(
+  "vat_extensions",
+  {
+    year: smallint("year").primaryKey(),
+    active: boolean("active").notNull(),
+    /** Angemeldete Sondervorauszahlung (volle Euro); null bei vierteljährlicher Abgabe oder ohne Anmeldung */
+    sondervorauszahlung: bigint("sondervorauszahlung", { mode: "number" }).$type<Cents>(),
+    /** Erster Monat des ersten Zeitraums mit Verlängerung (§ 48 Abs. 1 Satz 1 UStDV); null: das ganze Jahr bzw. ab der Gründung */
+    fromMonth: smallint("from_month"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("vat_extensions_from_month", sql`${t.fromMonth} between 1 and 12`)],
+);
 
 /** Prüfungen und Übermittlungen des Antrags auf Dauerfristverlängerung bzw. der Sondervorauszahlung (USt 1 H), nur anhängen */
 export const vatExtensionSubmissions = pgTable(
