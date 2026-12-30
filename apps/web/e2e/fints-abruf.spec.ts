@@ -327,6 +327,25 @@ test("„Bank hinzufügen › FinTS“ bei offenem „Zugang ändern“ öffnet 
   await expect(form).toHaveCount(0);
 });
 
+test("Bank nicht erreichbar: „Fehlgeschlagen“ an Kachel, Hinweis und Zeile, bis „Jetzt abrufen“ am Status gelingt", async () => {
+  bank.zustand.nichtErreichbar = true;
+  await gehe(page, "/bank?filter=alle");
+  await page.locator(".page-head").getByRole("button", { name: "Jetzt abrufen" }).click();
+  await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /Testbank Girokonto …2051/ })).toContainText("Fehlgeschlagen");
+  await expect(page.locator(".konto-hinweis")).toContainText(
+    /Der letzte Abruf ist fehlgeschlagen: .*503\. Haben versucht es beim nächsten planmäßigen Abruf wieder\./,
+  );
+  await gehe(page, "/einstellungen?bereich=bank");
+  const status = zeile("Testbank").locator(".spalte-status");
+  await expect(status).toHaveText(/^Fehlgeschlagen.*503/);
+
+  bank.zustand.nichtErreichbar = false;
+  await zeile("Testbank").getByRole("button", { name: "Jetzt abrufen", exact: true }).click();
+  await expect(status).toHaveText("Aktiv");
+  // Der Knopf am Status ist weg, der Fokus steht auf der Meldung
+  await expect(abruf().getByText("Testbank, 0 neue Umsätze.")).toBeFocused();
+});
+
 test("nach einer abgelehnten PIN den Zugang ändern und dabei ein Konto dazunehmen", async () => {
   // Wie nach einer neuen PIN bei der Bank: der Abruf im Hintergrund hat aufgehört, die Verbindung steht auf „Fehler“
   const sql = testClient(databaseUrlFuer("fints-abruf"), { max: 1, onnotice: () => {} });
@@ -355,7 +374,8 @@ test("nach einer abgelehnten PIN den Zugang ändern und dabei ein Konto dazunehm
   await expect(kontenwahl().getByRole("checkbox", { name: "Tagesgeld …9890" })).not.toBeChecked();
   await kontenwahl().getByRole("checkbox", { name: "Tagesgeld …9890" }).check();
   await kontenwahl().getByRole("button", { name: "Weiter" }).click();
-  await expect(abruf().getByText("Testbank verbunden, 0 neue Umsätze.")).toBeVisible();
+  // „Zugang ändern“ am Status ist weg, den Fokus bekommt die Meldung
+  await expect(abruf().getByText("Testbank verbunden, 0 neue Umsätze.")).toBeFocused();
   await expect(abruf().getByText(/^Neu angelegt: Testbank Tagesgeld …9890\. /)).toBeVisible();
   await expect(fintsZeilen()).toHaveCount(2);
   await expect(fintsZeilen().filter({ hasText: "Testbank Tagesgeld …9890" })).toHaveCount(1);
