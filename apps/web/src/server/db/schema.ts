@@ -1216,6 +1216,8 @@ export const inboxSettings = pgTable(
     lastRunAt: timestamp("last_run_at", { withTimezone: true }),
     /** Mails nicht freigegebener Absender beim letzten Abruf (nur die Zahl, ohne Absender und Betreff) */
     lastRejected: integer("last_rejected").notNull().default(0),
+    /** Mails ohne möglichen Beleg beim letzten Abruf, ebenso nur die Zahl (#4424) */
+    lastWithoutReceipt: integer("last_without_receipt").notNull().default(0),
     lastError: text("last_error"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1247,6 +1249,16 @@ export const inboxMessages = pgTable("inbox_messages", {
   duplicates: integer("duplicates").notNull().default(0),
   /** Übersprungene Anhänge mit Grund */
   skipped: text("skipped").array().notNull().default(sql`'{}'::text[]`),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Abgehakte Hinweise auf übersprungene Anhänge (#4424), je Mail einer; inbox_messages selbst ist nur zu ergänzen */
+export const inboxDismissals = pgTable("inbox_dismissals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  inboxMessageId: uuid("inbox_message_id")
+    .notNull()
+    .unique()
+    .references(() => inboxMessages.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
