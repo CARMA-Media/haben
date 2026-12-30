@@ -31,7 +31,7 @@ Hast du gerade gegründet und wartest noch auf Steuernummer oder USt-IdNr., kann
 - Ist die Nummer beantragt, schreib das in den Fußtext, etwa „USt-IdNr. ist beantragt und wird nachgereicht“. Für mehrere Angebote lohnt sich ein [Textbaustein](rechnungen-texte.md#textbausteine).
 - Die **Rechnung** aus dem Angebot braucht Steuernummer oder USt-IdNr. in den [Firmendaten](einrichtung-firmendaten.md#firmendaten), bei Reverse Charge, innergemeinschaftlicher Lieferung und Ausfuhr die USt-IdNr.
 
-    Auch die Auftragsbestätigung braucht Steuernummer oder USt-IdNr.; sie nennt dann die inzwischen eingetragenen Nummern, übernimmt aber den Fußtext des Angebots.
+    Auch die Auftragsbestätigung braucht Steuernummer oder USt-IdNr.; sie nennt dann die inzwischen eingetragenen Nummern, übernimmt aber den Fußtext des Angebots, wenn es keinen [Standard-Fußtext für Auftragsbestätigungen](rechnungen-texte.md#standard-je-belegart) gibt.
 - Die USt-IdNr. des Kunden bleibt bei Reverse Charge und innergemeinschaftlicher Lieferung auch im Angebot Pflicht.
 
 ## Neue Revision

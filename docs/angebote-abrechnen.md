@@ -29,7 +29,7 @@ Bei eingeschaltetem **Rechnungen schreiben** unter [Einstellungen › Bereiche](
 - Datum heute, [Zahlungsziel](rechnungen-zahlung.md#zahlungsziel-vom-kunden) und Skonto des Kunden wie bei einer neuen Rechnung, das E-Rechnungsformat des Kunden,
 - den Hinweis „Gemäß unserem Angebot AN-2026-001 vom …“.
 
-Gibt es einen [Standard-Textbaustein für Rechnungen](rechnungen-texte.md#standard-je-belegart), kommt der Kopftext von dort und sein Fußtext steht unter dem Hinweis.
+Ein [Standard-Kopftext für Rechnungen](rechnungen-texte.md#standard-je-belegart) ersetzt den des Angebots, ein Standard-Fußtext steht unter dem Hinweis.
 
 Vor dem Festschreiben passt du den Entwurf an, etwa die tatsächlich geleisteten Stunden. Jedes Angebot lässt sich nur einmal abrechnen; löschst du den Rechnungsentwurf, wieder.
 
