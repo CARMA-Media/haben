@@ -76,7 +76,7 @@ describe.skipIf(!testDatabaseUrl)("Texte der Folgebelege (Postgres)", () => {
     expect(confirmation.document).toMatchObject({
       intro: "Danke für den Auftrag.",
       note: "Gruß zur Bestätigung",
-      closingText: "Ich bestätige 59,50 €.",
+      closingText: "Ich bestätige 59,50\u00a0€.",
     });
 
     const fromQuote = await rechnungen.quoteToInvoice(actor, (await angebot()).id, heute);
