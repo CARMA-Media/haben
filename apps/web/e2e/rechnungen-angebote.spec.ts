@@ -1089,7 +1089,8 @@ test("Schlussrechnung aus der Abschlagsrechnung: Positionen und Rabatt kommen au
   await expect(page.getByRole("heading", { name: /^Schlussrechnung /, level: 1 })).toBeVisible();
   await expect(bezeichnungFeld(page, 1)).toHaveValue("Website gesamt");
   // 1.200 € − 10 % = 1.080 € netto, abzüglich 300 € Abschlag, zuzüglich 19 %
-  await expect(page.getByLabel("Vorschau der Rechnung")).toContainText("928,20");
+  await expect(page.getByRole("checkbox", { name: /^Abschlagsrechnung / })).toBeChecked();
+  await expect(page.getByRole("row", { name: /^Gesamtbetrag\s+928,20/ })).toBeVisible();
 });
 
 test("Keine Fehler im Browser", async () => {
