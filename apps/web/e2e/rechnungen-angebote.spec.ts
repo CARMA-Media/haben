@@ -1064,6 +1064,34 @@ test("Auftragsbestätigung mit Teilmengen: 5 und dann 15 von 20 (#3182)", async 
   await expect(page.getByRole("region", { name: "Auftragsbestätigungen zu diesem Angebot" }).getByRole("link")).toHaveCount(2);
 });
 
+test("Schlussrechnung aus der Abschlagsrechnung: Positionen und Rabatt kommen aus dem Angebot (#4495)", async () => {
+  await go("/angebote/neu");
+  await kundeWaehlen(page);
+  await bezeichnungFeld(page, 1).fill("Website gesamt");
+  await page.getByLabel("Menge Position 1").fill("1");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("1200");
+  await gesamtrabattEintragen(page, "10 %");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await page.getByRole("button", { name: "Festschreiben" }).click();
+  await bestaetigen(page, "Festschreiben");
+  const antwort = page.getByRole("region", { name: /Antwort des Kunden/ });
+  await expect(antwort).toContainText("Offen", { timeout: 30_000 });
+
+  await antwort.getByRole("button", { name: "Abschlagsrechnung erstellen" }).click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("300");
+  await page.getByRole("button", { name: "Festschreiben" }).click();
+  await bestaetigen(page, "Festschreiben");
+
+  await page.getByRole("button", { name: "Schlussrechnung erstellen" }).click({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: /^Schlussrechnung /, level: 1 })).toBeVisible();
+  await expect(bezeichnungFeld(page, 1)).toHaveValue("Website gesamt");
+  // 1.200 € − 10 % = 1.080 € netto, abzüglich 300 € Abschlag, zuzüglich 19 %
+  await expect(page.getByLabel("Vorschau der Rechnung")).toContainText("928,20");
+});
+
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
 });

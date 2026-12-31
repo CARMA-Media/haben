@@ -10,7 +10,17 @@ import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import type { Detail } from "./-rechnung-daten.ts";
 
 /** Angaben einer festgeschriebenen Rechnung: Kunde, Daten, Beträge, Bezüge und Archiv */
-export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: Detail["correctedBy"][number] | undefined }) {
+export function RechnungAngaben({
+  data,
+  cancelled,
+  busy,
+  onSchluss,
+}: {
+  data: Detail;
+  cancelled: Detail["correctedBy"][number] | undefined;
+  busy: boolean;
+  onSchluss: (quoteId: string) => void;
+}) {
   const { invoice, corrects } = data;
   const { factoring } = invoice;
   const buyer = invoice.buyer as Buyer | null;
@@ -133,6 +143,11 @@ export function RechnungAngaben({ data, cancelled }: { data: Detail; cancelled: 
                 ))
               ) : cancelled || !schreiben || !data.abziehbar ? (
                 "–"
+              ) : data.fromQuote ? (
+                // Wie im Angebot (#4495): Positionen, Rabatte, Texte und Währung kommen aus dem Angebot
+                <button type="button" className="link-button" disabled={busy} onClick={() => onSchluss(data.fromQuote!.id)}>
+                  Schlussrechnung erstellen
+                </button>
               ) : (
                 <Link to="/rechnungen/neu" search={{ schluss: invoice.id }}>
                   Schlussrechnung erstellen
