@@ -11,7 +11,6 @@ import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { EMPFAENGER_FEHLT } from "../../../lib/sammelkontakt-hinweis.ts";
 import type { CorrectionSelection } from "../../../server/modules/rechnungen/index.ts";
 import { cancelFinalInvoice, correctFinalInvoice } from "../../../server/functions/invoices.ts";
-import { invoiceFromQuote } from "../../../server/functions/quotes.ts";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { KorrekturAktionen } from "../../../components/KorrekturAktionen.tsx";
 import { RechnungVorschau } from "../../../components/RechnungVorschau.tsx";
@@ -37,8 +36,6 @@ export function FinalInvoice({ data }: { data: Detail }) {
   // Ohne Kasse im Menü auch kein Weg zur Barzahlung; gebuchte Barzahlungen bleiben in der Liste
   const kasse = useBereichAktiv("/kasse");
   const router = useRouter();
-  const navigate = useNavigate();
-  const toInvoice = useServerFn(invoiceFromQuote);
   const { busy, notice, run } = useAction();
   const ausbuchen = useAusbuchen();
   /** Was gerade per E-Mail versendet wird: die Rechnung, eine Mahnung oder die Vereinbarung über Raten */
@@ -54,11 +51,6 @@ export function FinalInvoice({ data }: { data: Detail }) {
     setMailing(null);
     setMailNotice({ tone: "ok", text: message, fokus: true });
   };
-  const onSchluss = (quoteId: string) =>
-    run(async () => {
-      const created = await toInvoice({ data: { id: quoteId, variant: "schluss" } });
-      await navigate({ to: "/rechnungen/$id", params: { id: created.id } });
-    });
   const cancelled = correctedBy.find((c) => c.kind === "storno" && c.status === "final");
   const canAmend = inhaber && invoice.kind === "rechnung" && !cancelled;
   // Die Steuerberatung hat keinen nächsten Schritt: Sie sendet und mahnt nicht
@@ -80,7 +72,7 @@ export function FinalInvoice({ data }: { data: Detail }) {
           karte
         />
         <div className="stack">
-          <RechnungAngaben data={data} cancelled={cancelled} busy={busy} onSchluss={onSchluss} />
+          <RechnungAngaben data={data} cancelled={cancelled} action={{ busy, run }} />
 
           <VersandKarte
             data={data}

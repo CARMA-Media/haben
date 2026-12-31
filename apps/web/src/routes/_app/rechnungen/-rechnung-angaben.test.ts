@@ -6,8 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 
 const leer = vi.hoisted(() => () => null);
 vi.mock("@tanstack/react-router", () => ({
+  useNavigate: leer,
   Link: ({ children, to }: { children: string; to: string }) => createElement("a", { href: to }, children),
 }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: leer }));
+vi.mock("../../../server/functions/quotes.ts", () => ({ invoiceFromQuote: leer }));
 vi.mock("../../../lib/use-bereich.ts", () => ({ useBereichAktiv: () => true }));
 vi.mock("../../../components/ArchiveStatus.tsx", () => ({ LockedAndArchived: leer }));
 vi.mock("../../../components/Ledger.tsx", () => ({ BuchungLinks: leer }));
@@ -31,7 +34,7 @@ function angaben(abziehbar: boolean, lines: object[] = [], fromQuote: object | n
     taxTreatment: "regulaer",
   };
   const data = { invoice, lines, corrects: null, correctedBy: [], buchungen: [], deducts: [], deductedIn: [], abziehbar, fromQuote };
-  return renderToStaticMarkup(createElement(RechnungAngaben, { data, cancelled: undefined } as unknown as Parameters<typeof RechnungAngaben>[0]));
+  return renderToStaticMarkup(createElement(RechnungAngaben, { data, cancelled: undefined, action: {} } as unknown as Parameters<typeof RechnungAngaben>[0]));
 }
 
 describe("Schlussrechnung an der Abschlagsrechnung", () => {
