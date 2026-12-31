@@ -33,6 +33,7 @@ import {
   type Company,
 } from "../stammdaten/index.ts";
 import { belegSaetze } from "./beleg-markenprofil.ts";
+import { melden } from "../webhooks/index.ts";
 import { bestaetigungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 import { invoiceDraftLineSchema } from "./draft-line.ts";
 import { effectivePriceMode } from "./draft-schema.ts";
@@ -282,6 +283,7 @@ export async function createOrderConfirmationInTransaction(
       pdfSha256,
     })
     .returning(summaryColumns);
+  await melden(tx, "auftragsbestaetigung.festgeschrieben", confirmation!.id);
   return { confirmation: confirmation!, created: true };
 }
 
